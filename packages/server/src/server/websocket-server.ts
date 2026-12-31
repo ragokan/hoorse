@@ -199,13 +199,17 @@ export interface WebSocketLike {
   readonly closed: Promise<void>;
 }
 
-function holdsSocket(sockets: ReadonlySet<WebSocketLike>, source: object): source is WebSocketLike {
-  const candidates: ReadonlySet<object> = sockets;
-  return candidates.has(source);
-}
-
-interface SessionConnectionBase {
-  session: Session;
+/**
+ * An app, for as long as one of its sockets is open and the reconnect grace after the last. Devices
+ * shows it as one row; each socket has its own `Session`.
+ */
+interface SessionConnection {
+  /** The Devices row's ID. */
+  id: string;
+  /** What the app's latest hello was granted; every socket has the same. */
+  permissions: DaemonPermission[];
+  /** What the app may see through the tunnel when the daemon serves several people. */
+  opencodeScope: OpenCodeScope | undefined;
   principalId: string;
   sessionKey: string;
   clientId: string;
@@ -223,23 +227,8 @@ interface SessionConnectionBase {
   /** Where the latest socket came from, kept while the session waits for its client. */
   lastPath: ClientSocketPath;
   connectionLogger: Logger;
-  sockets: Set<WebSocketLike>;
-}
-
-interface SessionConnection extends SessionConnectionBase {
+  sockets: Map<WebSocketLike, Session>;
   externalDisconnectCleanupTimeout: ReturnType<typeof setTimeout> | null;
-}
-
-interface SocketSessionOptions {
-  clientId: string;
-  principalId: string;
-  permissions: readonly DaemonPermission[];
-  connectionLogger: Logger;
-  onMessage: (message: SessionOutboundMessage) => void;
-  onMessageToSource?: (source: object, message: SessionOutboundMessage) => void | Promise<void>;
-  onBinaryMessage?: (frame: Uint8Array) => void;
-  onBinaryMessageToSource?: (source: object, frame: Uint8Array) => Promise<void>;
-  onLifecycleIntent?: (intent: SessionLifecycleIntent) => void;
 }
 
 interface ClosePhysicalSocketParams {
@@ -564,8 +553,8 @@ export class HoorseWebSocketServer {
         connection.externalDisconnectCleanupTimeout = null;
       }
 
-      cleanupPromises.push(Promise.resolve(connection.session.cleanup()));
-      for (const ws of connection.sockets) cleanupPromises.push(closeSocketAndWait(ws));
+      for (const [ws, session] of connection.sockets)
+        cleanupPromises.push(session.close(), closeSocketAndWait(ws));
     }
 
     for (const ws of pendingSockets) cleanupPromises.push(closeSocketAndWait(ws));
@@ -577,89 +566,23 @@ export class HoorseWebSocketServer {
     this.socketIdentities.clear();
     this.externalSessionsByKey.clear();
   }
-  private sendToClient(ws: WebSocketLike, message: WSOutboundMessage): void {
-    this.sendMessageToSockets([ws], message, true);
-  }
-  private sendMessageToSockets(
-    sockets: Iterable<WebSocketLike>,
-    message: WSOutboundMessage,
-    reportRejection = false,
-  ): void {
-    const prepared = this.prepareJsonDelivery(sockets, message, reportRejection);
-    if (!prepared) return;
-    for (const ws of prepared.sockets) {
-      this.sendFrameToClient(ws, prepared.payload);
-    }
-  }
-  private prepareJsonDelivery(
-    sockets: Iterable<WebSocketLike>,
-    message: WSOutboundMessage,
-    reportRejection: boolean,
-  ): { sockets: WebSocketLike[]; payload: string; bytes: number } | null {
-    const writableSockets: WebSocketLike[] = [];
-    for (const ws of sockets) {
-      if (
-        message.type === "session" &&
-        this.sessions.get(ws)?.session.delivery.permits(ws, message.message) !== true
-      ) {
-        // A current socket receives session data only through its source-owned delivery proof.
-        if (reportRejection)
-          this.logger.warn(
-            {
-              messageType: message.message.type,
-              status:
-                message.message.type === "status" ? message.message.payload.status : undefined,
-            },
-            "ws_application_delivery_denied",
-          );
-        continue;
-      }
-      if (ws.readyState === 1) writableSockets.push(ws);
-    }
-    if (writableSockets.length === 0) {
-      return null;
-    }
-
+  private async sendSessionMessage(
+    ws: WebSocketLike,
+    message: SessionOutboundMessage,
+  ): Promise<void> {
+    if (ws.readyState !== 1) throw new Error("Source message delivery unavailable");
     let payload: string;
     try {
-      payload = JSON.stringify(message);
+      payload = JSON.stringify(wrapSessionMessage(message));
     } catch (err) {
       this.logger.warn({ err }, "ws_serialize_failed");
-      return null;
-    }
-
-    const bytes = outboundFrameByteLength(payload);
-    if (message.type === "session" && "payload" in message.message)
-      recordResponseBytes(message.message.payload, bytes);
-    return { sockets: writableSockets, payload, bytes };
-  }
-  private async sendMessageToClientAndWait(
-    ws: WebSocketLike,
-    message: WSOutboundMessage,
-  ): Promise<void> {
-    const prepared = this.prepareJsonDelivery([ws], message, true);
-    if (!prepared) throw new Error("Source message delivery unavailable");
-    try {
-      const sent = await sendPhysicalFrameAndWait({ socket: ws, frame: prepared.payload });
-      if (!sent) throw frameDropped();
-    } catch (err) {
-      this.logSendFailure(ws, err);
       throw err;
     }
+    if ("payload" in message)
+      recordResponseBytes(message.payload, outboundFrameByteLength(payload));
+    await this.sendFrameAndWait(ws, payload);
   }
-  private sendBinaryToClient(ws: WebSocketLike, frame: Uint8Array, reportRejection = true): void {
-    if (!this.sessions.get(ws)?.session.delivery.permitsBinary(ws, frame)) {
-      if (reportRejection)
-        this.logger.warn({ bytes: frame.byteLength }, "ws_application_binary_delivery_denied");
-      return;
-    }
-    this.sendFrameToClient(ws, frame);
-  }
-  private async sendBinaryToClientAndWait(ws: WebSocketLike, frame: Uint8Array): Promise<void> {
-    if (!this.sessions.get(ws)?.session.delivery.permitsBinary(ws, frame)) {
-      this.logger.warn({ bytes: frame.byteLength }, "ws_application_binary_delivery_denied");
-      return;
-    }
+  private async sendFrameAndWait(ws: WebSocketLike, frame: string | Uint8Array): Promise<void> {
     try {
       const sent = await sendPhysicalFrameAndWait({ socket: ws, frame });
       if (!sent) throw frameDropped();
@@ -725,14 +648,6 @@ export class HoorseWebSocketServer {
       );
     }
   }
-  private sendToConnection(connection: SessionConnection, message: WSOutboundMessage): void {
-    this.sendMessageToSockets(connection.sockets, message);
-  }
-  private sendBinaryToConnection(connection: SessionConnection, frame: Uint8Array): void {
-    for (const ws of connection.sockets) {
-      this.sendBinaryToClient(ws, frame, false);
-    }
-  }
   private async attachSocket(
     ws: WebSocketLike,
     requestMetadata: SocketRequestMetadata = {},
@@ -790,88 +705,28 @@ export class HoorseWebSocketServer {
       "Client connected; awaiting hello",
     );
   }
-  private createSessionConnection(params: {
-    ws: WebSocketLike;
-    clientId: string;
-    hello: WSHelloMessage;
-    path: ClientSocketPath;
-    connectionLogger: Logger;
-    admission: SessionAdmission;
-  }): SessionConnection {
-    const { ws, clientId, hello, path, connectionLogger, admission } = params;
-    let connection: SessionConnection | null = null;
-
-    const session = this.createSocketSession({
-      clientId,
-      principalId: admission.principalId,
-      permissions: admission.permissions,
-      connectionLogger,
-      onMessage: (msg) => {
-        if (!connection) {
-          return;
-        }
-        this.sendToConnection(connection, wrapSessionMessage(msg));
-      },
-      onMessageToSource: async (source, msg) => {
-        if (!connection || !holdsSocket(connection.sockets, source)) {
-          throw new Error("Message source socket is no longer attached");
-        }
-        await this.sendMessageToClientAndWait(source, wrapSessionMessage(msg));
-      },
-      onBinaryMessage: (frame) => {
-        if (!connection) {
-          return;
-        }
-        this.sendBinaryToConnection(connection, frame);
-      },
-      onBinaryMessageToSource: async (source, frame) => {
-        if (!connection || !holdsSocket(connection.sockets, source)) {
-          throw new Error("File transfer source socket is no longer attached");
-        }
-        await this.sendBinaryToClientAndWait(source, frame);
-      },
-      onLifecycleIntent: (intent) => {
-        this.onLifecycleIntent?.(intent);
-      },
-    });
-
-    connection = {
-      session,
-      principalId: admission.principalId,
-      sessionKey: sessionConnectionKey(admission.principalId, clientId),
-      clientId,
-      diagnosticClientId: diagnosticClientId(clientId)!,
-      clientType: hello.clientType,
-      clientInfo: hello.clientInfo ?? null,
-      check: hello.check === true,
-      appVersion: hello.appVersion ?? null,
-      connectedAt: Date.now(),
-      lastPath: path,
-      connectionLogger,
-      sockets: new Set([ws]),
-      externalDisconnectCleanupTimeout: null,
-    };
-    session.attachClientSource(ws);
-    return connection;
-  }
-  private createSocketSession(options: SocketSessionOptions): Session {
+  private createSession(
+    ws: WebSocketLike,
+    connection: SessionConnection,
+    connectionLogger: Logger,
+  ): Session {
+    const { clientId, principalId, permissions, opencodeScope } = connection;
     return new Session({
       machineIcons: this.machineIcons,
       remoteMachines: this.remoteMachines,
       openDesignQuota: this.openDesignQuota,
       opencodeBridge: this.wsConfig.opencodeBridge,
-      ...(this.wsConfig.openCodeScope
-        ? { opencodeScope: this.wsConfig.openCodeScope(options.principalId) }
-        : {}),
-      clientId: options.clientId,
-      principalId: options.principalId,
-      permissions: options.permissions,
-      onMessage: options.onMessage,
-      onMessageToSource: options.onMessageToSource,
-      onBinaryMessage: options.onBinaryMessage,
-      onBinaryMessageToSource: options.onBinaryMessageToSource,
-      onLifecycleIntent: options.onLifecycleIntent,
-      logger: options.connectionLogger.child({ module: "session" }),
+      ...(opencodeScope ? { opencodeScope } : {}),
+      clientId,
+      principalId,
+      permissions,
+      send: (message) => this.sendSessionMessage(ws, message),
+      sendBinary: (frame) => this.sendFrameAndWait(ws, frame),
+      onPushTokenRemoved: (token) => {
+        for (const session of connection.sockets.values()) session.forgetPushToken(token);
+      },
+      onLifecycleIntent: this.onLifecycleIntent,
+      logger: connectionLogger.child({ module: "session" }),
       downloadTokenStore: this.downloadTokenStore,
       pushNotifications: this.pushNotifications,
       hoorseHome: this.hoorseHome,
@@ -886,16 +741,16 @@ export class HoorseWebSocketServer {
   private listConnectedClients(current: Session) {
     return listConnectedClients(
       [...this.externalSessionsByKey.values()].map((connection) => {
-        const latest = [...connection.sockets].at(-1);
+        const latest = [...connection.sockets.keys()].at(-1);
         const identity = latest ? this.socketIdentities.get(latest) : undefined;
         return {
-          id: connection.session.getSessionId(),
-          current: connection.session === current,
+          id: connection.id,
+          current: [...connection.sockets.values()].includes(current),
           check: connection.check,
           clientType: connection.clientType,
           clientInfo: connection.clientInfo,
           appVersion: connection.appVersion,
-          permissions: connection.session.getPermissions(),
+          permissions: connection.permissions,
           connectedAt: connection.connectedAt,
           sockets: connection.sockets.size,
           path: identity ? socketPath(identity) : connection.lastPath,
@@ -970,27 +825,44 @@ export class HoorseWebSocketServer {
     }
     const sessionKey = sessionConnectionKey(admitted.principalId, clientId);
     const existing = this.externalSessionsByKey.get(sessionKey);
-    if (existing) {
-      await this.resumeSession({ ws, message, pending, existing });
-      return;
-    }
-
     const connectionLogger = pending.connectionLogger.child({ clientId });
-    const connection = this.createSessionConnection({
-      ws,
-      clientId,
-      hello: message,
-      path: socketPath(pending.identity),
-      connectionLogger,
-      admission: admitted,
-    });
+    let connection: SessionConnection;
+    if (existing) {
+      this.resumeConnection(existing, message, pending, admitted.permissions);
+      connection = existing;
+    } else {
+      connection = {
+        id: crypto.randomUUID(),
+        permissions: [...admitted.permissions],
+        opencodeScope: this.wsConfig.openCodeScope?.(admitted.principalId),
+        principalId: admitted.principalId,
+        sessionKey,
+        clientId,
+        diagnosticClientId: diagnosticClientId(clientId)!,
+        clientType: message.clientType,
+        clientInfo: message.clientInfo ?? null,
+        check: message.check === true,
+        appVersion: message.appVersion ?? null,
+        connectedAt: Date.now(),
+        lastPath: socketPath(pending.identity),
+        connectionLogger,
+        sockets: new Map(),
+        externalDisconnectCleanupTimeout: null,
+      };
+      this.externalSessionsByKey.set(sessionKey, connection);
+    }
+    const session = this.createSession(ws, connection, connectionLogger);
+    connection.sockets.set(ws, session);
     this.sessions.set(ws, connection);
-    this.externalSessionsByKey.set(sessionKey, connection);
-    pending.identity.sessionId = connection.session.getSessionId();
+    pending.identity.sessionId = connection.id;
     this.startTextCompression(ws, message);
-    this.sendToClient(ws, await this.createServerInfoMessage(connection.session));
+    session.greet(await this.buildServerInfoStatusPayload(session));
     this.connectedClientsNotifier.notify();
-    this.logConnected(connection.connectionLogger, pending, false);
+    this.logConnected(
+      existing ? pending.connectionLogger : connectionLogger,
+      pending,
+      existing !== undefined,
+    );
   }
   /**
    * Text to an app that reads compressed frames goes out as those once its socket is admitted, so
@@ -1110,35 +982,25 @@ export class HoorseWebSocketServer {
       closeReason,
     );
   }
-  private async resumeSession(params: {
-    ws: WebSocketLike;
-    message: WSHelloMessage;
-    pending: PendingConnection;
-    existing: SessionConnection;
-  }): Promise<void> {
-    const { ws, message, pending, existing } = params;
+  /** The app is back, or opened another socket: its latest hello speaks for all of its sockets. */
+  private resumeConnection(
+    existing: SessionConnection,
+    message: WSHelloMessage,
+    pending: PendingConnection,
+    permissions: readonly DaemonPermission[],
+  ): void {
     if (existing.externalDisconnectCleanupTimeout) {
       clearTimeout(existing.externalDisconnectCleanupTimeout);
       existing.externalDisconnectCleanupTimeout = null;
     }
-    existing.session.setPermissions(pending.admission!.permissions);
-    const newAppVersion = message.appVersion ?? null;
-    if (newAppVersion && newAppVersion !== existing.appVersion) {
-      existing.appVersion = newAppVersion;
-    }
+    existing.permissions = [...permissions];
+    for (const session of existing.sockets.values()) session.setPermissions(permissions);
+    if (message.appVersion) existing.appVersion = message.appVersion;
     existing.clientType = message.clientType;
     // A connection that was listed stays listed; a later hello can't hide it again.
     existing.check = existing.check && message.check === true;
     if (message.clientInfo) existing.clientInfo = message.clientInfo;
     existing.lastPath = socketPath(pending.identity);
-    existing.session.attachClientSource(ws);
-    existing.sockets.add(ws);
-    this.sessions.set(ws, existing);
-    pending.identity.sessionId = existing.session.getSessionId();
-    this.startTextCompression(ws, message);
-    this.sendToClient(ws, await this.createServerInfoMessage(existing.session));
-    this.connectedClientsNotifier.notify();
-    this.logConnected(pending.connectionLogger, pending, true);
   }
   private async buildServerInfoStatusPayload(session: Session): Promise<ServerInfoStatusPayload> {
     return {
@@ -1149,15 +1011,6 @@ export class HoorseWebSocketServer {
       permissions: session.getPermissions(),
       ...(this.e2eePublicKey ? { e2eePublicKey: this.e2eePublicKey } : {}),
       deleteMovesToTrash: await trashDeletionAvailable(this.wsConfig.fileDelete),
-    };
-  }
-  private async createServerInfoMessage(session: Session): Promise<WSOutboundMessage> {
-    return {
-      type: "session",
-      message: {
-        type: "status",
-        payload: await this.buildServerInfoStatusPayload(session),
-      },
     };
   }
   private bindSocketHandlers(ws: WebSocketLike): void {
@@ -1217,8 +1070,11 @@ export class HoorseWebSocketServer {
     }
 
     this.sessions.delete(ws);
+    const session = connection.sockets.get(ws);
     connection.sockets.delete(ws);
-    connection.session.detachClientSource(ws);
+    session?.close().catch((error: unknown) => {
+      connection.connectionLogger.error({ err: error }, "Failed to clean up a closed session");
+    });
     this.connectedClientsNotifier.notify();
 
     if (connection.sockets.size === 0) {
@@ -1232,14 +1088,12 @@ export class HoorseWebSocketServer {
           return;
         }
         connection.externalDisconnectCleanupTimeout = null;
-        void this.cleanupConnection(connection, "Client disconnected (grace timeout)").catch(
-          (error: unknown) => {
-            connection.connectionLogger.error(
-              { err: error },
-              "Failed to clean up a closed session",
-            );
-          },
+        this.externalSessionsByKey.delete(connection.sessionKey);
+        connection.connectionLogger.trace(
+          { clientId: connection.clientId, totalSessions: this.sessions.size },
+          "Client disconnected (grace timeout)",
         );
+        this.connectedClientsNotifier.notify();
       }, reconnectGraceMs);
       connection.externalDisconnectCleanupTimeout = timeout;
 
@@ -1266,33 +1120,6 @@ export class HoorseWebSocketServer {
       },
       "Client socket disconnected; session remains attached",
     );
-  }
-  private async cleanupConnection(
-    connection: SessionConnection,
-    logMessage: string,
-  ): Promise<void> {
-    if (connection.externalDisconnectCleanupTimeout) {
-      clearTimeout(connection.externalDisconnectCleanupTimeout);
-      connection.externalDisconnectCleanupTimeout = null;
-    }
-
-    for (const socket of connection.sockets) {
-      this.sessions.delete(socket);
-      this.socketIdentities.delete(socket);
-    }
-    this.updateApplicationSocketLeaseInterval();
-    connection.sockets.clear();
-    const existing = this.externalSessionsByKey.get(connection.sessionKey);
-    if (existing === connection) {
-      this.externalSessionsByKey.delete(connection.sessionKey);
-    }
-
-    connection.connectionLogger.trace(
-      { clientId: connection.clientId, totalSessions: this.sessions.size },
-      logMessage,
-    );
-    this.connectedClientsNotifier.notify();
-    await connection.session.cleanup();
   }
   private handleInvalidInboundMessage(args: {
     ws: WebSocketLike;
@@ -1322,7 +1149,7 @@ export class HoorseWebSocketServer {
       "WS inbound message validation failed",
     );
 
-    activeConnection?.session.delivery.protocolFailure(ws, {
+    activeConnection?.sockets.get(ws)?.delivery.protocolFailure({
       ...requestInfo,
       error: isUnknownSchema
         ? // Either side can be the older one: an old app asks for a removed request, or a new app
@@ -1352,7 +1179,7 @@ export class HoorseWebSocketServer {
       this.closePendingConnection(ws, WS_CLOSE_INVALID_HELLO, "Session message before hello");
       return true;
     }
-    void Promise.resolve(activeConnection.session.handleBinaryFrame(decodedFrame, ws)).catch(
+    void Promise.resolve(activeConnection.sockets.get(ws)?.handleBinaryFrame(decodedFrame)).catch(
       (error: unknown) => {
         this.handleRawMessageError({
           ws,
@@ -1451,7 +1278,7 @@ export class HoorseWebSocketServer {
 
       if (message.type === "ping" && activeConnection) {
         this.applicationSocketLease.claim(ws);
-        this.sendToClient(ws, { type: "pong" });
+        this.sendFrameToClient(ws, JSON.stringify({ type: "pong" } satisfies WSOutboundMessage));
         return;
       }
 
@@ -1507,7 +1334,7 @@ export class HoorseWebSocketServer {
         "requestId" in message.message && typeof message.message.requestId === "string"
           ? message.message.requestId
           : undefined,
-      run: () => activeConnection.session.handleMessage(message.message, ws),
+      run: async () => activeConnection.sockets.get(ws)?.handleMessage(message.message),
       report: (slow) => {
         const operation = slow.fields.requestType;
         const clientId = activeConnection.diagnosticClientId;
@@ -1547,11 +1374,14 @@ export class HoorseWebSocketServer {
     const requestInfo = extractRequestInfoFromUnknownWsInbound(
       this.decodeRawMessagePayloadForError(data),
     );
-    this.sessions.get(ws)?.session.delivery.protocolFailure(ws, {
-      ...requestInfo,
-      error: `Invalid message: ${err.message}`,
-      code: "invalid_message",
-    });
+    this.sessions
+      .get(ws)
+      ?.sockets.get(ws)
+      ?.delivery.protocolFailure({
+        ...requestInfo,
+        error: `Invalid message: ${err.message}`,
+        code: "invalid_message",
+      });
   }
   private decodeRawMessagePayloadForError(data: Buffer | string): unknown {
     try {

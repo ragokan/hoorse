@@ -14,7 +14,6 @@ interface FileUploadStoreOptions {
 interface PendingUpload {
   requestId: string;
   id: string;
-  source: object;
   completed: boolean;
   finished(response: FileUploadResponse | null): void;
   fileName: string;
@@ -35,8 +34,7 @@ export class FileUploadStore {
 
   private readonly hoorseHome: string;
   private readonly staleUploadTimeoutMs: number;
-  private readonly defaultSource = {};
-  private readonly pending = new Map<object, Map<string, PendingUpload>>();
+  private readonly pending = new Map<string, PendingUpload>();
 
   constructor(options: FileUploadStoreOptions) {
     this.hoorseHome = options.hoorseHome;
@@ -46,10 +44,9 @@ export class FileUploadStore {
 
   beginUpload(
     request: FileUploadRequest,
-    source: object = this.defaultSource,
     finished: (response: FileUploadResponse | null) => void = () => {},
   ): () => Promise<void> {
-    const existingUpload = this.pending.get(source)?.get(request.requestId);
+    const existingUpload = this.pending.get(request.requestId);
     // Cancelling an upload that is being replaced or went stale; nothing waits on the outcome.
     if (existingUpload) void this.cancel(existingUpload).catch(() => {});
     const fileName = sanitizeFileName(request.fileName);
@@ -58,7 +55,6 @@ export class FileUploadStore {
     const upload: PendingUpload = {
       requestId: request.requestId,
       id,
-      source,
       completed: false,
       finished,
       fileName,
@@ -73,17 +69,12 @@ export class FileUploadStore {
       queue: createLimit(1),
     };
     this.armStaleUploadTimeout(upload);
-    const uploads = this.pending.get(source) ?? new Map<string, PendingUpload>();
-    uploads.set(request.requestId, upload);
-    this.pending.set(source, uploads);
+    this.pending.set(request.requestId, upload);
     return () => this.cancel(upload);
   }
 
-  async receiveFrame(
-    frame: FileTransferFrame,
-    source: object = this.defaultSource,
-  ): Promise<FileUploadResponse | null> {
-    const upload = this.pending.get(source)?.get(frame.requestId);
+  async receiveFrame(frame: FileTransferFrame): Promise<FileUploadResponse | null> {
+    const upload = this.pending.get(frame.requestId);
     if (!upload) {
       return null;
     }
@@ -104,7 +95,7 @@ export class FileUploadStore {
     upload: PendingUpload,
     frame: FileTransferFrame,
   ): Promise<FileUploadResponse | null> {
-    if (this.pending.get(upload.source)?.get(upload.requestId) !== upload) {
+    if (this.pending.get(upload.requestId) !== upload) {
       return null;
     }
 
@@ -173,7 +164,7 @@ export class FileUploadStore {
 
   private armStaleUploadTimeout(upload: PendingUpload, delayMs = this.staleUploadTimeoutMs): void {
     const timeout = setTimeout(() => {
-      if (this.pending.get(upload.source)?.get(upload.requestId) !== upload) return;
+      if (this.pending.get(upload.requestId) !== upload) return;
       const idleFor = Date.now() - upload.lastActivityAt;
       if (idleFor < this.staleUploadTimeoutMs) {
         this.armStaleUploadTimeout(upload, this.staleUploadTimeoutMs - idleFor);
@@ -207,9 +198,7 @@ export class FileUploadStore {
   private clearPendingUpload(upload: PendingUpload): void {
     clearTimeout(upload.staleTimeout);
     upload.staleTimeout = undefined;
-    const uploads = this.pending.get(upload.source);
-    if (uploads?.get(upload.requestId) === upload) uploads.delete(upload.requestId);
-    if (uploads?.size === 0) this.pending.delete(upload.source);
+    if (this.pending.get(upload.requestId) === upload) this.pending.delete(upload.requestId);
   }
 
   private async removeFailedUpload(upload: PendingUpload): Promise<void> {

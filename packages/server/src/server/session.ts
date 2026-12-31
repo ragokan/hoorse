@@ -13,7 +13,11 @@ import {
 
 import { SessionDelivery, type OwnedSubscription } from "./session/owned-subscriptions/index.js";
 
-import { type SessionInboundMessage, type SessionOutboundMessage } from "@hoorse/protocol/messages";
+import {
+  type ServerInfoStatusPayload,
+  type SessionInboundMessage,
+  type SessionOutboundMessage,
+} from "@hoorse/protocol/messages";
 
 import type { BinaryFrame } from "@hoorse/protocol/binary-frames/index";
 import type { DaemonConfigStore } from "./daemon-config-store.js";
@@ -47,10 +51,11 @@ export interface SessionOptions {
   principalId?: string;
   clientId: string;
   permissions?: readonly DaemonPermission[];
-  onMessage: (msg: SessionOutboundMessage) => void;
-  onMessageToSource?: (source: object, msg: SessionOutboundMessage) => void | Promise<void>;
-  onBinaryMessage?: (frame: Uint8Array) => void | Promise<void>;
-  onBinaryMessageToSource?: (source: object, frame: Uint8Array) => void | Promise<void>;
+  /** Sends to the session's socket; rejects once the frame can't reach it. */
+  send: (msg: SessionOutboundMessage) => void | Promise<void>;
+  sendBinary?: (frame: Uint8Array) => Promise<void>;
+  /** The client gave this push token up, on whichever of its sockets. */
+  onPushTokenRemoved?: (token: string) => void;
   onLifecycleIntent?: ((intent: SessionLifecycleIntent) => void) | null;
   logger: Logger;
   downloadTokenStore: DownloadTokenStore;
@@ -78,65 +83,53 @@ function isGitRequest(message: SessionInboundMessage): message is GitRequestMess
   return message.type.startsWith("git.") && message.type.endsWith(".request");
 }
 
+/** One admitted socket and the work it asked for. A client's sockets each have their own. */
 export class Session {
-  private readonly sessionId = crypto.randomUUID();
   private readonly authorization: SessionAuthorization;
   private readonly sessionLogger: Logger;
-  private readonly onMessage: SessionOptions["onMessage"];
-  private readonly onMessageToSource: SessionOptions["onMessageToSource"];
-  private readonly onBinaryMessage: SessionOptions["onBinaryMessage"];
-  private readonly onBinaryMessageToSource: SessionOptions["onBinaryMessageToSource"];
   private readonly filesSession: FilesSession;
   private readonly daemonSession: DaemonSession;
   private readonly serverControlSession: ServerControlSession;
 
-  private readonly pushTokens = new Map<object, string>();
-  private readonly pushSources = new Set<object>();
-  // A logical client can have several physical or routed sockets, each with its own work.
-  private readonly openCodeConnections = new Map<object, string>();
+  private pushToken: string | undefined;
+  /** Daemon notifications answer no request: they wait until the socket has its `server_info`. */
+  private greeted = false;
+  /** Whether push knows this socket's presence. */
+  private present = false;
+  /** The bridge's name for this socket's calls; a permission change ends it and the next call makes another. */
+  private openCodeConnection: string | undefined;
+  private openCodeSubscription: OwnedSubscription | undefined;
   private readonly machineIcons: MachineIconCache;
-  private readonly machineConnections = new WeakMap<object, MachineConnection>();
+  private machineConnection: MachineConnection | undefined;
   private readonly remoteMachines: RemoteMachines;
-  private readonly openCodeSubscriptions = new Map<object, OwnedSubscription>();
-  readonly delivery = new SessionDelivery(
-    (source, message) => {
-      if (!this.authorization.allowsOutbound(message)) return;
-      if (this.onMessageToSource) return this.onMessageToSource(source, message);
-      this.onMessage(message);
-    },
-    (source, frame) => {
-      if (this.onBinaryMessageToSource) {
-        return this.onBinaryMessageToSource(source, frame);
-      }
-      return this.emitBinary(frame);
-    },
-    (request, message) =>
-      this.sessionLogger.warn(
-        {
-          requestType: request.type,
-          messageType: message.type,
-          status: message.type === "status" ? message.payload.status : undefined,
-        },
-        "Unrecognized reply contract; application delivery denied",
-      ),
-  );
+  readonly delivery: SessionDelivery;
   constructor(private readonly options: SessionOptions) {
     this.machineIcons = options.machineIcons ?? new MachineIconCache(options.hoorseHome);
     this.remoteMachines = options.remoteMachines ?? new RemoteMachines({ destinations: () => [] });
     this.authorization = new SessionAuthorization(options.permissions ?? OWNER_PERMISSIONS);
     this.sessionLogger = options.logger;
-    this.onMessage = options.onMessage;
-    const sendToSource = options.onMessageToSource;
-    this.onMessageToSource = sendToSource
-      ? (source, message) => this.observeSourceSend(() => sendToSource(source, message))
-      : undefined;
-    this.onBinaryMessage = options.onBinaryMessage;
-    this.onBinaryMessageToSource = options.onBinaryMessageToSource;
+    this.delivery = new SessionDelivery(
+      options.send,
+      (message) => this.authorization.allowsOutbound(message),
+      (request, message) =>
+        this.sessionLogger.warn(
+          {
+            requestType: request.type,
+            messageType: message.type,
+            status: message.type === "status" ? message.payload.status : undefined,
+          },
+          "Unrecognized reply contract; application delivery denied",
+        ),
+    );
     this.filesSession = new FilesSession({
       host: {
-        emit: (msg, source) => this.emitForSource(msg, source),
-        emitBinary: (frame, source) => this.emitBinaryForFileTransfer(frame, source),
-        hasBinaryChannel: () => !!this.onBinaryMessage,
+        emit: (msg) => this.emit(msg),
+        emitRead: (msg) => void this.delivery.reply(msg),
+        emitBinary: async (frame) => {
+          if (this.delivery.closed)
+            throw new Error("File transfer source socket is no longer attached");
+          await options.sendBinary?.(frame);
+        },
       },
       downloadTokenStore: options.downloadTokenStore,
       hoorseHome: options.hoorseHome,
@@ -165,10 +158,16 @@ export class Session {
         nativeFolderFind(options.opencodeBridge, () => this.getPermissions()),
     });
   }
-  public async handleMessage(msg: SessionInboundMessage, source?: object): Promise<void> {
-    return this.delivery.request(source, msg, () => this.handleRequest(msg, source));
+  /** Sends the hello's answer, the first message a socket gets. */
+  greet(info: ServerInfoStatusPayload): void {
+    this.greeted = true;
+    // The transport reports failures.
+    void Promise.resolve(this.options.send({ type: "status", payload: info })).catch(() => {});
   }
-  private async handleRequest(msg: SessionInboundMessage, source?: object): Promise<void> {
+  public async handleMessage(msg: SessionInboundMessage): Promise<void> {
+    return this.delivery.request(msg, () => this.handleRequest(msg));
+  }
+  private async handleRequest(msg: SessionInboundMessage): Promise<void> {
     if (this.sessionLogger.isLevelEnabled("trace"))
       this.sessionLogger.trace(
         { messageType: msg.type, payloadBytes: JSON.stringify(msg).length },
@@ -193,7 +192,7 @@ export class Session {
       return;
     }
     try {
-      await this.dispatchInboundMessage(msg, source);
+      await this.dispatchInboundMessage(msg);
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
       this.sessionLogger.error({ err }, "Error handling message");
@@ -222,21 +221,18 @@ export class Session {
     const changed =
       previous.length !== next.size || previous.some((permission) => !next.has(permission));
     this.authorization.replacePermissions(permissions);
-    if (!next.has("session.read")) {
-      for (const source of this.pushSources) this.options.pushNotifications.detach(source);
-      this.pushSources.clear();
-    }
+    if (!next.has("session.read")) this.leavePush();
     if (changed) {
-      for (const owner of this.openCodeSubscriptions.values())
-        owner.emit({
-          type: "opencode.events.gap",
-          payload: {
-            subscriptionId: owner.id,
-            epoch: crypto.randomUUID(),
-            reason: "permissions_changed",
-          },
-        });
-      this.revokeOpenCode();
+      const events = this.openCodeSubscription;
+      events?.emit({
+        type: "opencode.events.gap",
+        payload: {
+          subscriptionId: events.id,
+          epoch: crypto.randomUUID(),
+          reason: "permissions_changed",
+        },
+      });
+      this.detachOpenCode();
       void this.delivery
         .releaseFamily("daemon.clients")
         .catch((err) =>
@@ -276,13 +272,10 @@ export class Session {
         return undefined;
     }
   }
-  private dispatchFileMessage(
-    msg: SessionInboundMessage,
-    source?: object,
-  ): Promise<void> | undefined {
+  private dispatchFileMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     switch (msg.type) {
       case "file_explorer_request":
-        return this.filesSession.handleFileExplorerRequest(msg, source);
+        return this.filesSession.handleFileExplorerRequest(msg);
       case "fs.file.subscribe.request":
         return this.filesSession.handleFileSubscribeRequest(msg, this.delivery);
       case "fs.entry.create.request":
@@ -298,91 +291,44 @@ export class Session {
         return undefined;
     }
   }
-  public getSessionId(): string {
-    return this.sessionId;
+  /** The socket is gone: ends its work and its presence. */
+  async close(): Promise<void> {
+    this.detachOpenCode();
+    this.remoteMachines.release(this);
+    this.leavePush();
+    this.pushToken = undefined;
+    await this.delivery.close();
   }
-  private emitBinary(frame: Uint8Array): void {
-    if (!this.onBinaryMessage) {
-      return;
-    }
-    try {
-      void Promise.resolve(this.onBinaryMessage(frame)).catch((error) =>
-        this.sessionLogger.error({ err: error }, "Failed to emit binary frame"),
-      );
-    } catch (error) {
-      this.sessionLogger.error({ err: error }, "Failed to emit binary frame");
-    }
+  /** Stops renewing a token the client gave up on another of its sockets. */
+  forgetPushToken(token: string): void {
+    if (this.pushToken === token) this.pushToken = undefined;
   }
-  private async emitBinaryForFileTransfer(frame: Uint8Array, source?: object): Promise<void> {
-    if (source && this.onBinaryMessageToSource) {
-      this.delivery.authorizeFileReply(frame, source);
-      await this.onBinaryMessageToSource(source, frame);
-      return;
-    }
-    this.emitBinary(frame);
-  }
-
-  private observeSourceSend(send: () => void | Promise<void>): Promise<void> {
-    let pending: Promise<void>;
-    try {
-      pending = Promise.resolve(send());
-    } catch (error) {
-      pending = Promise.reject(error);
-    }
-    // The transport reports failures; awaited streams still receive the rejection.
-    void pending.catch(() => undefined);
-    return pending;
-  }
-
-  private emitForSource(msg: SessionOutboundMessage, source?: object): void {
-    if (source && this.onMessageToSource) {
-      msg = this.delivery.authorizeReply(msg, source);
-      // observeSourceSend already handles the rejection; the transport reports send failures.
-      void this.onMessageToSource(source, msg);
-      return;
-    }
-    this.emit(msg);
-  }
-  attachClientSource(source: object): void {
-    this.delivery.attach(source);
-  }
-  detachClientSource(source: object): void {
-    this.detachOpenCode(source);
-    this.machineConnections.delete(source);
-    this.remoteMachines.release(source);
-    void this.delivery
-      .detach(source)
-      .catch((err) => this.sessionLogger.error({ err }, "Failed to release source subscriptions"));
-    this.pushTokens.delete(source);
-    this.pushSources.delete(source);
-    this.options.pushNotifications.detach(source);
+  private leavePush(): void {
+    this.present = false;
+    this.options.pushNotifications.detach(this);
   }
   private handleClientHeartbeat(
     msg: Extract<SessionInboundMessage, { type: "client_heartbeat" }>,
   ): void {
-    const source = this.delivery.currentSource;
-    if (source && this.authorization.allowsPermission("session.read")) {
-      this.pushSources.add(source);
-      this.options.pushNotifications.heartbeat(
-        source,
+    const { pushNotifications, principalId } = this.options;
+    if (this.authorization.allowsPermission("session.read")) {
+      this.present = true;
+      pushNotifications.heartbeat(
+        this,
         msg,
         async (message) => {
-          if (!this.pushSources.has(source) || !this.authorization.allowsOutbound(message))
-            return false;
-          if (this.onMessageToSource) await this.onMessageToSource(source, message);
-          else this.onMessage(message);
+          if (!this.present || !this.authorization.allowsOutbound(message)) return false;
+          if (!this.greeted) throw new Error("The socket has not been greeted yet");
+          await this.options.send(message);
           return true;
         },
-        this.options.principalId,
+        principalId,
       );
     }
-    const token = source ? this.pushTokens.get(source) : undefined;
-    if (token) this.options.pushNotifications.renew(token, this.options.principalId);
+    if (this.pushToken) pushNotifications.renew(this.pushToken, principalId);
   }
   private emit(msg: SessionOutboundMessage): void {
-    if (!this.authorization.allowsOutbound(msg)) return;
-    if (this.delivery.reply(msg)) return;
-    this.onMessage(msg);
+    if (this.authorization.allowsOutbound(msg)) this.delivery.reply(msg);
   }
   private dispatchDaemonMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     if (isGitRequest(msg)) return this.handleGit(msg);
@@ -415,18 +361,13 @@ export class Session {
       { type: "machine.snapshot.request" | "machine.icon.request" }
     >,
   ): Promise<void> {
-    const owner = this.delivery.currentSource ?? this;
-    let connection = this.machineConnections.get(owner);
     if (msg.type === "machine.icon.request") {
-      const icon = connection ? await connection.icon(msg.key) : MACHINE_ICON_RETRY;
+      const icon = (await this.machineConnection?.icon(msg.key)) ?? MACHINE_ICON_RETRY;
       this.emit({ type: "machine.icon.response", payload: { requestId: msg.requestId, ...icon } });
       return;
     }
-    if (!connection) {
-      connection = new MachineConnection(this.machineIcons);
-      this.machineConnections.set(owner, connection);
-    }
-    const snapshot = await connection.snapshot(msg.sort);
+    this.machineConnection ??= new MachineConnection(this.machineIcons);
+    const snapshot = await this.machineConnection.snapshot(msg.sort);
     this.emit({
       type: "machine.snapshot.response",
       payload: { requestId: msg.requestId, snapshot },
@@ -439,8 +380,7 @@ export class Session {
   private async handleRemoteMachine(
     msg: Extract<SessionInboundMessage, { type: "machine.remote.snapshot.request" }>,
   ): Promise<void> {
-    const owner = this.delivery.currentSource ?? this;
-    const result = await this.remoteMachines.snapshot(msg.remote, owner, msg.sort);
+    const result = await this.remoteMachines.snapshot(msg.remote, this, msg.sort);
     this.emit({
       type: "machine.remote.snapshot.response",
       payload: { requestId: msg.requestId, ...result },
@@ -466,10 +406,8 @@ export class Session {
     const clients = this.options.connectedClients;
     if (!clients) throw new Error("Connected clients are unavailable");
     // One list per socket: a repeat subscribe replaces the earlier one, as native events do.
-    const source = this.delivery.currentSource;
-    if (source)
-      for (const previous of this.delivery.subscriptionIds(source, "daemon.clients"))
-        await this.delivery.release(previous);
+    for (const previous of this.delivery.subscriptionIds("daemon.clients"))
+      await this.delivery.release(previous);
     let stop = () => {};
     const owner = this.delivery.begin("daemon.clients", () => stop());
     // Register before reading the snapshot. Full snapshots make a duplicate delivery harmless.
@@ -489,7 +427,7 @@ export class Session {
       throw error;
     }
   }
-  private async dispatchInboundMessage(msg: SessionInboundMessage, source?: object): Promise<void> {
+  private async dispatchInboundMessage(msg: SessionInboundMessage): Promise<void> {
     if (
       msg.type === "opencode.call.request" ||
       msg.type === "opencode.call.cancel.request" ||
@@ -498,7 +436,7 @@ export class Session {
       await this.dispatchOpenCode(msg);
       return;
     }
-    const files = this.dispatchFileMessage(msg, source);
+    const files = this.dispatchFileMessage(msg);
     if (files) {
       await files;
       return;
@@ -528,8 +466,7 @@ export class Session {
       case "directory_suggestions_request":
         return this.serverControlSession.handleDirectorySuggestionsRequest(msg);
       case "register_push_token": {
-        const current = this.delivery.currentSource;
-        if (current) this.pushTokens.set(current, msg.token);
+        this.pushToken = msg.token;
         // The device's own answer: a missing one is a no (an older app), and a heartbeat's renewal below leaves it.
         this.options.pushNotifications.renew(
           msg.token,
@@ -540,8 +477,8 @@ export class Session {
       }
       case "push.unregister.request":
         this.options.pushNotifications.revoke(msg.token);
-        for (const [socket, token] of this.pushTokens)
-          if (token === msg.token) this.pushTokens.delete(socket);
+        this.forgetPushToken(msg.token);
+        this.options.onPushTokenRemoved?.(msg.token);
         this.emit({ type: "push.unregister.response", payload: { requestId: msg.requestId } });
         return;
       default:
@@ -549,48 +486,31 @@ export class Session {
         return;
     }
   }
-  async handleBinaryFrame(frame: BinaryFrame, source: object): Promise<void> {
+  async handleBinaryFrame(frame: BinaryFrame): Promise<void> {
     if (this.authorization.allowsPermission("files.write"))
-      await this.filesSession.handleFileTransferFrame(frame.frame, source);
+      await this.filesSession.handleFileTransferFrame(frame.frame);
   }
-  async cleanup(): Promise<void> {
-    this.revokeOpenCode();
-    for (const source of this.pushSources) this.options.pushNotifications.detach(source);
-    this.pushSources.clear();
-    await this.delivery.close();
-    this.pushTokens.clear();
-  }
-  private detachOpenCode(source: object): void {
-    const connectionID = this.openCodeConnections.get(source);
+  private detachOpenCode(): void {
+    const connectionID = this.openCodeConnection;
     if (!connectionID) return;
-    this.openCodeConnections.delete(source);
-    this.openCodeSubscriptions.delete(source);
+    this.openCodeConnection = undefined;
+    this.openCodeSubscription = undefined;
     this.options.opencodeBridge?.detach(connectionID);
-  }
-  private revokeOpenCode(): void {
-    for (const source of this.openCodeConnections.keys()) this.detachOpenCode(source);
   }
   private async dispatchOpenCode(message: OpenCodeInbound): Promise<void> {
     const bridge = this.options.opencodeBridge;
-    const source = this.delivery.currentSource;
-    if (!bridge || !source) throw new Error("OpenCode bridge is unavailable");
-    let connectionID = this.openCodeConnections.get(source);
-    if (!connectionID) {
-      connectionID = crypto.randomUUID();
-      this.openCodeConnections.set(source, connectionID);
-    }
-    const id = connectionID;
+    if (!bridge) throw new Error("OpenCode bridge is unavailable");
+    const id = (this.openCodeConnection ??= crypto.randomUUID());
     if (message.type === "opencode.events.subscribe.request") {
-      for (const previous of this.delivery.subscriptionIds(source, "opencode.events"))
+      for (const previous of this.delivery.subscriptionIds("opencode.events"))
         await this.delivery.release(previous);
-      // A subscription has its own bridge lifetime, separate from this source's calls.
+      // A subscription has its own bridge lifetime, separate from this socket's calls.
       const subscriptionConnectionID = crypto.randomUUID();
       const owner = this.delivery.begin("opencode.events", () => {
-        if (this.openCodeSubscriptions.get(source) === owner)
-          this.openCodeSubscriptions.delete(source);
+        if (this.openCodeSubscription === owner) this.openCodeSubscription = undefined;
         bridge.detach(subscriptionConnectionID);
       });
-      this.openCodeSubscriptions.set(source, owner);
+      this.openCodeSubscription = owner;
       try {
         await bridge.handle({
           connectionID: subscriptionConnectionID,
@@ -598,7 +518,7 @@ export class Session {
           ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
           message,
           send: async (response) => {
-            if (this.openCodeConnections.get(source) !== id || owner.signal.aborted) {
+            if (this.openCodeConnection !== id || owner.signal.aborted) {
               bridge.detach(subscriptionConnectionID);
               if (response.type === "opencode.events.subscribe.response")
                 this.emit({
@@ -632,16 +552,13 @@ export class Session {
       return;
     }
     await bridge.handle({
-      connectionID,
+      connectionID: id,
       clientId: this.options.clientId,
       permissions: this.getPermissions(),
       ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
       message,
       send: (response) => {
-        if (
-          this.openCodeConnections.get(source) === id ||
-          response.type === "opencode.call.cancel.response"
-        )
+        if (this.openCodeConnection === id || response.type === "opencode.call.cancel.response")
           this.emit(response);
         else if (response.type === "opencode.call.response")
           this.emit({

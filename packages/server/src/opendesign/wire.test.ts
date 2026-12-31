@@ -56,7 +56,7 @@ describe("usage.opendesign.get over the daemon socket", () => {
         detach() {},
       } satisfies PushNotifications,
       openDesignQuota: service,
-      onMessage(message) {
+      send(message) {
         outbound.push(message);
       },
     });
@@ -64,13 +64,11 @@ describe("usage.opendesign.get over the daemon socket", () => {
   }
 
   async function ask(session: Session, refresh?: boolean) {
-    const source = {};
-    session.attachClientSource(source);
-    await session.handleMessage(
-      { type: "usage.opendesign.get.request", requestId: "opendesign-1", refresh },
-      source,
-    );
-    session.detachClientSource(source);
+    await session.handleMessage({
+      type: "usage.opendesign.get.request",
+      requestId: "opendesign-1",
+      refresh,
+    });
   }
 
   test("answers with credits and reset times, and nothing that names the account or key", async () => {

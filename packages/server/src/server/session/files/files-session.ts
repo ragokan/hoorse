@@ -41,9 +41,10 @@ import { listFolderDirectory, type ListFolder } from "../../file-explorer/native
 import type { FileDeleteEnvironment } from "../../file-explorer/trash.js";
 
 export interface FilesSessionHost {
-  emit(msg: SessionOutboundMessage, source?: object): void;
-  emitBinary(frame: Uint8Array, source?: object): Promise<void>;
-  hasBinaryChannel(): boolean;
+  emit(msg: SessionOutboundMessage): void;
+  /** Answers a file read, whose client may have lost `files.read` since it asked. */
+  emitRead(msg: FileExplorerResponse): void;
+  emitBinary(frame: Uint8Array): Promise<void>;
 }
 
 export interface FilesSessionOptions {
@@ -182,25 +183,22 @@ export class FilesSession {
     reply(result.status === "ok" ? null : result.error);
   }
 
-  async handleFileExplorerRequest(request: FileExplorerRequest, source?: object): Promise<void> {
+  async handleFileExplorerRequest(request: FileExplorerRequest): Promise<void> {
     const { cwd, path: requestedPath = ".", mode, requestId } = request;
     const reply = (result: Partial<FileExplorerResponse["payload"]>): void =>
-      this.host.emit(
-        {
-          type: "file_explorer_response",
-          payload: {
-            cwd,
-            path: requestedPath,
-            mode,
-            directory: null,
-            file: null,
-            error: null,
-            ...result,
-            requestId,
-          },
+      this.host.emitRead({
+        type: "file_explorer_response",
+        payload: {
+          cwd,
+          path: requestedPath,
+          mode,
+          directory: null,
+          file: null,
+          error: null,
+          ...result,
+          requestId,
         },
-        source,
-      );
+      });
     if (!cwd.trim()) {
       reply({ error: "cwd is required" });
       return;
@@ -214,7 +212,7 @@ export class FilesSession {
         const directory = await listFolderDirectory(this.listFolder, cwd, requestedPath);
         reply({ path: directory.path, directory });
       } else {
-        if (request.acceptBinary && this.host.hasBinaryChannel()) {
+        if (request.acceptBinary) {
           await streamExplorerFile(
             { root: cwd, relativePath: requestedPath, maxBytes: request.maxBytes },
             async (file) => {
@@ -230,7 +228,6 @@ export class FilesSession {
                     revision: file.revision,
                   },
                 }),
-                source,
               );
               for await (const chunk of file.chunks) {
                 await this.host.emitBinary(
@@ -239,7 +236,6 @@ export class FilesSession {
                     requestId,
                     payload: chunk,
                   }),
-                  source,
                 );
               }
               await this.host.emitBinary(
@@ -247,7 +243,6 @@ export class FilesSession {
                   opcode: FileTransferOpcode.FileEnd,
                   requestId,
                 }),
-                source,
               );
             },
           );
@@ -294,7 +289,7 @@ export class FilesSession {
         message.type === "file.upload.response" && message.payload.requestId === request.requestId,
       () => cancel?.(),
     );
-    cancel = this.fileUploads.beginUpload(request, operation.source, (response) => {
+    cancel = this.fileUploads.beginUpload(request, (response) => {
       if (response) operation.emit(response);
       void operation
         .release()
@@ -302,8 +297,8 @@ export class FilesSession {
     });
   }
 
-  async handleFileTransferFrame(frame: FileTransferFrame, source: object): Promise<void> {
-    await this.fileUploads.receiveFrame(frame, source);
+  async handleFileTransferFrame(frame: FileTransferFrame): Promise<void> {
+    await this.fileUploads.receiveFrame(frame);
   }
 
   async handleFileDownloadTokenRequest(request: FileDownloadTokenRequest): Promise<void> {

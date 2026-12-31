@@ -4080,9 +4080,7 @@ test("a permission change during replacement releases the cancelled request's la
   ) {
     if (id !== target) return original.call(this, id);
     target = "";
-    const source = this.currentSource;
-    if (!source) throw new Error("Missing replacement source");
-    retained = () => this.subscriptionIds(source, "opencode.events");
+    retained = () => this.subscriptionIds("opencode.events");
     const result = await original.call(this, id);
     entered.resolve();
     await resume.promise;

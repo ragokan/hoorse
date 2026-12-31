@@ -1,96 +1,69 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { expect, test } from "bun:test";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { SessionDelivery } from "./index.js";
 
-test("concurrent requests keep their source through asynchronous work", async () => {
-  const delivery = new SessionDelivery(() => {});
-  const sources = [{}, {}];
-  for (const source of sources) delivery.attach(source);
+const pong = (requestId: string): SessionOutboundMessage => ({
+  type: "pong",
+  payload: { requestId, clientSentAt: 1, serverReceivedAt: 1, serverSentAt: 1 },
+});
 
-  const requests: Promise<void>[] = [];
-  for (const [index, source] of sources.entries()) {
-    requests.push(
-      delivery.request(source, { type: "ping", requestId: String(index) }, async () => {
-        await Promise.resolve();
-        expect(delivery.currentSource).toBe(source);
-      }),
-    );
-  }
-  await Promise.all(requests);
+test("a request answers only itself, and only while it runs", async () => {
+  const sent: SessionOutboundMessage[] = [];
+  const delivery = new SessionDelivery((message) => void sent.push(message));
+  const other = new SessionDelivery((message) => void sent.push(message));
+  let late!: () => boolean;
+  const answer = async (requestId: string) => {
+    await Promise.resolve();
+    expect(delivery.reply(pong(requestId))).toBe(true);
+    expect(delivery.reply(pong("someone-else"))).toBe(false);
+    expect(other.reply(pong(requestId))).toBe(false);
+    late = AsyncLocalStorage.bind(() => delivery.reply(pong(requestId)));
+  };
+  await Promise.all(
+    ["one", "two"].map((requestId) =>
+      delivery.request({ type: "ping", requestId }, () => answer(requestId)),
+    ),
+  );
+  expect(delivery.reply(pong("one"))).toBe(false);
+  expect(late()).toBe(true);
+  expect(sent).toEqual([pong("one"), pong("two")]);
   await delivery.close();
+  await other.close();
 });
 
 test("close finishes with a paused request and late work sees cancellation without leaking a reply", async () => {
-  const sent: string[] = [];
-  const delivery = new SessionDelivery((_source, message) => {
-    sent.push(message.type);
-  });
-  const other = new SessionDelivery((_source, message) => {
-    sent.push(`other:${message.type}`);
-  });
-  const source = {};
-  const otherSource = {};
-  delivery.attach(source);
-  other.attach(otherSource);
-  let resume!: () => void;
-  const paused = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
+  const sent: SessionOutboundMessage[] = [];
+  const delivery = new SessionDelivery((message) => void sent.push(message));
+  const paused = Promise.withResolvers<void>();
   let stopped = false;
-  const request = delivery.request(source, { type: "ping", requestId: "pending" }, async () => {
-    delivery.begin("test", () => {
-      stopped = true;
-    });
-    await paused;
-    expect(delivery.currentSource).toBe(source);
-    expect(other.currentSource).toBeUndefined();
-    expect(
-      delivery.reply({
-        type: "pong",
-        payload: { requestId: "pending", clientSentAt: 1, serverReceivedAt: 1, serverSentAt: 1 },
-      }),
-    ).toBe(true);
+  const stop = () => {
+    stopped = true;
+  };
+  const request = delivery.request({ type: "ping", requestId: "pending" }, async () => {
+    const owner = delivery.begin("test", stop);
+    await paused.promise;
+    expect(owner.signal.aborted).toBe(true);
+    expect(delivery.reply(pong("pending"))).toBe(true);
+    expect(() => delivery.begin("test", stop)).toThrow("Subscription source is closed");
   });
   const closing = delivery.close();
-  let closed = false;
-  void closing.then(() => {
-    closed = true;
-    return undefined;
-  });
-  const outcome = await Promise.race([
-    closing.then(() => "closed"),
-    new Promise<string>((resolve) => setImmediate(() => resolve("blocked"))),
-  ]);
-  resume();
+  const turn = Bun.sleep(0).then(() => "blocked");
+  const outcome = await Promise.race([closing.then(() => "closed"), turn]);
+  paused.resolve();
   await request;
-  await closing;
   expect(outcome).toBe("closed");
-  expect(closed).toBe(true);
   expect(stopped).toBe(true);
-  await other.request(otherSource, { type: "ping", requestId: "other" }, async () => {
-    await Promise.resolve();
-    expect(other.currentSource).toBe(otherSource);
-    expect(delivery.currentSource).toBeUndefined();
-    expect(
-      other.reply({
-        type: "pong",
-        payload: { requestId: "other", clientSentAt: 1, serverReceivedAt: 1, serverSentAt: 1 },
-      }),
-    ).toBe(true);
-  });
-  expect(sent).toEqual(["other:pong"]);
-  await other.close();
+  expect(sent).toEqual([]);
 });
 
 test("a failed in-flight request does not fail delivery teardown", async () => {
   const delivery = new SessionDelivery(() => {});
-  const source = {};
-  delivery.attach(source);
   let resume!: () => void;
   const paused = new Promise<void>((resolve) => {
     resume = resolve;
   });
-  const request = delivery.request(source, { type: "ping", requestId: "failed" }, async () => {
+  const request = delivery.request({ type: "ping", requestId: "failed" }, async () => {
     await paused;
     throw new Error("request canceled");
   });
@@ -103,9 +76,7 @@ test("a failed in-flight request does not fail delivery teardown", async () => {
 
 test("failed teardown still closes the delivery and rejects late work", async () => {
   const delivery = new SessionDelivery(() => {});
-  const source = {};
-  delivery.attach(source);
-  await delivery.request(source, { type: "ping", requestId: "subscribe" }, async () => {
+  await delivery.request({ type: "ping", requestId: "subscribe" }, async () => {
     delivery.begin("test", () => {
       throw new Error("teardown failed");
     });
@@ -113,78 +84,52 @@ test("failed teardown still closes the delivery and rejects late work", async ()
 
   await expect(delivery.close()).rejects.toThrow("teardown failed");
   await expect(delivery.close()).rejects.toThrow("teardown failed");
-  expect(() => delivery.attach({})).toThrow("Session delivery is closed");
   await expect(
-    delivery.request(source, { type: "ping", requestId: "late" }, async () => {}),
+    delivery.request({ type: "ping", requestId: "late" }, async () => {}),
   ).rejects.toThrow("Session delivery is closed");
 });
 
-test("owned send completion retains source proofs and reports physical failures to awaiting producers", async () => {
-  const source = {};
+test("a subscription's awaited send reports a physical failure, and a released one sends nothing", async () => {
   const failure = new Error("Physical send failed");
-  const delivery = new SessionDelivery(async (socket, message) => {
-    expect(socket).toBe(source);
-    expect(delivery.permits(socket, message)).toBe(true);
+  const sent: SessionOutboundMessage[] = [];
+  const delivery = new SessionDelivery(async (message) => {
+    sent.push(message);
     throw failure;
   });
-  delivery.attach(source);
-  await delivery.request(
-    source,
-    {
-      type: "opencode.events.subscribe.request",
-      requestId: "open",
-      discovery: true,
-      folders: [],
-      sessions: [],
-    },
-    async () => {
-      const owner = delivery.begin("opencode.events", () => {});
-      await expect(
-        owner.emitAndWait({
-          type: "opencode.events.gap",
-          payload: { subscriptionId: owner.id, epoch: "epoch", reason: "overflow" },
-        }),
-      ).rejects.toBe(failure);
-      await owner.release();
-      await expect(
-        owner.emitAndWait({
-          type: "opencode.events.gap",
-          payload: { subscriptionId: owner.id, epoch: "epoch", reason: "overflow" },
-        }),
-      ).rejects.toThrow("Subscription source is closed");
-    },
-  );
+  await delivery.request({ type: "ping", requestId: "open" }, async () => {
+    const owner = delivery.begin("opencode.events", () => {});
+    const gap = {
+      type: "opencode.events.gap",
+      payload: { subscriptionId: owner.id, epoch: "epoch", reason: "overflow" },
+    } as const;
+    await expect(owner.emitAndWait(gap)).rejects.toBe(failure);
+    await owner.release();
+    await expect(owner.emitAndWait(gap)).rejects.toThrow("Subscription source is closed");
+    owner.emit(gap);
+    expect(sent).toEqual([gap]);
+  });
   await delivery.close();
 });
 
-test("a daemon-owned desktop notification, a completion or a Board alert, is permitted once the handshake is done", () => {
-  const delivery = new SessionDelivery(() => {});
-  const source = {};
-  delivery.attach(source);
-  const notification = { title: "Title", body: "Body" };
-  const completion: SessionOutboundMessage = {
-    type: "notifications.completion",
-    payload: {
-      turnId: "turn",
-      notification: { ...notification, data: { serverId: "srv", sessionID: "ses" } },
-    },
-  };
-  const board: SessionOutboundMessage = {
-    type: "notifications.board",
-    payload: {
-      id: "northwind/harbor#702|checks-failing|1",
-      notification: { ...notification, data: { serverId: "srv", board: "northwind/harbor#702" } },
-    },
-  };
-  // Before server_info neither is a reply to anything, so neither goes out.
-  expect(delivery.permits(source, completion)).toBe(false);
-  expect(delivery.permits(source, board)).toBe(false);
-  expect(
-    delivery.permits(source, {
-      type: "status",
-      payload: { status: "server_info", serverId: "srv", permissions: [] },
-    }),
-  ).toBe(true);
-  expect(delivery.permits(source, completion)).toBe(true);
-  expect(delivery.permits(source, board)).toBe(true);
+test("a subscription outlives its request, and stops sending what its client may no longer have", async () => {
+  const sent: SessionOutboundMessage[] = [];
+  let allowed = true;
+  const delivery = new SessionDelivery(
+    (message) => void sent.push(message),
+    () => allowed,
+  );
+  let owner!: ReturnType<SessionDelivery["begin"]>;
+  await delivery.request({ type: "ping", requestId: "watch" }, async () => {
+    owner = delivery.begin("test", () => {});
+  });
+  const gap = {
+    type: "opencode.events.gap",
+    payload: { subscriptionId: owner.id, epoch: "epoch", reason: "overflow" },
+  } as const;
+  owner.emit(gap);
+  allowed = false;
+  owner.emit(gap);
+  await owner.emitAndWait(gap);
+  expect(sent).toEqual([gap]);
+  await delivery.close();
 });
