@@ -8,7 +8,7 @@ import { type App, expect, open, test } from "nsh/test";
 
 const HISTORY_ROUTE = JSON.stringify({ kind: "history" });
 
-const shot = createShot(200, (name: string) => `artifacts/app/${name}.png`);
+const shot = createShot(200, (_app, name: string) => `artifacts/app/${name}.png`);
 
 /**
  * The label 18 + 12 pt after the glyph's start, the pair centered in the tile, 18 tall (the base size's natural line at 15) in its middle.

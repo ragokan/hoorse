@@ -13,7 +13,7 @@ const PREFIX = "after";
 /** The platform the entry runs on, which names the frames' folder. */
 let platformName = "web";
 // A device run keeps the screenshots under artifacts/mobile/<platform> (the runner makes that folder).
-const shot = createShot(600, (name: string) =>
+const shot = createShot(600, (_app, name: string) =>
   platformName === "web"
     ? `artifacts/phone-panel-compact/web/${PREFIX}-${name}.png`
     : `artifacts/mobile/${platformName}/phone-panel-compact-${PREFIX}-${name}.png`,

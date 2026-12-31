@@ -1,7 +1,7 @@
 // Dev fixture for the older-page scroll anchor sweep (older-page-anchor.test.tsx): a long chat whose rows have
 // unique text markers, mixed heights, tool cards and groups, code blocks and screenshots, so a test can name the
 // row it is watching across an older-page prepend.
-import type { App } from "nsh/test";
+import type { App, LayoutTreeNode } from "nsh/test";
 import type { AssistantContent, AssistantMessage, MessageInfo, ToolState } from "../../../core";
 import { gradientPng } from "../../timeline/dev/png";
 
@@ -36,19 +36,25 @@ export interface Sample {
   listHeight: number;
 }
 
-/** The mounted stream rows with a PG-####-X marker, top first, relative to the list's top; and any hole between rows. */
+/** The mounted stream rows with a PG-####-X marker, top first, relative to the list's top; and any hole between rows.
+ * One `layoutTree()` and one `texts()`: a `layout()` call per row places the whole tree again each time, and the sweeps
+ * sample on every frame. */
 export function sample(app: App): Sample {
-  const list = app.layout("id:agent-stream-list");
-  const top = list?.y ?? 0;
-  const all: { y: number; height: number; marker: string | null }[] = [];
-  for (let i = 0; i < app.count("id:stream-row"); i++) {
-    const box = app.layout("id:stream-row >> nth=" + i);
-    if (!box || box.hidden) continue;
-    const match = (app.accessibility("id:stream-row >> nth=" + i)?.name ?? "").match(/PG-\d{4}-[A-Z0-9]+/);
-    all.push({ y: box.y - top, height: box.height, marker: match ? match[0] : null });
-  }
-  all.sort((a, b) => a.y - b.y);
-  const listHeight = list?.height ?? 0;
+  let list: LayoutTreeNode | undefined;
+  const boxes: { y: number; height: number }[] = [];
+  const walk = (node: LayoutTreeNode) => {
+    if (node.testID === "agent-stream-list") list = node;
+    if (node.testID === "stream-row" && !node.hidden) boxes.push({ y: node.frame.y, height: node.frame.height });
+    node.children.forEach(walk);
+  };
+  app.layoutTree().forEach(walk);
+  // texts() lists the rows in the same order as `nth=`, which runs top down.
+  boxes.sort((a, b) => a.y - b.y);
+  const texts = app.texts("id:stream-row");
+  if (texts.length !== boxes.length) throw new Error(`stream rows: ${boxes.length} boxes and ${texts.length} texts`);
+  const top = list?.frame.y ?? 0;
+  const all = boxes.map((box, i) => ({ y: box.y - top, height: box.height, marker: texts[i]?.match(/PG-\d{4}-[A-Z0-9]+/)?.[0] ?? null }));
+  const listHeight = list?.frame.height ?? 0;
   let hole = 0;
   for (let i = 1; i < all.length; i++) {
     const from = Math.max(all[i - 1]!.y + all[i - 1]!.height, 0);

@@ -1,6 +1,7 @@
 // Real mobile rendering (the script supplies the device's viewport):
 // scripts/device-test.sh ios|android src/features/composer/dev/mobile.screens.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "../../../../dev/MobileFixtureApp.tsx";
 const ROUTE = "@hoorse:app/last-route";
@@ -16,10 +17,7 @@ async function start(route: { kind: "new" } | { kind: "session"; sessionId: stri
   return app;
 }
 
-async function shot(app: App, name: string) {
-  await app.wait(450);
-  await app.screenshot(`artifacts/mobile/${app.storage()["harness.platform"]}/composer-${name}.png`);
-}
+const shot = createShot(450, (app, name: string) => `artifacts/mobile/${app.storage()["harness.platform"]}/composer-${name}.png`);
 
 test("native New session: placeholder, fields, draft and model picker", async () => {
   using app = await start({ kind: "new" });

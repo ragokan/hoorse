@@ -9,7 +9,7 @@ const FIXTURE_APP = "./testing/fixture-app.tsx";
 const WELCOME_APP = "./testing/welcome-app.tsx";
 const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
 
-const shot = createShot(200, (name: string) => `artifacts/app/${name}.png`);
+const shot = createShot(200, (_app, name: string) => `artifacts/app/${name}.png`);
 
 /**
  * The sidebar toggle, 28 pt: docked, at the right end of the sidebar's chrome row (304 − 12 − 28, centred in the

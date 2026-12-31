@@ -53,6 +53,140 @@ Every fallible user action needs visible pending, success and failure behavior. 
 the same context. Logs alone are not user feedback. Inspect screenshots. [qa.md](qa.md) owns the
 evidence/platform bar.
 
+## Traps when writing tests
+
+- `src/app/idle-wakeups.test.tsx` pins how many timers wake a visible idle app, and only the merged gate runs it
+  against every feature at once. A new poll shares an existing timer or moves the pin in its own commit with the
+  reason: run that test on any branch that adds a poll or a timer.
+- A notification has to name its audience, not just its event. A subagent is a session like any other
+  to the daemon's push and the desktop's notifier, so each new attention source (the `needs_user` push,
+  `32e31cc`, removed since: Attention is quiet) paged the user for a child until it read `parentID`. Route a child's attention to its
+  root: a subagent has no `needs_user` tool or Work card, a permission or human-only form pages once under
+  the root's name, a question goes to the parent agent ([notifications](notifications.md)). Test a
+  new push with a child and a root side by side.
+- OpenCode (2.5.1, 2.6.0) cannot hide a project: `project.update` has no `archived`, and only its sweep sets it.
+  Hiding is Hoorse's `projects.hide` set; throwaway folders are the plugin's `temporary` mark
+  ([data model](data-model.md#plugin-storage)). The oc-plugin harness runs OpenCode with `HOME` set to its
+  root and `TMPDIR` to `<root>/tmp`, so only a project under `<root>/tmp` is throwaway there: one at
+  `<root>/x` sits in the home folder, whose own segments never count.
+- Restart a private native-smoke fixture after merging daemon changes: a surviving driver keeps
+  its loaded plugin allowlist and can reject methods the rebuilt app uses.
+- After an NSH update, check that the app test cache still sees what a test opens: under
+  `~/.cache/hoorse/test-results/obs/headless/`, a test that calls `open()` must list its `entries`, and `sourcePaths` must hold the
+  app's files. It parses NSH's `✓ Bundled` lines and builds each entry with `Bun.build`, so a new line form or import form empties it.
+- A hand-run `nsh test` in a worktree the gate has not built rebuilds the headless runner (55 s and 199
+  CPU-seconds) and waits on cargo's lock beside a gate; measure a file's cost through the gate, or with
+  `bun test` for Bun suites. An OpenCode start costs 1.1 CPU-seconds bare and 1.5 with the plugin, and
+  nothing in its environment lowers that (six `OPENCODE_DISABLE_*` flags and Bun's transpile cache
+  changed nothing), so a plugin e2e file's CPU is its boots: share one per file ([docs/testing.md](testing.md#opencode-harness)).
+  An AOT build of the same version is the one thing that does lower a boot
+  ([docs/testing.md](testing.md#tested-binary-cache)).
+- When checking foreground launcher shutdown, close a controlling PTY as well as sending signals
+  directly. Closing it sends SIGHUP; a detached workspace group needs the launcher to forward it.
+- In peer-access fixtures, give tool-call arguments to the fake model, not through a user prompt.
+  A target ID in a fixture's user prompt JSON grants the access the test is meant to check.
+  Use a synthetic wake when testing receipt recovery so the fixture does not reset the user quota.
+  For a test that exercises an archived caller, stage its prompt before archive and wake it
+  synthetically.
+- Native fixtures load backend source live; do not edit it or replace the tested artifact during
+  a run. Measure cold startup with an isolated, admitted fixture, not the installed app. Report
+  loaded JS, heap and process RSS separately; reserved buffer space is not resident memory.
+- A screen fixture that uses a real tunnel needs `open(entry, { network: "live" })` and a
+  disposable daemon. Otherwise NSH blocks the socket before the app can load its catalog.
+- Screen fixtures must supply the normal root services their hooks use. Give each test a fresh query
+  cache where used and clear it on teardown. Test empty selection and pending reads separately.
+- A profile of "one older page" that scrolls with `app.scroll(list, -700)` measures the whole history:
+  at the loaded start it chains page reads until the chat is exhausted (100 reads at 2000 messages: 62,407 ops,
+  against 9 reads and 7,744 ops at 200; the same ~700 ops a page). Pace pages with `app.wheel` (headless
+  only; 1 to 3 reads per trigger at 0 to 250 ms of read latency) on a manual clock, as
+  `older-page-anchor.test.tsx` does. A page costs about 4k ops and 3k mount items at every depth reached.
+- A page that lands moves the list's offset to hold the reader's place, and no scroll event reports that until the next
+  frame. Anything that reads the offset right after a page (history-start pagination does) must know which progress it
+  was read at (`metrics.offsetKey` in `agent-stream-view.tsx`); read as "the start", the old offset loads a page after
+  every page. `older-page-chain.test.tsx` runs a host that answers at once (`SYNC_KEY` 0), which is what shows it.
+- A stage between the message store and the list that walks the whole history per page costs the loaded depth on every
+  landing (11 ms at 2000 messages, 1.7 at 200). Build it on `frontChange` and `madeInFront` (`core/model/prepend.ts`) and
+  give it a work counter in `older-page-churn.test.ts`, which also holds every stage equal to a fresh pass over random
+  chats cut anywhere. A stage that keeps something per row in a flat array or map still copies it per page (turn timing's
+  map); that copy is most of what is left, about 2.4x from 200 to 2000.
+- Pass no `--reporter` to a spec through `bun run t`: it reports the file failed even when every
+  case passed ([caching](caching.md)).
+- After adding shared hooks, check complete module mocks and transitive host-store fixtures
+  ([test doubles](testing.md#test-doubles)). If inactive panels stay mounted, find controls by
+  visible role and name, not test ID alone. After reload, wait for the visible toggle and read its
+  expanded state before pressing it, so the test does not close a panel that restored open.
+- A new-session test that needs an empty project picker must own a host with no projects: earlier
+  tests can change a shared host's project catalog.
+- For overlapping project edits, gate writes from two clients and inspect raw rows in the projected
+  plugin list as well as the displayed name: folding can hide a leftover alias. Match the pinned
+  OpenCode project-list shape; do not wrap a bare native array in a mock envelope. Hold the write
+  reply, not the request, when proving that a delayed save cannot overwrite a later save.
+- OpenCode caches a folder's Location per process, so a fixture that breaks a worktree's Git
+  metadata must resolve that folder for the first time afterward, as the worktree-project specs do.
+- Before waiting for a loader to disappear, wait for its view to mount.
+- WebSocket delay fixtures must forward replies after release, including replies to requests still
+  in flight when the held replies were flushed.
+- In a synthetic event-gap fixture, wait until the proxy has dropped the last durable event the
+  snapshot must recover before injecting the gap. A completed job and its final reply can arrive
+  in different frames.
+- Keep the fixture's URL hostname: substituting `127.0.0.1` for an allowed `localhost` origin can
+  make a connected fixture look offline. Canonicalize private fixture paths before comparing native
+  folder results: macOS `/tmp` resolves to `/private/tmp`.
+- `nsh test` selectors match a view where its transforms draw it, and only on screen. For a closed drawer or a sheet that
+  still slides in, `viewStyle` and `layout` are `null` and `count` is 0, so a "not shown" check passes without having looked:
+  open the drawer or let the sheet rest first. Keep a fixture's readouts outside the drawer. A view under a native animation can
+  leave between two queries.
+- Flakes that wait on a real frame (fixed time windows, a paused clock freezing the frame that ends
+  an opening, step counts that shift when rows measure late) reproduce by holding the frame's
+  callbacks, not with machine load; see [determinism](testing.md#determinism-and-evidence). A
+  fixed date in a test on the real clock expires (a retention fixture; the Board refresh e2e's `since`, which the
+  refresh rolls to today, broke the next day); inject a clock or derive the date from now.
+- Tests that count requests to a fake server: stop it with `await server.stop()`, not `stop(true)`, before the next
+  test installs its own, or a read left running falls back and is counted there. Bun also resends a GET by itself when
+  a pooled connection drops; answer with `connection: close` so each count is one request.
+- Full app e2e under heavy load produces "OpenCode version probe timed out" flakes. Judge the load
+  before suspecting a commit, and rerun solo on a quieter machine.
+- Agent shells may run Homebrew's bash 5.3; CI and the release script's tests run `/bin/bash` 3.2.
+  Reproduce a shell bug with `/bin/bash`: under Bun (SIGPIPE ignored), 3.2 keeps a line it could
+  not write and prints it into every later `$(...)`, which has turned a recursive helper into
+  endless recursion. Bun's test timeout closes a child's pipes and sends SIGTERM to that PID only;
+  `bun test --parallel` gives each worker its own process group.
+- Bun rejects `test.only` when `CI` is set, and child test processes inherit it; select the case with
+  `-t`. Bun's `os.homedir()` ignores a runtime `HOME` change, so test home-relative policy against
+  the real `homedir()`.
+- Under `git bisect run`, clear `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` before fixtures
+  initialize repositories: an inherited `GIT_DIR` once sent fixture commands into the real repo.
+- OpenCode's `message.list` returns newest first. If composer cases share a model request log,
+  count only requests for the current case's prompt. Account for built-in skills such as
+  `opencode` and `report` before asserting which entries are custom.
+- The host Settings fixtures read OpenCode's version through `/api/info`. Daemon tests send
+  the removed service requests over a test socket and expect `unsupported`.
+- The app job's script tests (`sh scripts/test-scripts.sh` in `packages/app`) hold ratchets no feature test runs: the
+  count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
+  `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
+- The test OpenCode runs `serve --stdio`, so the plugin is not the service owner there and its owner-only timers
+  (the archive and peer sweeps) never run. Measure them with the role forced for the run.
+- `Bun.JSONL.parse` skips a malformed or partial line where `JSON.parse` throws. Keep `JSON.parse` where a corrupt
+  line must fail the test, such as a call log behind a "never called" assertion.
+- Bun 1.5: `expect(p).rejects`, `.resolves` and `toThrow` on an async function return a promise. `await` each one: an
+  unawaited one can settle after its test ends, and its failure lands in another test or in none. The type-aware
+  `no-floating-promises` flags an unawaited `.rejects`/`.resolves`, but not `expect(asyncFn).toThrow()`, which Bun's
+  types still type as `void`: look for an `expect(` line that starts without `await`. The oc-plugin's 1.4.4 types
+  return `void` for all of them, so its lint (type-aware, with `@types/bun` 1.4.4) switches `await-thenable` off for
+  the whole package: Bun lint's `overrides` do not reach type-aware rules, so a tests-only override has no effect. Keep
+  every such `await` in the plugin's tests, and read a source `await` of a non-promise by eye.
+- `await` every `app.host.send(...)` in an app test. Without it the next step can take the app first, and the event arrives only when that
+  step gives up: a `waitFor` then fails after its full timeout, in about 1 of 60 reconnects on a busy Mac.
+- What the platform draws or decodes needs the platform: image conversion passed on the web target and gave empty
+  pictures on the Mac. `nsh test --target macos --headless <file>` runs real AppKit with no window on screen.
+- A script that fills the Mac's clipboard with several files must stay alive about 1.5 s after `writeObjects`, or later
+  items lose their `public.file-url` and the paste looks like a Hoorse bug.
+- A user's own scroll in NSH is `onScrollDragStart` or `onWheel`; `reveal` fires neither, only `onScroll`. The
+  `app.wheel` test step runs headless, on Windows and on Android, not on a Mac target.
+- A `--target macos` test scrolls a cut target into view before it hovers or presses it, which looks like the app
+  scrolled. A headless run does not, and a press on a covered target fails there. Text is wider headless than on
+  AppKit, so a strip that overflows headless may barely overflow natively.
+
 ## Runners
 
 Run a single affected file from its package. Never run the whole workspace suite locally unless
@@ -236,7 +370,7 @@ separate from the installed user runtime.
 A build of that version that the host made itself, an AOT build, sits beside the download as
 `opencode-aot` with `opencode-aot.sha256` (the hex digest). `installTestOpenCode` returns it instead of the
 download when the digest matches, fails like the download does when it does not, and ignores a file with no
-receipt. The file is a copy, not a link. The gate's steps (`ci-local.ts`, `ci-test-shards.ts` on the other Macs) and
+receipt. The file is a copy, not a link. The gate's steps and
 every test that asks for the tested binary pick it up with no setting; a runner without the file, GitHub's
 included, downloads and tests the official binary. One harness boot (private home, the plugin loaded, the fake
 model, the first Location, stop) costs 1.75 CPU-seconds and 1.69 s on the official 2.6.0 binary and 1.09 CPU-seconds
@@ -244,9 +378,7 @@ and 1.44 s on the AOT 2.6.0 build: −38% CPU and −15% wall per boot (median o
 host). A plugin e2e file that boots several times saves about half its CPU. The cache is keyed by version, so stage a
 build once the host's tested version is the build's. The gate's job keys carry the staged build's SHA-256
 (`stagedOpenCode`; every job but `format`, `scrub`, `checks` and `app`), so staging or removing it reruns those jobs
-once, and a pass on one build never stands for the other. The key is the Mac running the gate's: stage the build on
-every Mac that runs its shards, or the shards on one without it boot the official binary under the AOT key. Stage a
-build after the machine's OpenCode tooling installs it:
+once, and a pass on one build never stands for the other. Stage a build after the machine's OpenCode tooling installs it:
 
 ```bash
 d=~/.cache/hoorse/opencode/<version>/darwin-arm64
@@ -334,7 +466,7 @@ SHA. The scrub guard (gitleaks plus `.githooks/scrub-patterns.txt`) runs first a
 The oc-plugin and app jobs build against the private cc-proxy git dependency: oc-plugin pins it,
 `packages/protocol` is in the app's graph and imports oc-plugin subpaths, and root `bun install`
 hard-fails without it. They clone it through a read-only deploy-key secret
-(`CC_PROXY_DEPLOY_KEY`, created by `scripts/ci-keys.sh`) over an SSH host alias
+(`CC_PROXY_DEPLOY_KEY`) over an SSH host alias
 (`scripts/ci-private-deps.sh`); `deps-access` probes with the key when it exists and anonymously
 otherwise, so forks and outside PRs skip those jobs with a notice and the run succeeds. On a pull
 request, `plan` (`scripts/ci-plan.ts`) leaves out the jobs the diff cannot reach: the gate's own
@@ -422,6 +554,19 @@ the commit's own copy of the script, so a result reflects that commit's gate. On
 outlives every step of the run, also when the launcher or the run's orchestrator is killed
 ([job isolation](#job-isolation)). Under the lock, the run also takes one
 [heavy slot](caching.md#heavy-commands).
+
+### Running the gate by hand
+
+- Run `ci-local.ts` with the NSH build `packages/app/nsh.lock` pins on `PATH` and `NSH_HOME` set: source that
+  side-by-side build's `env.sh` first. From a shell with only the global CLI, its install job fails at `nsh check`
+  ("nsh.json asks for nsh-extra 0.10.1, but … this app builds with nsh 0.10.0") before any test runs.
+- Run `bun scripts/ci-local.ts` bare: it takes the gate and a heavy slot itself. Under `lockf` on a
+  heavy slot it exits 75 without testing while another run holds the gate
+  ([caching](caching.md)). To wait for a quiet machine, loop on the load average instead.
+  `--only` exits 1 with `result: incomplete` even when the selected jobs pass, so read the job lines.
+- `rb.sh` holds a run back on a host with under 6 GiB of free memory while another run is on it ("skipping it"), so a
+  short job can queue for half an hour on a busy night. `RB_MEMMIN=0` lifts the floor; it protects the other lanes' runs,
+  so ask first.
 
 ### GitHub results
 
@@ -535,41 +680,13 @@ sits in a temporary `packages/` of links to the real siblings, because the app i
 builds the same `bundle.js`, bytecode and `app.json` as the swap did. `package-macos.sh --beta` and `--trustme`
 still swap in place (restored on exit): do not run a hand-run `nsh test` beside one in a checkout.
 
-The headless sweep is sharded across hosts when the gate runs on one of them and the build-runner
-script `rb.sh` is installed (`RB_SH` is its path, with no default): `scripts/ci-sweep-shards.ts` runs one
-shard per host — its own directly in the gate tree, the others through `rb.sh` from a twin worktree
-(`trees/<sha>/gate-sweep`, a checkout of the same commit; see below) — with
-`HOORSE_SWEEP_SHARD=i/n`, balanced by the measured per-file seconds in
+`HOORSE_SWEEP_FILES=<path>` restricts a sweep to the newline-separated files in `<path>`. GitHub cuts the sweep into
+shards with `HOORSE_SWEEP_SHARD=i/n`, balanced by the measured per-file seconds in
 `packages/app/scripts/test-headless-times.json` (regenerate it from a sweep log with
-`bun packages/app/scripts/test-headless.mjs --record-times <log>`). `HOORSE_SWEEP_FILES=<path>`
-restricts a sweep to the newline-separated files in `<path>`. `HOORSE_SWEEP_HOSTS` sets the
-comma-separated host names (short names; unset, there are none and one local sweep runs). A host gets
-shards only if rb.sh would give it a slot when the sweep starts (`RB_PLAN=2`, as for plugin e2e below: asleep or away
-after five seconds, under 6 GiB of free memory with another run on it, load over rb.sh's limit and full slots all say no), and
-the others take its files. A shard whose rb.sh fails before the sweep runs, as with an rsync race against the local shard (exit 23),
-starts once more and then runs here; if the host no longer has a slot by then (it went to sleep mid-gate), there is no
-second start (rb.sh would wait for the Mac), the shard runs here and the host is dealt no more. Remote shards run under
-`rb.sh --timeout 600`, so a stuck Mac costs ten minutes, not rb.sh's hour. The sweep splits into three shards per host and deals them as hosts free up:
-the Macs are not equally busy (this one also runs the gate's other jobs; the other automatic hosts take other
-agents' builds), and with two equal shards the same weight took 92 s on one and 228 s on the other, or the
-reverse when the other host was the busy one. `HOORSE_SWEEP_SHARDS` sets the count, `HOORSE_SWEEP_CAPS=host=n` caps the shards a host takes while another host can (the Mac that hosts the Claude pool: its CPU is not the gate's to use up; a capped host takes more only when no other host is left), and `HOORSE_CI_LOCAL_SWEEP=1` forces one local sweep and one local plugin e2e (also the
-fallback on a host without `rb.sh`, or one not in `HOORSE_SWEEP_HOSTS`). `RB_SH`, `HOORSE_SWEEP_HOSTS`,
-`HOORSE_DEVCACHE` and `HOORSE_TEST_RESULTS_REMOTE` belong to the machine, not the repo: set them in
-`~/.config/hoorse/devices.env` ([host and device settings](development.md#host-and-device-settings)). A Mac that must
-run no tests, builds or benchmarks is left out of both lists that send work: it is not in `HOORSE_SWEEP_HOSTS`
-and rb.sh has no slots there and refuses it by name (`--host`, `RB_HOST`), so the sweep, the plugin e2e
-shards and a helper's builds stay off it. Nothing in the repo names a host: the gate itself runs wherever you start
-it, so don't start it on such a Mac. rb.sh also skips a host with under `RB_MEMMIN` GiB (6) of free
-memory, counted as `scripts/heavy-slots.ts` counts it, while another run is on that host, so runs queue up on a
-memory-tight host instead of piling onto it (a full gate once ran beside two emulators and other runs on a 16 GB
-host, and jetsam killed about 25 system daemons); `RB_MEMMIN=0` turns the floor off. Each shard log is kept as
-`sweep-shard-<i>-<host>.log` beside the job log; the summary merges their `N run, M cached`
-counts and cached files.
-
-Remote shards mirror a twin worktree, not the gate tree: the gate tree is written to while the jobs run (the app's
-`.nsh/types`, build outputs), and an rsync of it races them (exit 23); every shard mirrors again, so the more shards, the
-likelier the race. The shard that runs here reads the gate tree.
-
+`bun packages/app/scripts/test-headless.mjs --record-times <log>`). `HOORSE_DEVCACHE` and `HOORSE_TEST_RESULTS_REMOTE`
+belong to the machine, not the repo: set them in `~/.config/hoorse/devices.env`
+([host and device settings](development.md#host-and-device-settings)). A Mac that must run no tests, builds or
+benchmarks has no rb.sh slots and is refused by name (`--host`, `RB_HOST`); don't start the gate on it.
 The app job's `nsh check` is cached by a
 stage key like the test key — global inputs, every file of the app and protocol trees, the exact
 NSH build and toolchain — under `~/.cache/hoorse/stage-results/`. A cached green is skipped with
@@ -591,42 +708,14 @@ that list does not read; the reach graph follows relative imports, never package
 reading another package by name, or a file by a computed path: a job that reads a file outside its
 paths and its reach can be reused after that file breaks it.
 
-### Plugin e2e on several hosts
-
-`plugin-e2e` is CPU-bound: 355 tests in 72 files, six workers keeping about five cores busy for
-2 m 20 s on one host, while the sweep's other host sat at 20 % CPU. Its first pass is shared with the
-Macs in `HOORSE_SWEEP_HOSTS`: `scripts/ci-test-shards.ts` runs shard 1 here and the others through
-`rb.sh`, one per host that rb.sh would give a slot to at that moment (`RB_PLAN=2`: a train, full slots, a
-load over rb.sh's limit, a laptop on battery or a Mac that does not answer ssh leaves its files here; the sweep uses the same
-check, `freeHosts` in `scripts/ci-sweep-shards.ts`).
-The files are split into one list per host, balanced by `packages/oc-plugin/ci-timings/plugin.json` (a file
-the table lacks counts as the median): the heaviest file first, into the lightest list. A sharded run reads
-the table for the order of its files and does not write it. The lists are fixed, not dealt as hosts free up like
-the sweep's: a start on another Mac costs about ten seconds, which a job of two minutes cannot spend twice.
-
-- The other host runs the shard from a twin worktree, `trees/<sha>/gate-plugin`. rb.sh mirrors a
-  worktree under its own name and counts a host busy by it: from `gate` the shard would wait for the
-  sweep's own shard on the same host.
-- The step runs under oc-plugin's private home, where ssh finds no keys and `devices.env` is not
-  read. The script takes the real home (`userInfo().homedir`) for ssh and rb.sh; the shard that runs here
-  keeps the private one. The other host builds its own private home and tested OpenCode (`--here`), and
-  declines (exit 255, so the files run here) when its Bun is not the gate's.
-- One JUnit report and one "Ran N tests across M files." line come back, so `bunSuite` retries failed
-  files as for a local run. The retry runs here, whole and alone. A narrowed run (`--changed`: the
-  mirror has no git history) and a retry list are not sharded.
-- A shard that never started (rsync 23/24, ssh 255, rb.sh's 124) starts once more, then runs here
-  (`runShard`, as the sweep's); a shard that ran and failed is reported as it is.
-- A host's first shard sets up its `gate-plugin` mirror (install and shared build); it stays warm.
-
 ### Reading a result
 
 A run writes to `~/.local/state/hoorse-ci/<full-sha>/`:
 
 - `result`: the default gate's `pass` or `fail`; a `--full` pass writes it too. `result-full` is
   `--full`'s `pass` or `fail`.
-- `summary.txt`: the latest run's job results, wall time, CPU-seconds and notes. The CPU column is this
-  Mac's; the shards other Macs ran report theirs (`/usr/bin/time -p`) into the job log (`on other Macs:`) and
-  the summary's last line, `cpu-seconds: this Mac N · <host> N · total N`. CPU-seconds grow with load: the same
+- `summary.txt`: the latest run's job results, wall time, CPU-seconds and notes. The summary's
+  last line, `cpu-seconds: N`, adds up the jobs'. CPU-seconds grow with load: the same
   work took 1,168 on a quiet run and 1,810 beside other work, so compare gates run under the same load.
 - `<run-id>/summary.txt` (this run's summary, including its run ID), `<run-id>/inputs.json` (the run
   ID, target SHA and companion plugin path and commit, or null for the pinned plugin),
@@ -679,8 +768,7 @@ run, a later `reused` row says `passed after a failure`, and it still needs a ro
 - `plugin-units` and `plugin-e2e` run oc-plugin's tests (`packages/oc-plugin`), split by whether a
   file starts OpenCode services (`*.e2e.test.ts` and `PLUGIN_SERVICE`), each under the plugin's
   private home and PATH (`packages/oc-plugin/test-utils/private-home.ts`); `checks` also runs its
-  typecheck and lint; `plugin-e2e` shares its files with the other hosts ([plugin e2e on several
-  hosts](#plugin-e2e-on-several-hosts)). Every plugin test file runs in exactly one step (ci-local.test.ts). A change
+  typecheck and lint. Every plugin test file runs in exactly one step (ci-local.test.ts). A change
   to oc-plugin reruns every package job but the app, which reruns only for the files the protocol imports.
 - `app` runs the NSH app: its own install, `nsh check`, the release-bundle check
   (`packages/app/scripts/check-release-bundle.mjs`) and the headless sweep

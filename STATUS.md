@@ -41,7 +41,7 @@ that ran there green.
   way to allow one.
 - **Speed and memory** on a Mac equal 0.1.8's: the same work within 3% in instructions (streaming, tool calls, switching chats), and 62 MB against
   65 MB for the idle app with its helpers, two launches each. `~/coding/hoorse-reports/nsh-0.12/speed.md`, `~/coding/hoorse-reports/idle-0.1.9`.
-- **Tests:** 0.12's selectors find only what is drawn on screen (MEMORY.md, tooling gotchas). A "not shown" check on a phone can pass because the view is off
+- **Tests:** 0.12's selectors find only what is drawn on screen ([testing](docs/testing.md)). A "not shown" check on a phone can pass because the view is off
   screen; only the files that failed were gone through.
 - **Held dependencies:** `effect` 4.1.0 (OpenCode pins it), the plugin's `@types/bun` 1.4.4, `@types/node` 24 and `typescript-6`.
 - **Not checked:** 0.12 on a real phone or iPad beyond the install, a 64 MiB download through a real daemon, and a notification through Firebase
