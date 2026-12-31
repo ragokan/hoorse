@@ -1,7 +1,7 @@
 import type { Plugin, Rpc } from "@opencode/plugin";
-import type { RpcCallContext, RpcHandlers, RpcRegistration } from "@opencode/plugin/promise/rpc";
-import { isRecord } from "../../shared/record";
+import type { RpcCallContext, RpcRegistration } from "@opencode/plugin/promise/rpc";
 import { reportProblem } from "../../runtime/problems";
+import { area, input } from "../../runtime/rpc";
 import { activeProxyPool, observeProxyPool, readyProxyPool } from "./lifecycle";
 import type { ProxyPool } from "./external";
 import { followRemotePool, readRemotePool, remotePoolOf } from "./remote";
@@ -63,12 +63,12 @@ const methods = {
     errors,
   },
   "ccproxy.accounts.check": {
-    input: {
+    input: input<{ accountID: string }>({
       type: "object",
       additionalProperties: false,
       required: ["accountID"],
       properties: { accountID: { type: "string", minLength: 1, maxLength: 256 } },
-    },
+    }),
     output: CcProxyCheckOutput,
     errors,
   },
@@ -87,11 +87,6 @@ const events = {
     },
   },
 } as const;
-interface Definition {
-  id: "opencode-improved";
-  methods: typeof methods;
-  events: typeof events;
-}
 type Call = RpcCallContext<(typeof methods)["ccproxy.quota.get"]>;
 
 const MESSAGES = {
@@ -175,20 +170,19 @@ export function createCcProxyRpc(ctx: Pick<Plugin.Context, "options">, source = 
   function failure(call: Call, code: keyof typeof MESSAGES) {
     return call.error("ccproxy.unavailable", MESSAGES[code], { code });
   }
-  const handlers: RpcHandlers<Rpc.PortableDefinition> = {
+  const { handlers } = area(methods, {
     async "ccproxy.quota.get"(_input, call) {
       const running = await pool(call);
       return "quota" in running ? running.quota() : running;
     },
-    async "ccproxy.accounts.check"(input: unknown, call) {
+    async "ccproxy.accounts.check"({ accountID }, call) {
       const running = await pool(call);
       if (!("check" in running)) return running;
-      const id = isRecord(input) ? input.accountID : undefined;
-      const account = running.quota().accounts.find((item) => item.id === id);
+      const account = running.quota().accounts.find((item) => item.id === accountID);
       if (!account) return failure(call, "not_found");
       return running.check(account.id);
     },
-  } satisfies RpcHandlers<Definition>;
+  });
   let registered: RpcRegistration<Rpc.PortableDefinition> | undefined;
   return {
     methods,
