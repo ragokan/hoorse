@@ -101,7 +101,7 @@ export function createMemoryTools(ctx: Plugin.Context, options: TrustmeToolsOpti
   }
 
   const holds = async (place: MemoryPlace, id: string) =>
-    (await listEntries(place)).some((entry) => entry.id === id);
+    listEntries(place).some((entry) => entry.id === id);
 
   /** The place holding the entry `id`: the agent's or, in a person's turn, that person's. */
   async function placeWith(id: string, context: ToolContext): Promise<MemoryPlace> {
@@ -131,7 +131,7 @@ export function createMemoryTools(ctx: Plugin.Context, options: TrustmeToolsOpti
       const person = scope === "agent" ? undefined : await personFor(context);
       if (scope === "person" && !person) throw new Error(NO_PERSON);
       const searched = [...(scope === "person" ? [] : [agent]), ...(person ? [person] : [])];
-      const results = await searchEntries(searched, stringField(input, "query") ?? "");
+      const results = searchEntries(searched, stringField(input, "query") ?? "");
       return reply(results.length === 0 ? "No memories match." : results.map(line).join("\n"));
     },
   };
@@ -159,7 +159,7 @@ export function createMemoryTools(ctx: Plugin.Context, options: TrustmeToolsOpti
       const place = await placeOf(scope, context);
       const requested = stringField(input, "file");
       const file = scope === "agent" && requested ? checkFileName(requested) : place.main;
-      const content = await readMemoryFile(place, file);
+      const content = readMemoryFile(place, file);
       if (content === undefined || content.trim() === "")
         return reply(`There are no ${scope} memories in ${file} yet.`);
       const shown = withIds(place, file, content);
@@ -180,7 +180,7 @@ export function createMemoryTools(ctx: Plugin.Context, options: TrustmeToolsOpti
     async execute(input: unknown, context: ToolContext) {
       const scope = scopeField(input);
       if (scope === "all") throw new Error("Give scope: agent or person.");
-      const entry = await addEntry(
+      const entry = addEntry(
         await placeOf(scope, context),
         stringField(input, "text") ?? "",
         "manual",
@@ -195,7 +195,7 @@ export function createMemoryTools(ctx: Plugin.Context, options: TrustmeToolsOpti
     input: object({ id: idSchema, text: textSchema }, ["id", "text"]),
     async execute(input: unknown, context: ToolContext) {
       const id = stringField(input, "id") ?? "";
-      const entry = await changeEntry(
+      const entry = changeEntry(
         await placeWith(id, context),
         id,
         stringField(input, "text") ?? "",
@@ -211,7 +211,7 @@ export function createMemoryTools(ctx: Plugin.Context, options: TrustmeToolsOpti
     input: object({ id: idSchema }, ["id"]),
     async execute(input: unknown, context: ToolContext) {
       const id = stringField(input, "id") ?? "";
-      await changeEntry(await placeWith(id, context), id, undefined, "manual");
+      changeEntry(await placeWith(id, context), id, undefined, "manual");
       return reply("Removed.");
     },
   };

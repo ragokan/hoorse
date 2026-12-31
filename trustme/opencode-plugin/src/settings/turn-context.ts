@@ -20,6 +20,7 @@ import {
 } from "../memory/store";
 import { attachmentsText } from "../files/attachments";
 import { isAgentFolder } from "./agents";
+import { dayOf, two } from "../date";
 import { authorFromMetadata } from "./author";
 import { isRecord } from "../record";
 import type { TrustmeToolsOptions } from "./options";
@@ -59,7 +60,7 @@ const field = (value: unknown, key: string): unknown => (isRecord(value) ? value
 async function personMemories(root: string, author: string): Promise<string | undefined> {
   let content: string | undefined;
   try {
-    content = await readMemoryFile(personPlace(root, author), author + ".md");
+    content = readMemoryFile(personPlace(root, author), author + ".md");
   } catch {
     // An unreadable file leaves the turn without memories rather than failing the request.
     return undefined;
@@ -73,8 +74,8 @@ async function agentMemories(directory: string): Promise<string | undefined> {
   const place = agentPlace(directory);
   const entries: Array<{ day: string; line: string }> = [];
   try {
-    for (const file of await memoryFiles(place)) {
-      for (const line of ((await readMemoryFile(place, file)) ?? "").split("\n")) {
+    for (const file of memoryFiles(place)) {
+      for (const line of (readMemoryFile(place, file) ?? "").split("\n")) {
         const parsed = parseEntryLine(line);
         if (parsed) entries.push({ day: parsed.date ?? "", line });
       }
@@ -127,15 +128,13 @@ export async function turnContextText(
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const two = (value: number) => String(value).padStart(2, "0");
 
 /** A time in the host's time zone, the household's: "Saturday 2026-12-19 17:40 UTC+03:00". */
 export function sentText(ms: number): string {
   const date = new Date(ms);
   const offset = -date.getTimezoneOffset();
   const zone = `UTC${offset < 0 ? "-" : "+"}${two(Math.trunc(Math.abs(offset) / 60))}:${two(Math.abs(offset) % 60)}`;
-  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-  return `${WEEKDAYS[date.getDay()]} ${day} ${two(date.getHours())}:${two(date.getMinutes())} ${zone}`;
+  return `${WEEKDAYS[date.getDay()]} ${dayOf(date)} ${two(date.getHours())}:${two(date.getMinutes())} ${zone}`;
 }
 
 /** How many sessions a plugin keeps something for; the least recently used go first. */

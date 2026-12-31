@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
-import { dayOf } from "./src/files/store";
+import { dayOf } from "./src/date";
 
 /** Every tool the plugin's settings/index.ts registers. */
 const DIRECT = [

@@ -2,6 +2,8 @@
 // migrated agents; the last matching rule wins). The settings sheet turns Gmail, Calendar, the browser, web search,
 // image generation and messaging on or off; this file rewrites just those rules and leaves every other rule of the
 // entry alone.
+import { ACTING_TOOLS, CALENDAR_TOOLS, GMAIL_TOOLS } from "../opencode-plugin/src/google/names";
+
 export type Effect = "allow" | "deny" | "ask";
 export interface Rule {
   action: string;
@@ -23,26 +25,6 @@ export interface Reach {
   images: boolean;
 }
 
-const GMAIL_TOOLS = [
-  "gmail_search_threads",
-  "gmail_read_thread",
-  "gmail_list_drafts",
-  "gmail_create_draft",
-  "gmail_send_draft",
-  "gmail_send_message",
-  "gmail_list_labels",
-  "gmail_create_label",
-  "gmail_list_filters",
-  "gmail_create_filter",
-];
-const CALENDAR_TOOLS = [
-  "calendar_list_calendars",
-  "calendar_list_events",
-  "calendar_search_events",
-  "calendar_create_event",
-];
-/** Google tools that act for the person: always asked. */
-const ACTING = new Set(["gmail_send_draft", "gmail_send_message", "calendar_create_event"]);
 const WEB_TOOLS = ["websearch", "webfetch"];
 const IMAGE_TOOLS = ["generate_image"];
 const REACH_ACTIONS = new Set([
@@ -57,7 +39,7 @@ const PROTECTED_FILES = ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*
 
 function googleEffect(action: string, on: boolean): Effect {
   if (!on) return "deny";
-  return ACTING.has(action) ? "ask" : "allow";
+  return ACTING_TOOLS.has(action) ? "ask" : "allow";
 }
 
 function reachRules(reach: Reach): Rule[] {

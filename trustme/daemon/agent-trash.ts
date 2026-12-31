@@ -4,6 +4,7 @@
 // `experimental.session.import` takes back with the same ids.
 import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
+import { stampOf } from "../opencode-plugin/src/date";
 import { removeAgentComputer } from "../opencode-plugin/src/sandbox/config";
 import { ensureDir, type Json, record, writeJson } from "./agent-settings-files";
 import { type OpenCodeRequest, runningSessions } from "./opencode";
@@ -116,12 +117,11 @@ export interface TrashRequest {
   log?: (message: string) => void;
 }
 
-const two = (value: number) => String(value).padStart(2, "0");
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** `<root>/trash/<yyyymmdd-hhmmss>-<folder>`, or `…-2`, `…-3` when a delete in the same second took that name. */
 function claimTrash(root: string, directory: string, now: Date): string {
-  const stamp = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+  const stamp = stampOf(now);
   const trash = join(root, "trash");
   ensureDir(trash);
   for (let n = 1; ; n++) {

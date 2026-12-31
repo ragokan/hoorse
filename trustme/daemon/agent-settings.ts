@@ -7,15 +7,9 @@
 //   - a person without access gets "No such agent" (never a hint it exists).
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { writeAtomic } from "../opencode-plugin/src/disk";
 import { type AgentTrashBackend, trashAgent } from "./agent-trash";
-import {
-  changeAgents,
-  claimFolder,
-  type Json,
-  readAgents,
-  record,
-  writeAtomic,
-} from "./agent-settings-files";
+import { changeAgents, claimFolder, type Json, readAgents, record } from "./agent-settings-files";
 import {
   type Appearance,
   DEFAULT_MODEL,

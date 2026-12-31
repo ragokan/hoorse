@@ -3,8 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../../packages/server/src/server/logger";
-import { DEVICE_WS_PATH } from "./device-http";
-import { Devices } from "./devices";
+import { DEVICE_WS_PATH, Devices } from "./devices";
 import { createTrustmeExtension } from "./extension";
 
 const HOST = "https://trustme.example.test";

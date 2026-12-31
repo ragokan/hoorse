@@ -2,10 +2,10 @@
 // messages, one side request in the chat's own context (session.generate, not shown in the chat) picks out lasting
 // facts from the messages since the last check, and they are saved with source "automatic". A chat with many new
 // messages is checked at once, so a long conversation is covered before compaction summarizes it.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import { realPath, writeAtomic } from "../disk";
 import { isRecord } from "../record";
 import { isAgentFolder } from "../settings/agents";
 import { authorFromMetadata, startsTurn } from "../settings/author";
@@ -39,15 +39,6 @@ export interface Candidate {
   scope: "agent" | "person";
   person?: string;
   text: string;
-}
-
-async function canonical(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch {
-    // A folder that can't be resolved is compared as given.
-    return path;
-  }
 }
 
 const created = (message: ChatMessage) =>
@@ -132,12 +123,7 @@ class Checkpoints {
   set(sessionID: string, time: number) {
     const { [sessionID]: _, ...others } = this.all();
     const kept = Object.entries(others).slice(1 - MAX_SESSIONS);
-    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
-    const next = this.path + ".next";
-    writeFileSync(next, JSON.stringify(Object.fromEntries([...kept, [sessionID, time]])), {
-      mode: 0o600,
-    });
-    renameSync(next, this.path);
+    writeAtomic(this.path, JSON.stringify(Object.fromEntries([...kept, [sessionID, time]])));
   }
 
   private all(): Record<string, number> {
@@ -175,8 +161,8 @@ export async function registerAutoMemory(
         ? agentPlace(agentDir)
         : personPlace(root, candidate.person);
     const folded = foldText(candidate.text);
-    if ((await listEntries(place)).some((entry) => foldText(entry.text) === folded)) return false;
-    await addEntry(place, candidate.text, "automatic");
+    if (listEntries(place).some((entry) => foldText(entry.text) === folded)) return false;
+    addEntry(place, candidate.text, "automatic");
     return true;
   };
 
@@ -184,7 +170,7 @@ export async function registerAutoMemory(
   async function ownChat(sessionID: string): Promise<boolean> {
     const session = await ctx.session.get({ sessionID });
     if (session.parentID !== undefined) return false;
-    if ((await canonical(session.location.directory)) !== (await canonical(agentDir))) return false;
+    if ((await realPath(session.location.directory)) !== (await realPath(agentDir))) return false;
     return isAgentFolder(options, agentDir);
   }
 

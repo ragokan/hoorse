@@ -66,7 +66,7 @@ export class GoogleAccounts {
       refreshed.scope !== undefined ||
       refreshed.refresh_token_expires_in !== undefined
     ) {
-      await writeTokenRecord(this.googleDir, personId, updated);
+      writeTokenRecord(this.googleDir, personId, updated);
     }
     const expiresAt = Date.now() + refreshed.expires_in * 1000;
     this.cache.set(key, { token: refreshed.access_token, expiresAt, scopes });

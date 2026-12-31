@@ -2,11 +2,12 @@
 // folders its trustme-agents.json entry lists in messageAgents. The message is posted as an
 // authorless user message (no metadata.trustme.author) starting with "Sent by agent <name>." so
 // the receiving turn knows no person started it. agents.json is read, never written.
-import { isRecord } from "../record";
-import { readFile, realpath } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
+import { realPath } from "../disk";
+import { isRecord } from "../record";
 import { readAgentSettings } from "../settings/agents";
 import type { TrustmeToolsOptions } from "../settings/options";
 
@@ -24,14 +25,6 @@ const fold = (value: string) =>
     .replace(/^-+|-+$/g, "");
 
 const trimSlash = (value: string) => value.replace(/\/+$/, "");
-
-async function canonical(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch {
-    return resolve(path);
-  }
-}
 
 /** A target named by folder, folder name, or the agent's display name folded to its folder slug. */
 export function resolveTarget(to: string, allowed: readonly string[]): string | undefined {
@@ -57,9 +50,9 @@ async function mainSessionFor(agentsFile: string, targetDir: string): Promise<st
     throw new Error("The agents list couldn't be read.");
   }
   if (!isRecord(parsed) || !isRecord(parsed.agents)) return undefined;
-  const wanted = await canonical(targetDir);
+  const wanted = await realPath(targetDir);
   for (const [dir, entry] of Object.entries(parsed.agents)) {
-    if ((await canonical(dir)) !== wanted) continue;
+    if ((await realPath(dir)) !== wanted) continue;
     if (!isRecord(entry)) return undefined;
     const sessionID = entry.mainSessionId;
     return typeof sessionID === "string" && sessionID.length > 0 && sessionID.length <= 256
@@ -117,7 +110,7 @@ export function createMessagingTools(ctx: Plugin.Context, options: TrustmeToolsO
             allowed.map((dir) => basename(trimSlash(dir))).join(", ") +
             ".",
         );
-      if ((await canonical(targetDir)) === (await canonical(senderDir)))
+      if ((await realPath(targetDir)) === (await realPath(senderDir)))
         throw new Error("An agent can't message itself.");
       if (options.agentsFile === undefined)
         throw new Error("The agents list isn't configured on this host.");

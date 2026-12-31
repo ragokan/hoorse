@@ -6,6 +6,7 @@
 import type { Plugin } from "@opencode/plugin";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
 import { GoogleAccounts } from "./accounts";
+import { ACTING_TOOLS, type GoogleToolName } from "./names";
 import { GoogleAuthError, type GoogleConnector } from "./oauth";
 import {
   callGoogleTool,
@@ -60,14 +61,12 @@ function schema(
 }
 
 interface GoogleToolSpec {
-  name: string;
+  name: GoogleToolName;
   connector: GoogleConnector;
   /** The Google Workspace MCP tool name. */
   mcpName: string;
   description: string;
   input: Info["input"];
-  /** Ask through OpenCode's permission prompt before calling Google. */
-  confirm?: boolean;
 }
 
 const specs: readonly GoogleToolSpec[] = [
@@ -123,7 +122,6 @@ const specs: readonly GoogleToolSpec[] = [
     mcpName: "send_draft",
     description: "Send an existing Gmail draft. Asks the person to confirm before sending.",
     input: schema({ draftId: id }, ["draftId"]),
-    confirm: true,
   },
   {
     name: "gmail_send_message",
@@ -131,7 +129,6 @@ const specs: readonly GoogleToolSpec[] = [
     mcpName: "send_message",
     description: "Send a new email message. Asks the person to confirm before sending.",
     input: schema({ ...draftProperties, to: addresses, replyToMessageId: id }, ["to"]),
-    confirm: true,
   },
   {
     name: "gmail_list_labels",
@@ -244,22 +241,16 @@ const specs: readonly GoogleToolSpec[] = [
       },
       ["summary", "startTime", "endTime"],
     ),
-    confirm: true,
   },
 ];
 
-export const GOOGLE_TOOL_NAMES = specs.map((spec) => spec.name);
-
-/** The tools that act for a person. */
-const CONFIRMED = new Set(specs.filter((spec) => spec.confirm).map((spec) => spec.name));
-
 /**
- * Makes those tools ask whoever calls them: an Agent whose rules allow everything (`trustme`, `general`) would
+ * Makes the tools that act for a person ask whoever calls them: an Agent whose rules allow everything (`trustme`, `general`) would
  * otherwise send without a question. A rule that denies still wins.
  */
 export function askBeforeActing(ctx: Pick<Plugin.Context, "permission">) {
   return ctx.permission.hook("evaluate", (event) => {
-    if (event.effect === "allow" && CONFIRMED.has(event.action)) event.effect = "ask";
+    if (event.effect === "allow" && ACTING_TOOLS.has(event.action)) event.effect = "ask";
   });
 }
 
@@ -347,7 +338,7 @@ export function createGoogleTools(ctx: Plugin.Context, options: TrustmeToolsOpti
         throw new Error(
           "This turn has no person's name and the agent names no Google person, so no Google account can be used.",
         );
-      if (spec.confirm) {
+      if (ACTING_TOOLS.has(spec.name)) {
         await ctx.permission.assert({
           sessionID: context.sessionID,
           agent: context.agent,

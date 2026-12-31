@@ -1,16 +1,9 @@
-// File helpers for the agent settings RPCs (agent-settings.ts): atomic 0600 writes in 0700 folders, the slug of a
+// File helpers for the agent settings RPCs (agent-settings.ts): the slug of a
 // new agent's folder, and the JSON files an agent lives in (daemon/agents.json and the instance's
 // trustme-agents.json).
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeAtomic } from "../opencode-plugin/src/disk";
 import { isRecord } from "../opencode-plugin/src/record";
 
 export type Json = Record<string, unknown>;
@@ -21,20 +14,6 @@ export function record(value: unknown): Json | undefined {
 
 export function ensureDir(path: string) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
-}
-
-/** Temp file in the same folder, then rename, so a reader never sees half a file. */
-export function writeAtomic(path: string, text: string | Uint8Array) {
-  ensureDir(dirname(path));
-  const temporary = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-  try {
-    writeFileSync(temporary, text, { mode: 0o600 });
-    chmodSync(temporary, 0o600);
-    renameSync(temporary, path);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
 }
 
 export function readJson(path: string): Json {
