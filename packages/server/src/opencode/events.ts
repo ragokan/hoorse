@@ -741,7 +741,9 @@ export class OpenCodeEvents {
     if (session === undefined) return false;
     if (event.type === "session.forked" && field(event.metadata, "sideThread") === true)
       this.sideThreads.add(session);
-    return this.sideThreads.has(session);
+    return event.type === "session.deleted"
+      ? this.sideThreads.delete(session)
+      : this.sideThreads.has(session);
   }
 
   /**

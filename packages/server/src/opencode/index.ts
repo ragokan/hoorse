@@ -91,6 +91,8 @@ const ARMS_AUTOMATION = new Set([
   "experimental.automation.update",
 ]);
 const DELETE_DRAIN_MS = 8_000;
+// Answers a scope keeps instead of asking OpenCode again; past this the oldest is asked for again.
+const MAX_REMEMBERED = 4_096;
 // Sockets that open closer together than this share one warm-up of the control folder.
 const WARM_INTERVAL_MS = 5_000;
 
@@ -587,6 +589,8 @@ export class OpenCodeBridge {
     } catch (error) {
       if (isSessionNotFoundError(error) && error.sessionID === sessionID) {
         this.missingSessions.add(sessionID);
+        if (this.missingSessions.size > MAX_REMEMBERED)
+          this.missingSessions.delete(this.missingSessions.values().next().value!);
         return null;
       }
       throw unexpectedFault(signal, timeout, error);
@@ -612,6 +616,8 @@ export class OpenCodeBridge {
     const folder = field(automation, "directory");
     if (typeof folder !== "string" || !folder) throw hiddenFolderFault();
     this.automationFolders.set(automationID, folder);
+    if (this.automationFolders.size > MAX_REMEMBERED)
+      this.automationFolders.delete(this.automationFolders.keys().next().value!);
     return folder;
   }
 
