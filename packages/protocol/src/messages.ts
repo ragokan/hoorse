@@ -643,10 +643,10 @@ export const WSOutboundMessageSchema = type.or(
   WSHelloRejectedMessageSchema,
 );
 
-// Every session message's tag, for code that dispatches or authorizes by tag: a validator has no
-// branches to read. Each record fails to compile when a message is added or removed without it.
-function keysOf<K extends string>(record: Record<K, true>): K[];
-function keysOf(record: Record<string, true>): string[] {
+// Every request's tag, for code that dispatches or authorizes by tag: a validator has no branches to
+// read. The record fails to compile when a message is added or removed without it.
+export function keysOf<K extends string>(record: Record<K, unknown>): K[];
+export function keysOf(record: Record<string, unknown>): string[] {
   return Object.keys(record);
 }
 const SESSION_INBOUND_TAGS = {
@@ -694,57 +694,6 @@ const SESSION_INBOUND_TAGS = {
   "subscription.release.request": true,
 } satisfies Record<SessionInboundMessage["type"], true>;
 export const SESSION_INBOUND_MESSAGE_TYPES = keysOf(SESSION_INBOUND_TAGS);
-
-const SESSION_OUTBOUND_TAGS = {
-  "daemon.clients.changed": true,
-  "daemon.clients.subscribe.response": true,
-  "daemon.config.reload.response": true,
-  "daemon.get_status.response": true,
-  "daemon.logs.clear.response": true,
-  "daemon.logs.delete.response": true,
-  "daemon.logs.list.response": true,
-  directory_suggestions_response: true,
-  "file.upload.response": true,
-  file_download_token_response: true,
-  file_explorer_response: true,
-  "fs.entry.create.response": true,
-  "fs.entry.delete.response": true,
-  "fs.file.subscribe.response": true,
-  "fs.file.update": true,
-  get_daemon_config_response: true,
-  "machine.icon.response": true,
-  "machine.list.response": true,
-  "machine.remote.snapshot.response": true,
-  "git.repos.response": true,
-  "git.status.response": true,
-  "git.diff.response": true,
-  "git.branches.response": true,
-  "git.commits.response": true,
-  "git.commitDiff.response": true,
-  "git.stage.response": true,
-  "git.unstage.response": true,
-  "git.discard.response": true,
-  "git.commit.response": true,
-  "git.branch.checkout.response": true,
-  "git.stash.response": true,
-  "git.sync.response": true,
-  "git.worktree.unreachable.response": true,
-  "machine.snapshot.response": true,
-  "usage.opendesign.get.response": true,
-  "notifications.completion": true,
-  "notifications.board": true,
-  "opencode.call.cancel.response": true,
-  "opencode.call.response": true,
-  "opencode.event": true,
-  "opencode.events.gap": true,
-  "opencode.events.subscribe.response": true,
-  pong: true,
-  "push.unregister.response": true,
-  rpc_error: true,
-  status: true,
-  "subscription.release.response": true,
-} satisfies Record<SessionOutboundMessage["type"], true>;
-export const SESSION_OUTBOUND_MESSAGE_TYPES = keysOf(SESSION_OUTBOUND_TAGS);
 
 export type WSInboundMessage = typeof WSInboundMessageSchema.infer;
 

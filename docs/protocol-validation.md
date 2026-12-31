@@ -95,9 +95,7 @@ the narrow. In a Type read through `.allows()`, give each narrowed object
 tuple carries the narrow.
 
 Reuse the shared definitions in `packages/protocol/src/arktype.ts`: `JsonValue` and
-`codePointLength` for limits in code points rather than ArkType's UTF-16 units. Outside wire
-schemas, `orElse` returns the same fallback instance on each validation failure. To also handle
-a missing key, declare `.default(fallback)` (or `.default(() => fallback)` for objects and arrays).
+`codePointLength` for limits in code points rather than ArkType's UTF-16 units.
 
 ## Bundle guard
 
@@ -124,7 +122,7 @@ that repeat the new implementation.
 
 ## Schema purity
 
-Keep wire schemas structural: no `.pipe()` morphs or `orElse` fallbacks. Normalize at an explicit
+Keep wire schemas structural: no `.pipe()` morphs or fallbacks. Normalize at an explicit
 consuming boundary. Give every member of a message union a literal tag, so the compiled union
 switches on it; ArkType finds the shared key itself. Defaults belong on primitive leaves, not large
 containers. Follow [protocol compatibility](protocol-compatibility.md) for wire evolution.

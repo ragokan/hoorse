@@ -3,19 +3,6 @@
 import "@hoorse/protocol/arktype.config";
 import { type } from "arktype";
 
-/**
- * zod's `.catch(fallback)`, as a morph: `type("unknown").pipe(orElse(Schema, fallback))` returns
- * what `Schema` returns, or `fallback` for any input it rejects. At an object key, add
- * `.default(fallback)` (`.default(() => fallback)` for an object or array), so a missing key gets it
- * too, as zod's did. The same `fallback` instance is returned each time, as zod returned it.
- */
-export const orElse =
-  <T extends type.Any>(schema: T, fallback: T["infer"]) =>
-  (data: unknown): T["infer"] => {
-    const out: T["infer"] | type.errors = schema(data);
-    return out instanceof type.errors ? fallback : out;
-  };
-
 const highSurrogate = /[\uD800-\uDBFF]/;
 
 /**

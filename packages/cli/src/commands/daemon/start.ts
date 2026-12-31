@@ -1,16 +1,11 @@
 import { addLocalDaemonOptions } from "../../utils/command-options.js";
 import { Command } from "commander";
 import { daemonLogPath } from "@hoorse/server/daemon-control";
-import {
-  describeListening,
-  launchLocalDaemon,
-  parseTimeoutMs,
-  rejectRemovedLaunchFlags,
-} from "./local-daemon.js";
+import { describeListening, launchLocalDaemon, parseTimeoutMs } from "./local-daemon.js";
 import { withOutput, type CommandOptions } from "../../output/index.js";
 
 export function startCommand(): Command {
-  return rejectRemovedLaunchFlags(addLocalDaemonOptions(new Command("start")))
+  return addLocalDaemonOptions(new Command("start"))
     .description("Start the local daemon from persistent configuration (local operation)")
     .option("--timeout <seconds>", "Readiness deadline (default: 600)")
     .action(withOutput(runStart));
@@ -41,7 +36,7 @@ async function runStart(options: CommandOptions, _command: Command) {
 }
 
 export function daemonRunCommand(): Command {
-  return rejectRemovedLaunchFlags(addLocalDaemonOptions(new Command("run")))
+  return addLocalDaemonOptions(new Command("run"))
     .description("Run a local daemon in the foreground with deployment environment overrides")
     .action(
       withOutput(async (options: CommandOptions, _command: Command) => {

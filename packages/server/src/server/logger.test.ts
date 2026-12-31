@@ -138,13 +138,12 @@ describe("createRootLogger", () => {
 
 describe("captureDiagnosticRecords", () => {
   const SENTINEL = "SENTINEL-native-text-must-not-persist";
-  const VALID = { code: "opencode.stderr", kind: "log_record", nativeLevel: "error" };
-  const OMITTED = { code: "opencode.stderr.omitted", reason: "oversized", count: 1 };
+  const VALID = { code: "daemon.manager.output", kind: "log_record", nativeLevel: "error" };
+  const OMITTED = { code: "daemon.manager.output.omitted", reason: "oversized", count: 1 };
 
   function capture(budget = 64 * 1024) {
     const written: Record<string, unknown>[] = [];
     const records = captureDiagnosticRecords({
-      code: "opencode.stderr",
       secrets: [],
       budget,
       describe: nativeDiagnostic,
@@ -222,7 +221,7 @@ describe("captureDiagnosticRecords", () => {
     end();
     expect(JSON.stringify(written)).not.toContain("SENTINEL");
     expect(written).toEqual([
-      { code: "opencode.stderr", kind: "log_record", nativeLevel: "warn" },
+      { code: "daemon.manager.output", kind: "log_record", nativeLevel: "warn" },
       OMITTED,
       VALID,
     ]);
@@ -248,8 +247,10 @@ describe("captureDiagnosticRecords", () => {
     }
     end();
     expect(written[0]).toEqual(OMITTED);
-    expect(written.at(-1)).toEqual({ code: "opencode.stderr.limit", limitBytes: 1024 });
-    expect(written.filter((fields) => fields.code === "opencode.stderr.limit")).toHaveLength(1);
+    expect(written.at(-1)).toEqual({ code: "daemon.manager.output.limit", limitBytes: 1024 });
+    expect(written.filter((fields) => fields.code === "daemon.manager.output.limit")).toHaveLength(
+      1,
+    );
     expect(JSON.stringify(written)).not.toContain("SENTINEL");
   });
 });

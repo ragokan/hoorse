@@ -3120,14 +3120,6 @@ export class DaemonClient {
       this.implicitWake = {};
     } else this.suspendDetectionSince ??= Date.now();
   }
-  setReconnectEnabled(enabled: boolean): void {
-    this.config = { ...this.config, reconnect: { ...this.config.reconnect, enabled } };
-    if (!enabled) this.retryInterrupts.cancelDeferred();
-    if (!enabled && this.reconnectTimeout) {
-      clearTimeout(this.reconnectTimeout);
-      this.reconnectTimeout = null;
-    }
-  }
   private scheduleReconnect(input?: ReconnectCause): void {
     const routeId = this.activeTransportRouteId();
     const quick = this.quickReconnectWake();
@@ -3163,7 +3155,13 @@ export class DaemonClient {
     this.rejectPingProbe(connectionError);
     this.lastServerInfoMessage = null;
 
-    if (this.authFailureReasonValue) this.setReconnectEnabled(false);
+    if (this.authFailureReasonValue) {
+      this.config = {
+        ...this.config,
+        reconnect: { ...this.config.reconnect, enabled: false },
+      };
+      this.retryInterrupts.cancelDeferred();
+    }
 
     if (wasDisposed) {
       this.rejectConnect(new Error(reason ?? "Daemon client is disposed"));
