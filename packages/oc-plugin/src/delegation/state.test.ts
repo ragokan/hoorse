@@ -252,3 +252,36 @@ test("a parent's current edges are the full read's, without reading other parent
     "child-new",
   );
 });
+
+test("a delegation whose write fails half way leaves the parent's children as the full read has them", async () => {
+  const { ctx: plain, context } = fixture();
+  let failing = "";
+  const set: typeof plain.storage.set = async (key, value) => {
+    if (failing && key.startsWith(failing)) throw new Error("Storage is full");
+    return plain.storage.set(key, value);
+  };
+  const ctx = { ...plain, storage: { ...plain.storage, set } };
+  const call = (id: string) => ({ ...context, id: Brand.nominal<ToolContext["id"]>()(id) });
+  const operations = async () => {
+    const own = (await currentEdgesOf(ctx, "parent")).map((edge) => edge.operationID);
+    expect(own).toEqual((await currentEdges(ctx)).map((edge) => edge.operationID));
+    return own;
+  };
+  const first = await recordEdge(ctx, call("first"), "child", {});
+  expect(await operations()).toEqual([first.operationID]);
+  for (const prefix of ["delegation/current/", "delegation/edge/"]) {
+    failing = prefix;
+    // A follow-up to the same child, and a new child.
+    await expect(recordEdge(ctx, call("next"), "child", {})).rejects.toThrow("Storage is full");
+    expect(await operations()).toEqual([first.operationID]);
+    await expect(recordEdge(ctx, call("other"), "other-child", {})).rejects.toThrow(
+      "Storage is full",
+    );
+    expect(await operations()).toEqual([first.operationID]);
+  }
+  // The same calls again, once storage takes writes.
+  failing = "";
+  const next = await recordEdge(ctx, call("next"), "child", {});
+  const other = await recordEdge(ctx, call("other"), "other-child", {});
+  expect(await operations()).toEqual([next.operationID, other.operationID]);
+});

@@ -101,8 +101,10 @@ export async function recordEdge(
     await locked(observationKey(edge, localID), async () => {
       if (typeof input.group !== "string")
         edge.group = (await currentEdgeFor(ctx, edge))?.group ?? null;
-      await ctx.storage.set(`delegation/edge/${operationID}`, { ...edge });
+      // The pointer first: one that names no edge yet makes readers look at every edge, while an edge no pointer names
+      // is one `currentEdgesOf` misses.
       await ctx.storage.set(observationKey(edge, localID), operationID);
+      await ctx.storage.set(`delegation/edge/${operationID}`, { ...edge });
     });
     await publishEdgesChange(ctx).catch(() => undefined);
     return edge;
@@ -158,8 +160,8 @@ export async function currentEdges(ctx: Context, snapshot?: readonly Edge[]) {
 }
 
 /**
- * Parents with an edge no pointer names, from a build before pointers or a stop between the two writes. Looked for
- * once per folder: `recordEdge` writes a pointer with every edge since.
+ * Parents with an edge no pointer names, from a build before pointers or one that wrote the edge first. Looked for
+ * once per folder: `recordEdge` writes a pointer before every edge since.
  */
 const unindexed = new WeakMap<Context["storage"], Promise<ReadonlySet<string>>>();
 
