@@ -5,20 +5,6 @@
 import type { DaemonClient } from "./client/daemon-client";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import type { FileVersion } from "@hoorse/protocol/messages";
-import type {
-  GitBranchCheckoutPayload,
-  GitBranchesPayload,
-  GitCommitDiffPayload,
-  GitCommitPayload,
-  GitCommitsPayload,
-  GitDiffPayload,
-  GitMutationPayload,
-  GitStashPayload,
-  GitReposPayload,
-  GitStatusPayload,
-  GitSyncPayload,
-  GitWorktreeUnreachablePayload,
-} from "@hoorse/protocol/git";
 import type { OpenCodeEvent } from "./types";
 
 export type { ConnectedClient, FileVersion };
@@ -173,7 +159,27 @@ export interface BoardNotification {
   notification: { title: string; body: string; data: { serverId: string; board: string } };
 }
 
-export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?: AbortSignal; share?: boolean }): Promise<OpenCodeCallResult>;
+/** `DaemonClient`'s git methods (`git.*.request`): the exact status and staged split, bounded patches, staging, commits, branches and sync. */
+export type GitClient = Pick<
+  DaemonClient,
+  | "listGitRepos"
+  | "getUnreachableCommits"
+  | "getGitStatus"
+  | "getGitDiff"
+  | "listGitBranches"
+  | "listGitCommits"
+  | "getGitCommitDiff"
+  | "stageGitPaths"
+  | "unstageGitPaths"
+  | "discardGitPaths"
+  | "commitGitChanges"
+  | "checkoutGitBranch"
+  | "stashGitChanges"
+  | "syncGit"
+>;
+
+export interface HostTransport {
+  call(input: OpenCodeCall, options?: { signal?: AbortSignal; share?: boolean }): Promise<OpenCodeCallResult>;
   /** Sends one client-activity heartbeat to the daemon (no-op while disconnected). */
   sendHeartbeat?(payload: HeartbeatPayload): void;
   /** Ticks at the requested interval while connected, independently of socket liveness pings. */
@@ -216,31 +222,8 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   requestDownloadToken(cwd: string, path: string): Promise<DownloadTokenResponse>;
   /** Live versions of one file; `onUpdate` gets every later version (reconnects re-deliver). */
   subscribeFile(input: { cwd: string; path: string }, onUpdate: (version: FileVersion) => void): Promise<FileSubscription>;
-  /** Daemon git RPCs (`git.*.request`): the live client's methods, or the in-memory fake. */
-  gitRepos(directory: string, options?: { refresh?: boolean }): Promise<GitReposPayload>;
-  gitStatus(directory: string): Promise<GitStatusPayload>;
-  gitUnreachableCommits(directory: string): Promise<GitWorktreeUnreachablePayload>;
-  gitDiff(input: {
-    directory: string;
-    path: string;
-    originalPath?: string;
-    staged: boolean;
-    context?: number;
-    ignoreWhitespace?: boolean;
-  }): Promise<GitDiffPayload>;
-  gitBranches(directory: string, options?: { search?: string; limit?: number }): Promise<GitBranchesPayload>;
-  gitCommits(directory: string, options?: { base?: string; limit?: number }): Promise<GitCommitsPayload>;
-  gitCommitDiff(directory: string, sha: string): Promise<GitCommitDiffPayload>;
-  gitStage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
-  gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
-  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): Promise<GitMutationPayload>;
-  gitCommit(directory: string, input: { message: string; amend?: boolean }): Promise<GitCommitPayload>;
-  gitCheckoutBranch(
-    directory: string,
-    input: { branch: string; create?: boolean; startPoint?: string },
-  ): Promise<GitBranchCheckoutPayload>;
-  gitStash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }): Promise<GitStashPayload>;
-  gitSync(directory: string, action: "fetch" | "pull" | "push"): Promise<GitSyncPayload>;
+  /** The daemon's git RPCs. Ask at each call: a reconnect may replace the client. Throws while there is none. */
+  gitClient(): GitClient;
   /** The host's HTTP origin for `/api/files/download?token=`; null when there is none. */
   downloadBaseUrl?(): string | null;
   /** The event stream's state (host callouts); null when unknown. */
@@ -307,23 +290,7 @@ export function daemonTransport(client: DaemonClient): HostTransport {
       return { directories: payload.directories ?? [], entries: payload.entries ?? [], error: payload.error ?? null };
     },
     requestDownloadToken: async (cwd, path) => strip(await client.requestDownloadToken(cwd, path)) as DownloadTokenResponse,
-    gitRepos: (directory, options) => client.listGitRepos(directory, options),
-    gitStatus: (directory) => client.getGitStatus(directory),
-    gitUnreachableCommits: (directory) => client.getUnreachableCommits(directory),
-    gitDiff: (input) => client.getGitDiff(input),
-    gitBranches: (directory, options) => client.listGitBranches(directory, options),
-    gitCommits: (directory, options) => client.listGitCommits(directory, options),
-    gitCommitDiff: (directory, sha) => client.getGitCommitDiff(directory, sha),
-    gitStage: async (directory, input) => ({ error: (await client.stageGitPaths(directory, input)).error ?? null }),
-    gitUnstage: async (directory, input) => ({ error: (await client.unstageGitPaths(directory, input)).error ?? null }),
-    gitDiscard: async (directory, input) => ({ error: (await client.discardGitPaths(directory, input)).error ?? null }),
-    gitCommit: (directory, input) => client.commitGitChanges(directory, input),
-    gitCheckoutBranch: (directory, input) => client.checkoutGitBranch(directory, input),
-    gitStash: async (directory, input) => {
-      const { error, entry } = await client.stashGitChanges(directory, input);
-      return { error: error ?? null, entry: entry ?? null };
-    },
-    gitSync: (directory, action) => client.syncGit(directory, action),
+    gitClient: () => client,
     subscribeFile: async (input, onUpdate) => {
       const subscription = await client.subscribeFile(input, (version) => onUpdate(version as FileVersion));
       return { initial: subscription.initial as FileVersion, unsubscribe: () => subscription.unsubscribe() };

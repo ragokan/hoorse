@@ -1,23 +1,9 @@
 // Files and git: thin typed APIs over the daemon (files use the daemon's binary services; git
 // reads OpenCode's native VCS routes). See docs/client-api.md §5.12-5.13.
 import type { FileDiffInfo } from "@opencode/client";
-import type {
-  GitBranchCheckoutPayload,
-  GitBranchesPayload,
-  GitCommitDiffPayload,
-  GitCommitPayload,
-  GitCommitsPayload,
-  GitDiffPayload,
-  GitMutationPayload,
-  GitStashPayload,
-  GitReposPayload,
-  GitWorktreeUnreachablePayload,
-  GitStatusPayload,
-  GitSyncPayload,
-} from "@hoorse/protocol/git";
 import type { OpenCodeApi } from "../api";
 import { parseVcsInfo, type VcsDiffMode, type VcsInfo } from "../model/git";
-import type { DirectoryListing, EventFrame, FileContent, FileVersion, HostTransport } from "../transport";
+import type { DirectoryListing, EventFrame, FileContent, FileVersion, GitClient, HostTransport } from "../transport";
 
 /** A `find` result: a path relative to the searched folder. */
 export interface FoundEntry {
@@ -255,34 +241,31 @@ export interface GitApi {
    */
   statusProbe(directory: string, signal?: AbortSignal): Promise<string>;
 
-  /** The repositories in or around a folder: the containing repo (if any) and nested repos (bounded). */
-  repos(directory: string, options?: { refresh?: boolean }): Promise<GitReposPayload>;
-  /** The commits removing a worktree would lose, and a free branch name to keep them under. */
-  unreachableCommits(directory: string): Promise<GitWorktreeUnreachablePayload>;
   // The daemon's `git.*` RPCs (packages/protocol/src/git.ts): exact status/staged split, per-file
   // bounded patches, staging, discard (after confirmation), commit, branches, stashes and sync.
+  /** The repositories in or around a folder: the containing repo (if any) and nested repos (bounded). */
+  repos: GitClient["listGitRepos"];
+  /** The commits removing a worktree would lose, and a free branch name to keep them under. */
+  unreachableCommits: GitClient["getUnreachableCommits"];
   /** Branch, upstream, ahead/behind and per-file index/worktree state (no patches). */
-  status(directory: string): Promise<GitStatusPayload>;
+  status: GitClient["getGitStatus"];
   /** One file's bounded patch against the index (`staged`) or the working tree. */
   fileDiff(
     directory: string,
     path: string,
-    options: { staged: boolean; originalPath?: string; context?: number; ignoreWhitespace?: boolean },
-  ): Promise<GitDiffPayload>;
-  branches(directory: string, options?: { search?: string; limit?: number }): Promise<GitBranchesPayload>;
-  commits(directory: string, options?: { base?: string; limit?: number }): Promise<GitCommitsPayload>;
-  commitDiff(directory: string, sha: string): Promise<GitCommitDiffPayload>;
-  stage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
-  unstage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
+    options: Omit<Parameters<GitClient["getGitDiff"]>[0], "directory" | "path">,
+  ): ReturnType<GitClient["getGitDiff"]>;
+  branches: GitClient["listGitBranches"];
+  commits: GitClient["listGitCommits"];
+  commitDiff: GitClient["getGitCommitDiff"];
+  stage: GitClient["stageGitPaths"];
+  unstage: GitClient["unstageGitPaths"];
   /** Discard explicit paths. The UI must confirm with the user first; the daemon refuses untracked paths unless `untracked: true`. */
-  discard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): Promise<GitMutationPayload>;
-  commit(directory: string, input: { message: string; amend?: boolean }): Promise<GitCommitPayload>;
-  checkoutBranch(
-    directory: string,
-    input: { branch: string; create?: boolean; startPoint?: string },
-  ): Promise<GitBranchCheckoutPayload>;
-  stash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }): Promise<GitStashPayload>;
-  sync(directory: string, action: "fetch" | "pull" | "push"): Promise<GitSyncPayload>;
+  discard: GitClient["discardGitPaths"];
+  commit: GitClient["commitGitChanges"];
+  checkoutBranch: GitClient["checkoutGitBranch"];
+  stash: GitClient["stashGitChanges"];
+  sync: GitClient["syncGit"];
 }
 
 /** What the activation wait listens to: the host's event hub (`HostStore.events`). */
@@ -326,9 +309,9 @@ export function waitForVcsActivation(events: GitEventSource | undefined, directo
 }
 
 export function createGitApi(api: OpenCodeApi, events?: GitEventSource, transport?: HostTransport): GitApi {
-  const need = (): HostTransport => {
+  const daemon = async (): Promise<GitClient> => {
     if (!transport) throw new Error("Git actions are unavailable on this connection.");
-    return transport;
+    return transport.gitClient();
   };
   const git: GitApi = {
     vcs: (directory) => api.vcs(directory),
@@ -366,20 +349,20 @@ export function createGitApi(api: OpenCodeApi, events?: GitEventSource, transpor
       const { data } = await api.vcsStatus(directory, signal);
       return JSON.stringify(data);
     },
-    repos: (directory, options) => need().gitRepos(directory, options),
-    unreachableCommits: (directory) => need().gitUnreachableCommits(directory),
-    status: (directory) => need().gitStatus(directory),
-    fileDiff: (directory, path, options) => need().gitDiff({ directory, path, ...options }),
-    branches: (directory, options) => need().gitBranches(directory, options),
-    commits: (directory, options) => need().gitCommits(directory, options),
-    commitDiff: (directory, sha) => need().gitCommitDiff(directory, sha),
-    stage: (directory, input) => need().gitStage(directory, input),
-    unstage: (directory, input) => need().gitUnstage(directory, input),
-    discard: (directory, input) => need().gitDiscard(directory, input),
-    commit: (directory, input) => need().gitCommit(directory, input),
-    checkoutBranch: (directory, input) => need().gitCheckoutBranch(directory, input),
-    stash: (directory, input) => need().gitStash(directory, input),
-    sync: (directory, action) => need().gitSync(directory, action),
+    repos: async (...args) => (await daemon()).listGitRepos(...args),
+    unreachableCommits: async (...args) => (await daemon()).getUnreachableCommits(...args),
+    status: async (...args) => (await daemon()).getGitStatus(...args),
+    fileDiff: async (directory, path, options) => (await daemon()).getGitDiff({ directory, path, ...options }),
+    branches: async (...args) => (await daemon()).listGitBranches(...args),
+    commits: async (...args) => (await daemon()).listGitCommits(...args),
+    commitDiff: async (...args) => (await daemon()).getGitCommitDiff(...args),
+    stage: async (...args) => (await daemon()).stageGitPaths(...args),
+    unstage: async (...args) => (await daemon()).unstageGitPaths(...args),
+    discard: async (...args) => (await daemon()).discardGitPaths(...args),
+    commit: async (...args) => (await daemon()).commitGitChanges(...args),
+    checkoutBranch: async (...args) => (await daemon()).checkoutGitBranch(...args),
+    stash: async (...args) => (await daemon()).stashGitChanges(...args),
+    sync: async (...args) => (await daemon()).syncGit(...args),
   };
   return git;
 }
