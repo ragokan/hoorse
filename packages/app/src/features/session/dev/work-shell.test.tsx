@@ -21,6 +21,11 @@ const SIDEBAR_220 = { "@hoorse:app/panel-state": JSON.stringify({ agentListOpen:
 const SURFACE0 = "#171717ff";
 const SURFACE1 = "#202020ff";
 const SURFACE2 = "#282828ff";
+/** The width the Work column's setting asks for: its pane less the 28 pt of its sides (WORK_COLUMN_SIDES less the gap). */
+const cardWidth = (app: App) => {
+  const pane = app.layout("id:work-column >> id:work-card");
+  return pane ? pane.width - 28 : undefined;
+};
 const near = (a: number, b: number, slack = 1) => Math.abs(a - b) <= slack;
 
 await warmUp(ENTRY, { ...MAC_1200, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
@@ -115,19 +120,21 @@ test("1280 pt beside a 220 pt sidebar: the card is its own column, the Work butt
   await app.waitFor("id:work-column");
   await app.waitFor("id:work-column >> id:work-card");
   const column = app.layout("id:work-column")!;
+  const pane = app.layout("id:work-pane")!;
   const card = app.layout("id:work-card")!;
-  const body = app.layout("id:session-body-row")!;
+  const chat = app.layout("id:session-chat")!;
   const header = app.layout("id:session-header")!;
+  const screen = app.layout("id:session-screen")!;
+  // A pane 4 pt beside the chat's, both the window's height, with the header in the chat's.
   expect(column.width).toBe(272);
-  expect(card.width).toBe(240);
-  expect(column.x).toBeGreaterThanOrEqual(header.x);
-  expect(body.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
-  expect(body.height).toBeGreaterThan(300);
-  // 16 pt from the column's right edge, 12 pt under the header; the slot spans the area below the header.
-  expect(near(column.x + column.width - (card.x + card.width), 16)).toBe(true);
-  expect(near(card.y, body.y + 12)).toBe(true);
-  expect(near(column.y, body.y)).toBe(true);
-  expect(near(column.height, body.height)).toBe(true);
+  expect([pane.x - (chat.x + chat.width), pane.width]).toEqual([4, 268]);
+  expect([pane.y, pane.height, chat.y, chat.height]).toEqual([screen.y, screen.height, screen.y, screen.height]);
+  expect(pane.x + pane.width).toBe(screen.x + screen.width);
+  expect(header.width).toBe(chat.width);
+  expect(app.viewStyle("id:session-screen")?.backgroundColor).toBe("#0c0c0cff");
+  // The card fills the pane under its 44 pt title.
+  expect([card.x, card.y, card.width, card.height]).toEqual([pane.x, pane.y + 44, pane.width, pane.height - 44]);
+  expect(app.shows("id:work-pane >> text:Work")).toBe(true);
   // The transcript centres in what is left of the chat: beside the column, not under it.
   const stream = app.layout("id:agent-stream")!;
   expect(stream.x + stream.width).toBeLessThanOrEqual(column.x + 1);
@@ -145,20 +152,20 @@ test("1280 pt beside a 220 pt sidebar: the card is its own column, the Work butt
   expect(app.shows("id:header-work-badge")).toBe(false);
 }, 60_000);
 
-test("a wide window: the column is 264 pt, and follows a resize back to 240 pt", async () => {
+test("a wide window: the column's card is 264 pt, and follows a resize back to 240 pt", async () => {
   using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column >> id:work-card");
-  expect(app.layout("id:work-card")!.width).toBe(240);
+  expect(cardWidth(app)).toBe(240);
   // 1500 pt beside a 220 pt sidebar is 1275 pt of content (the panes' gaps take 5): the 900 pt transcript fits beside a 264 pt column.
   await app.setViewport(1500, 800);
-  await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
+  await app.waitUntil(() => cardWidth(app) === 264);
   expect(app.layout("id:work-column")!.width).toBe(296);
   // One point under the wide threshold (1196 + 220 + 5 = 1421 pt window): 240 again.
   await app.setViewport(1420, 800);
-  await app.waitUntil(() => app.layout("id:work-card")?.width === 240);
+  await app.waitUntil(() => cardWidth(app) === 240);
   expect(app.layout("id:work-column")!.width).toBe(272);
   await app.setViewport(1421, 800);
-  await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
+  await app.waitUntil(() => cardWidth(app) === 264);
 }, 60_000);
 
 // The Work column width setting reaches the column through SessionScreen. A 1280 pt window beside the 220 pt sidebar has 1055 pt of
@@ -171,7 +178,7 @@ test("the Work column width: -17 is 199 pt, 0 Standard's 240, 10 264, 25 300, 40
     await app.waitUntil(() => app.count("id:work-column") + app.count("id:header-work-button") > 0);
     if (app.count("id:work-column") === 0) return { column: null, popover: true };
     await app.waitFor("id:work-column >> id:work-card");
-    return { column: app.layout("id:work-column")!.width, card: app.layout("id:work-card")!.width, popover: false };
+    return { column: app.layout("id:work-column")!.width, card: cardWidth(app), popover: false };
   };
   // 1280 pt window, 220 pt sidebar: 1055 pt of content.
   expect(await widthOf(-17)).toEqual({ column: 231, card: 199, popover: false });
@@ -201,11 +208,11 @@ const WIDTH_STEPS = [[-17, 199], [10, 264], [25, 300], [40, 336], [60, 384], [10
 test("changing the Work column width re-lays out the open column at once, with the transcript and the card kept", async () => {
   using app = await openWork({ ...MAC_1280, width: 1500, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column >> id:work-card");
-  await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
+  await app.waitUntil(() => cardWidth(app) === 264);
   const before = app.workCounts();
   for (const [choice, card] of WIDTH_STEPS) {
     await app.host.send("dev.session-appearance", { workWidth: choice });
-    await app.waitUntil(() => app.layout("id:work-card")?.width === card);
+    await app.waitUntil(() => cardWidth(app) === card);
     expect(app.layout("id:work-column")!.width).toBe(card + 32);
     const stream = app.layout("id:agent-stream")!;
     expect(stream.x + stream.width).toBeLessThanOrEqual(app.layout("id:work-column")!.x + 1);
@@ -216,7 +223,7 @@ test("changing the Work column width re-lays out the open column at once, with t
   expect(after.commits - before.commits).toBeLessThanOrEqual(WIDTH_STEPS.length * 3);
   // A resize across the +40% fit line swaps the column for the popover and back; +25% keeps its column 36 pt longer.
   await app.host.send("dev.session-appearance", { workWidth: 40 });
-  await app.waitUntil(() => app.layout("id:work-card")?.width === 336);
+  await app.waitUntil(() => cardWidth(app) === 336);
   await app.setViewport(1312, 800);
   await app.waitUntil(() => app.count("id:work-column") === 0);
   await app.waitFor("id:header-work-button");
@@ -224,7 +231,7 @@ test("changing the Work column width re-lays out the open column at once, with t
   await app.waitFor("id:work-column");
   await app.host.send("dev.session-appearance", { workWidth: 25 });
   await app.setViewport(1312, 800);
-  await app.waitUntil(() => app.layout("id:work-card")?.width === 300);
+  await app.waitUntil(() => cardWidth(app) === 300);
   expect(app.count("id:work-column")).toBe(1);
 }, 180_000);
 
@@ -492,10 +499,10 @@ test("940 x 640: the popover stays under its anchor, right-aligned and inside th
   expect(Math.abs(popover.x + popover.width - (anchor.x + anchor.width))).toBeLessThanOrEqual(1.5);
 }, 60_000);
 
-test("the column card sits on the page (no fill of its own), the popover keeps the lowest surface fill", async () => {
+test("the column's pane has the page's fill, the popover keeps the lowest surface fill", async () => {
   using column = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await column.waitFor("id:work-column >> id:work-card");
-  expect(column.viewStyle("id:work-column >> id:work-card")?.backgroundColor).toBe(SURFACE0);
+  expect(column.viewStyle("id:work-pane")?.backgroundColor).toBe(SURFACE0);
   using popover = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
   await popover.press("id:header-work-button");
   await popover.waitFor("id:work-popover >> id:work-card");
@@ -678,16 +685,16 @@ test("a resize across the column threshold moves the tasks between the column an
 test("the Tasks section fills the column at every Work column width, and the composer keeps no pill", async () => {
   using app = await openWork({ ...MAC_1280, width: 1500, storage: withTasks(WORK_IDS.card, SIDEBAR_220) });
   await app.waitFor(SECTION);
-  await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
-  // The section sits inside the card by the card's own padding and border, the same at every width.
-  const inset = app.layout("id:work-card")!.width - app.layout("id:work-tasks")!.width;
-  expect(inset).toBeGreaterThan(0);
-  expect(inset).toBeLessThanOrEqual(16);
+  await app.waitUntil(() => cardWidth(app) === 264);
+  // The section sits inside the pane by the card's padding, the same at every width.
+  const pane = app.layout("id:work-pane")!.width;
+  expect(pane - app.layout("id:work-tasks")!.width).toBe(20);
+  const tasksWidth = (card: number) => card + 28 - 20;
   const heights: Record<number, number> = {};
   for (const [choice, card] of WIDTH_STEPS) {
     await app.host.send("dev.session-appearance", { workWidth: choice });
-    await app.waitUntil(() => app.layout("id:work-card")?.width === card && app.layout("id:work-tasks")?.width === card - inset);
-    for (const row of ["nth=0", "nth=6"]) expect(app.layout(`id:work-task-row >> ${row}`)!.width).toBe(card - inset);
+    await app.waitUntil(() => cardWidth(app) === card && app.layout("id:work-tasks")?.width === tasksWidth(card));
+    for (const row of ["nth=0", "nth=6"]) expect(app.layout(`id:work-task-row >> ${row}`)!.width).toBe(tasksWidth(card));
     expect(places(app)).toEqual({ section: 1, pill: 0 });
     heights[choice] = app.layout("id:work-tasks")!.height;
   }

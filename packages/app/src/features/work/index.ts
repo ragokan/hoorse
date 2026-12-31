@@ -9,6 +9,7 @@ import { hostAutomations } from "../../core/ext";
 import { emptyWorkModel, workModel, type WorkModel } from "./store";
 
 export { WorkCard } from "./card";
+export { WorkColumn } from "./column";
 export { stateColor } from "./format";
 export { LinkRowStatusValue } from "./link-row";
 export { workModel, type WorkModel } from "./store";
@@ -18,9 +19,6 @@ export {
   workButtonAction,
   workCardWidth,
   workColumnFits,
-  WORK_CARD_RIGHT,
-  WORK_CARD_TOP,
-  WORK_CARD_GAP,
   type WorkPlacement,
   type WorkPlacementInput,
 } from "./layout";

@@ -1115,13 +1115,14 @@ describe("session.chat-width.test", () => {
     };
     expect(inView()).toBe(true);
     // Standard, 264 pt on a window this wide, is today's column; the chat keeps its 900 pt beside it.
-    expect(app.layout("id:work-card")!.width).toBe(264);
+    // The card fills the column's pane: 28 pt more than the setting's width.
+    expect(app.layout("id:work-card")!.width).toBe(264 + 28);
     const timings: Record<string, number> = {};
     const before = app.workCounts();
     for (const [choice, card] of [[-17, 199], [10, 264], [25, 300], [40, 336], [0, 264]] as const) {
       const started = performance.now();
       await app.host.send("dev.session-appearance", { workWidth: choice });
-      await app.waitUntil(() => app.layout("id:work-card")?.width === card);
+      await app.waitUntil(() => app.layout("id:work-card")?.width === card + 28);
       timings[choice] = Math.round(performance.now() - started);
       expect(app.layout("id:work-column")!.width).toBe(card + 32);
       expect(inView()).toBe(true);

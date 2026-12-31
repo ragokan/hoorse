@@ -136,15 +136,20 @@ refreshes it, and nothing polls, as on the Automations screen. A subagent has no
 ## Where it shows
 
 The card is a column only while the transcript keeps 720 pt beside it (`WORK_MIN_TRANSCRIPT` in
-`features/work/layout.ts`): the column's width plus its 16 pt margins on both sides, plus 720 pt, is the content
-width beside the sidebar it needs (`workColumnThreshold()`). For the Standard 240 pt column that is 992 pt. Below
-it, the header's Work button opens a popover. The button also hides and shows the column; see [Kept state](#kept-state).
+`features/work/layout.ts`): the column's width, 32 pt for its pane (`WORK_COLUMN_SIDES`: the pane's sides and the gap)
+and 720 pt are the content width beside the sidebar it needs (`workColumnThreshold()`). For the Standard 240 pt column that
+is 992 pt. Below it, the header's Work button opens a popover. The button also hides and shows the column; see [Kept state](#kept-state).
+
+The column is a pane of its own (`features/work/column.tsx`), like the sidebar and the side panel: full height, 4 pt beside
+the chat, on the page's fill with no outline or shadow, under a 44 pt row titled Work. The chat's header ends with the
+chat. Where the window has no panes ([design](design.md#surfaces-and-alignment)) a line stands in for the gap, and Trustme's
+column has no title: its tasks have their own. The maintainer chose this over a filled, a floating and a plain box.
 
 Settings › Appearance › Layout › Work column width (per device, `workWidth` in the saved appearance settings; hidden on
 a phone's compact layout) is one percent field: the width over Standard's 240 pt, a whole number from −17 to 100, so 199 to
 480 pt. 0 is Standard and the default: the column as before the setting existed, 240 pt, or 264 pt on a wide window (below).
 Any other number is a fixed width of 240 pt plus the percent, to a whole point (`workCardWidth`): +10% is 264 pt, +25% 300 pt,
-+40% 336 pt, +60% 384 pt. The column fits where the content beside the sidebar is its width plus 32 pt of margins plus the
++40% 336 pt, +60% 384 pt. The column fits where the content beside the sidebar is its width plus its pane's 32 pt plus the
 transcript's 720 pt: 951 pt at −17, 992 pt at 0 and 1136 pt at +60%, up to 1232 pt at +100%. A column on a window with less
 than that falls back to the popover under the Work button, as a Standard one does below 992 pt, and a narrower column keeps
 its place a little longer.
@@ -190,7 +195,7 @@ reading weight; section headings stay medium (450 at 0), mono branch names keep 
 (300). See [design](design.md#components-and-hierarchy).
 
 The card scrolls inside its own area in every placement: it is a scroll view that shrinks to what its holder
-leaves (the column's slot stops at the composer, the popover at the window's margin, the sheet and the tab at their
+leaves (the column's pane ends with the window, the popover at its margin, the sheet and the tab with their
 body), so a folder with many checkouts reaches its last row with the wheel, the trackpad or a finger.
 
 The Work button carries the count of needs that block the agent (a pending question, form, permission or error; not `needs_user` items) while the card is not on screen. On the phone the
@@ -251,9 +256,9 @@ A clone's `origin/HEAD` is read from its file, so a snapshot adds one git proces
 `origin/HEAD` adds up to four more, a history with several merge bases (which fail `--merge-base`; OpenCode
 takes the one `git merge-base` names, and so does the plugin) two more, and the answer is cached with the snapshot. The figures show compactly
 (`+5.2k`), in the uncommitted row's colours, after the ahead/behind; the branch name truncates first. A repository row
-narrower than 300 pt (`TOTAL_BESIDE_MIN` in `repo-rows.tsx`, measured on the row like a link row's 440 pt: 186 pt in the Narrow
-column, 226 in the Standard column and the popover, 250 in the Standard column on a wide window) puts the total on a line of its own
-under the uncommitted figures, right-aligned, so neither it nor the branch is cut or drawn over the other; the Wide column (322 pt), the
+narrower than 300 pt (`TOTAL_BESIDE_MIN` in `repo-rows.tsx`, measured on the row like a link row's 440 pt: 207 pt in the Narrow
+column, 226 in the popover, 248 in the Standard column, 272 in the Standard column on a wide window) puts the total on a line of its own
+under the uncommitted figures, right-aligned, so neither it nor the branch is cut or drawn over the other; the Wide column (344 pt), the
 tab (360) and the phone sheet (340 to 410) keep it beside the branch. The
 total is left out when there is no default branch or merge base, when it is empty, and when it equals the
 uncommitted lines (no commits since the base, which includes the default branch with nothing ahead): the

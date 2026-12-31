@@ -18,8 +18,8 @@ function foldsWorktrees(checkout: CheckoutState): boolean {
 /**
  * A repository row narrower than this (pt) puts its branch total on a line of its own under the uncommitted figures, right-aligned,
  * so the branch name and the figures keep their room (link rows do the same for a status under 440 pt: `STATUS_BESIDE_MIN`). The row
- * is 186 pt in the Narrow column, 226 in the Standard column and the popover and 250 in the Standard column on a wide window: all
- * narrower. The Wide column (322), the side-panel tab (360) and the phone sheet (340 to 410) are not, and draw as they always did; 300
+ * is 207 pt in the Narrow column, 226 in the popover, 248 in the Standard column and 272 in the Standard column on a wide window: all
+ * narrower. The Wide column (344), the side-panel tab (360) and the phone sheet (340 to 410) are not, and draw as they always did; 300
  * is where a clone's branch (cut to 15 characters), its ahead and behind, the total and the uncommitted figures fit on one line. Measured on the row itself, which is the same in both layouts, so the choice cannot flip back and forth.
  */
 export const TOTAL_BESIDE_MIN = 300;

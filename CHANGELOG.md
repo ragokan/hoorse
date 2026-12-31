@@ -5,6 +5,7 @@ What each version changed, newest first.
 ## 0.1.11 (unreleased)
 
 - **Separate panes:** on the Mac and the iPad, the sidebar, the chat and the side panel are rounded panes with a small gap between them, in place of the lines that divided them. Settings has the same two panes. Phones look as before.
+- **Work is a pane too:** the Work card beside the chat (what needs you, tasks, links, repositories) has the window's full height and a title in place of a small outlined box, so more of it fits without scrolling. The chat keeps its width.
 - **Tasks on a phone are in Work,** after Attention, as on a wide window. The tasks pill above the message box is gone there, and a session with nothing but tasks now has the Work pill. A subagent's tasks stay in its pill.
 - **New session is one box:** the title, then the host, the project and its MCP servers sit on rows at the top of the message box instead of in separate boxes above it. The empty message box is a line taller.
 - **The background tasks count** above the message box counts only what is still running. Finished tasks stay in its list until you dismiss them, and once nothing runs it says "Background work" with no number.

@@ -2,24 +2,23 @@
 // button does. Pure; thresholds from INTERFACES §6 (the transcript keeps 720 pt beside the card).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 
-/** The card column's width (card) and the gaps around it. */
+/** The card's width as a column, which the Work column width setting counts from. */
 export const WORK_CARD_WIDTH = 240;
 /** The card column's width on a wide window (WORK_CARD_WIDTH + 10%). */
 export const WORK_CARD_WIDTH_WIDE = 264;
-export const WORK_CARD_RIGHT = 16;
-export const WORK_CARD_TOP = 12;
-export const WORK_CARD_GAP = 16;
-/** The transcript keeps at least this many points beside the card's column (240 + 16 + 16 + 720 = 992). */
+/** What the column takes beyond the card's width: its pane's sides and the gap between the panes. */
+export const WORK_COLUMN_SIDES = 32;
+/** The transcript keeps at least this many points beside the card's column (240 + 32 + 720 = 992). */
 export const WORK_MIN_TRANSCRIPT = 720;
 
 /** The chat's Standard max width (`content-max-width`): the transcript beside a wide column keeps all of it. */
 export const WORK_FULL_TRANSCRIPT = 900;
 
 /** The content width at which the Standard card fits as its own column beside the transcript. */
-export const WORK_COLUMN_THRESHOLD = WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
+export const WORK_COLUMN_THRESHOLD = WORK_CARD_WIDTH + WORK_COLUMN_SIDES + WORK_MIN_TRANSCRIPT;
 
-/** The content width at which the wide column still leaves the transcript its full chat width (264 + 16 + 16 + 900 = 1196). */
-export const WORK_WIDE_THRESHOLD = WORK_CARD_WIDTH_WIDE + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_FULL_TRANSCRIPT;
+/** The content width at which the wide column still leaves the transcript its full chat width (264 + 32 + 900 = 1196). */
+export const WORK_WIDE_THRESHOLD = WORK_CARD_WIDTH_WIDE + WORK_COLUMN_SIDES + WORK_FULL_TRANSCRIPT;
 
 /**
  * The column card's width for the saved Work column width (Settings › Appearance › Layout: a whole percent over Standard's
@@ -38,7 +37,7 @@ export function workCardWidth(contentWidth: number, workWidth = 0): number {
  * margins and the transcript's 720 pt. Standard's is 992 (the wide step only applies past it); +60% needs 1136.
  */
 export function workColumnThreshold(workWidth = 0): number {
-  return workCardWidth(0, workWidth) + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
+  return workCardWidth(0, workWidth) + WORK_COLUMN_SIDES + WORK_MIN_TRANSCRIPT;
 }
 
 export type WorkPlacement = "none" | "column" | "popover" | "panel-tab" | "phone";

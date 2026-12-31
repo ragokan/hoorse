@@ -167,15 +167,13 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     // subject wider than the panel would widen the whole card past it, taking the dismiss ✓ and the section counts with it.
     // w-full holds the card to the panel's width, so the rows ellipsize.
     if (props.variant === "tab" || props.variant === "sheet") return "grow w-full";
-    // The column sits on the page: no fill of its own, only the hairline. The popover floats over the transcript, so it
-    // keeps the lowest surface that still separates it from the page, inside the same hairline, and no shadow.
-    // The popover is 240 pt; the column fills its slot, whose width the shell sets (workCardWidth).
-    return cx(
-      "min-h-0 shrink rounded-(--radius-legacy-10) border border-border-over-page",
-      props.variant === "popover" ? "w-[240px] bg-surface1" : "w-full bg-surface0",
-    );
+    // The column fills its pane (column.tsx) and shrinks to it, so a long list scrolls inside a short window.
+    if (props.variant === "column") return "min-h-0 shrink grow w-full";
+    // The popover floats over the transcript: the lowest surface that still separates it from the page, inside a hairline,
+    // and no shadow.
+    return "min-h-0 shrink w-[240px] rounded-(--radius-legacy-10) border border-border-over-page bg-surface1";
   };
-  const padding = () => (props.variant === "tab" || props.variant === "sheet" ? "px-[10px] py-[6px]" : "p-[6px]");
+  const padding = () => (props.variant === "popover" ? "p-[6px]" : "px-[10px] py-[6px]");
   const jump = (need: Parameters<typeof jumpToNeed>[2]) => {
     leaves();
     jumpToNeed(props.hostId, props.sessionId, need);

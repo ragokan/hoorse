@@ -42,9 +42,10 @@ async function expectScrolls(app: App, card: string, bound: string, gesture: () 
 }
 
 test("column: a card taller than the window stays inside it and scrolls with the wheel", async () => {
-  using app = await openWork({ ...MAC_1280, storage: { ...MANY, ...SIDEBAR_220 } });
+  // Shorter than the other windows: the pane has the window's full height and the card would fit.
+  using app = await openWork({ ...MAC_1280, height: 560, storage: { ...MANY, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column >> id:work-card");
-  await expectScrolls(app, "id:work-column >> id:work-card", "id:work-column-slot", () => app.wheel("id:work-column >> id:work-card", { y: 4000 }));
+  await expectScrolls(app, "id:work-column >> id:work-card", "id:work-pane", () => app.wheel("id:work-column >> id:work-card", { y: 4000 }));
 }, 90_000);
 
 test("popover: a card taller than the window stays inside it and scrolls with the wheel", async () => {

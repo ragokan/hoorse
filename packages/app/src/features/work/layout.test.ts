@@ -2,9 +2,8 @@
 //   nsh test src/features/work/layout.test.ts
 import { expect, test } from "nsh/test";
 import {
-  WORK_CARD_GAP,
-  WORK_CARD_RIGHT,
   WORK_CARD_WIDTH_WIDE,
+  WORK_COLUMN_SIDES,
   WORK_COLUMN_THRESHOLD,
   WORK_FULL_TRANSCRIPT,
   WORK_MIN_TRANSCRIPT,
@@ -179,7 +178,7 @@ test("a column needs its own width plus 32 pt of margins and the transcript's 72
     expect(workButtonAction({ ...base, contentWidth: threshold - 1, workWidth: width })).toBe("open-popover");
     expect(workButtonAction({ ...base, contentWidth: threshold, workWidth: width })).toBe("toggle-column");
     // The column that fits leaves the transcript its 720 pt, whatever the width.
-    const column = workCardWidth(threshold, width) + WORK_CARD_RIGHT + WORK_CARD_GAP;
+    const column = workCardWidth(threshold, width) + WORK_COLUMN_SIDES;
     expect(threshold - column).toBeGreaterThanOrEqual(WORK_MIN_TRANSCRIPT);
   }
 });
@@ -187,7 +186,7 @@ test("a column needs its own width plus 32 pt of margins and the transcript's 72
 test("every width from -17 to 100 falls back to the popover one point under its threshold", () => {
   for (let width = MIN_WORK_WIDTH; width <= MAX_WORK_WIDTH; width++) {
     const threshold = workColumnThreshold(width);
-    expect(threshold).toBe(workCardWidth(0, width) + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT);
+    expect(threshold).toBe(workCardWidth(0, width) + WORK_COLUMN_SIDES + WORK_MIN_TRANSCRIPT);
     expect(at(threshold - 1, { workWidth: width })).toBe("popover");
     expect(at(threshold, { workWidth: width })).toBe("column");
   }

@@ -14,6 +14,7 @@ import {
   navigate,
   openInSidePanel,
   openPathLink,
+  panesShown,
   composerLaneToken,
   registerAction,
   releaseMobileDrawerHold,
@@ -76,11 +77,9 @@ import {
   workButtonAction,
   workPlacement,
   WorkCard,
+  WorkColumn,
   workSheetListsTasks,
   workCardStateReady,
-  WORK_CARD_GAP,
-  WORK_CARD_RIGHT,
-  WORK_CARD_TOP,
   workCardWidth,
   workColumnFits,
   workModel,
@@ -555,7 +554,6 @@ export function SessionView(props: SessionViewProps) {
   // (an archived session opened read-only).
   const workContent = () => info()?.parentID === undefined && work.hasContent();
   let workAnchor: ViewRef | null = null;
-  const workBodyHeight = signal(0);
   const workLayout = () => {
     const current = scope();
     return {
@@ -604,11 +602,7 @@ export function SessionView(props: SessionViewProps) {
     return false;
   };
   const workColumnWidth = () => workCardWidth(workInput().contentWidth, workWidth());
-  const workColumnMaxHeight = () => {
-    const height = workBodyHeight();
-    const composer = inlineLaneHeight();
-    return height > 0 && composer > 0 ? Math.max(0, height - WORK_CARD_TOP - composer - WORK_CARD_GAP) : undefined;
-  };
+  const workColumnShown = () => workPlace() === "column" && !fullscreen() && !archiveWaiting();
   // The compact layout's composer Work pill: the same press as the Agent actions menu's Work item.
   const openWorkTab = () => {
     const current = scope();
@@ -801,7 +795,7 @@ export function SessionView(props: SessionViewProps) {
 
   return (
     <View
-      class="relative min-h-0 flex-1 bg-surface0"
+      class={cx("relative min-h-0 flex-1 flex-row", workColumnShown() && panesShown() ? "bg-surface-shell" : "bg-surface0")}
       onLayout={(e) => {
         if (isNative || untracked(isCompact)) screenSize.set(e.bounds.size);
       }}
@@ -823,106 +817,91 @@ export function SessionView(props: SessionViewProps) {
       }}
       testID={props.panel ? "side-chat-session" : "session-screen"}
     >
-      <If
-        when={archiveWaiting()}
-        else={
-          <>
-      <If when={sideChats}>
-        {(owned) => (
-          <View
-            // NSH uses z-index in sibling order too. Only native layers the header over the shifted stream; a
-            // floating header (compact, iOS and Android) lies over the transcript's top behind its fade, its tail
-            // reaching 48 pt past it without taking presses.
-            class={cx(
-              "shrink-0",
-              isNative && !fullscreen() && "z-10",
-              fullscreen() && "pointer-events-none opacity-0",
-              headerFloats() && "absolute left-0 right-0 top-0",
-            )}
-            style={headerFloats() ? { paddingBottom: FLOATING_HEADER_FADE_OVERHANG, pointerEvents: "box-none" } : undefined}
-            accessibilityElementsHidden={fullscreen()}
-            testID={headerFloats() ? "floating-header" : undefined}
-          >
-            <If when={headerFloats()}>
-              <FloatingHeaderFade headerHeight={headerHeight()} />
-            </If>
-            <View onLayout={(e) => headerHeight.set(e.bounds.size.height)}>
-              <SessionHeader
-                host={host}
-                hostId={props.hostId}
-                sessionId={props.sessionId}
-                info={info}
-                scope={scope}
-                loading={() => !info() && !notFound() && timeline.state() !== "error"}
-                // An archived session is read-only until its callout's Unarchive: nothing here forks it.
-                panelActions={
-                  <If when={owned().shown()}>
-                    <NewSideChatButton reason={owned().reason} onPress={() => owned().start()} />
-                  </If>
-                }
-                onArchive={actionsWritable() && !archived() ? archive : undefined}
-                archiving={() => pendingAction() === "Archiving"}
-                work={workChrome}
-              />
-            </View>
-          </View>
-        )}
-      </If>
-      {props.panel ? (
-        body()
-      ) : (
-        <View
-          class="min-h-0 flex-1 flex-row"
-          onLayout={(e) => {
-            const height = e.bounds.size.height;
-            if (height > 0) workBodyHeight.set(height);
-          }}
-          testID="session-body-row"
-        >
-          <View class="min-h-0 min-w-0 flex-1">{body()}</View>
-          <If when={workPlace() === "column" && !fullscreen()}>
-            <View class="relative shrink-0" style={{ width: workColumnWidth() + WORK_CARD_RIGHT + WORK_CARD_GAP }} testID="work-column">
-              <View
-                class="absolute"
-                style={{ top: WORK_CARD_TOP, right: WORK_CARD_RIGHT, width: workColumnWidth(), maxHeight: workColumnMaxHeight() }}
-                testID="work-column-slot"
-              >
-                <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="column" tasks={sessionTasks} />
+      {/* The chat, a pane of its own while the Work column stands beside it. */}
+      <View
+        class={cx("relative min-h-0 min-w-0 flex-1 bg-surface0", workColumnShown() && panesShown() && "overflow-hidden rounded-r-(--radius-pane)")}
+        testID="session-chat"
+      >
+        <If
+          when={archiveWaiting()}
+          else={
+            <>
+        <If when={sideChats}>
+          {(owned) => (
+            <View
+              // NSH uses z-index in sibling order too. Only native layers the header over the shifted stream; a
+              // floating header (compact, iOS and Android) lies over the transcript's top behind its fade, its tail
+              // reaching 48 pt past it without taking presses.
+              class={cx(
+                "shrink-0",
+                isNative && !fullscreen() && "z-10",
+                fullscreen() && "pointer-events-none opacity-0",
+                headerFloats() && "absolute left-0 right-0 top-0",
+              )}
+              style={headerFloats() ? { paddingBottom: FLOATING_HEADER_FADE_OVERHANG, pointerEvents: "box-none" } : undefined}
+              accessibilityElementsHidden={fullscreen()}
+              testID={headerFloats() ? "floating-header" : undefined}
+            >
+              <If when={headerFloats()}>
+                <FloatingHeaderFade headerHeight={headerHeight()} />
+              </If>
+              <View onLayout={(e) => headerHeight.set(e.bounds.size.height)}>
+                <SessionHeader
+                  host={host}
+                  hostId={props.hostId}
+                  sessionId={props.sessionId}
+                  info={info}
+                  scope={scope}
+                  loading={() => !info() && !notFound() && timeline.state() !== "error"}
+                  // An archived session is read-only until its callout's Unarchive: nothing here forks it.
+                  panelActions={
+                    <If when={owned().shown()}>
+                      <NewSideChatButton reason={owned().reason} onPress={() => owned().start()} />
+                    </If>
+                  }
+                  onArchive={actionsWritable() && !archived() ? archive : undefined}
+                  archiving={() => pendingAction() === "Archiving"}
+                  work={workChrome}
+                />
               </View>
             </View>
-          </If>
-        </View>
-      )}
-      <If when={!props.panel && popoverOpen() && workPlace() === "popover" && workAnchor !== null}>
-        <AnchoredPopup
-          anchor={workAnchor!}
-          open
-          onOpenChange={(open) => {
-            if (!open) popoverOpen.set(false);
-          }}
-          placement="bottom"
-          align="end"
-          offset={6}
-          margin={8}
-          flip={false}
-          popupClass="flex-col"
-          testID="work-popover"
+          )}
+        </If>
+        {body()}
+        <If when={!props.panel && popoverOpen() && workPlace() === "popover" && workAnchor !== null}>
+          <AnchoredPopup
+            anchor={workAnchor!}
+            open
+            onOpenChange={(open) => {
+              if (!open) popoverOpen.set(false);
+            }}
+            placement="bottom"
+            align="end"
+            offset={6}
+            margin={8}
+            flip={false}
+            popupClass="flex-col"
+            testID="work-popover"
+          >
+            <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="popover" onNavigate={() => popoverOpen.set(false)} />
+          </AnchoredPopup>
+        </If>
+            </>
+          }
         >
-          <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="popover" onNavigate={() => popoverOpen.set(false)} />
-        </AnchoredPopup>
-      </If>
-          </>
-        }
-      >
-        <ArchiveExitPending
-          host={host}
-          loading={() => projectsRetrying() || archiveDestination().error == null}
-          error={() => archiveDestination().error ?? null}
-          onRetry={() => {
-            projectsRetrying.set(true);
-            void host.retryProjects().finally(() => projectsRetrying.set(false));
-          }}
-        />
+          <ArchiveExitPending
+            host={host}
+            loading={() => projectsRetrying() || archiveDestination().error == null}
+            error={() => archiveDestination().error ?? null}
+            onRetry={() => {
+              projectsRetrying.set(true);
+              void host.retryProjects().finally(() => projectsRetrying.set(false));
+            }}
+          />
+        </If>
+      </View>
+      <If when={workColumnShown()}>
+        <WorkColumn hostId={props.hostId} sessionId={props.sessionId} width={workColumnWidth()} tasks={sessionTasks} />
       </If>
       <If when={draggingFiles() || treeOver()}>
         <View class="pointer-events-none absolute inset-0 z-30 items-center justify-center" testID="file-drop-backdrop">
