@@ -471,7 +471,7 @@ export class Session {
       for (const previous of this.delivery.subscriptionIds(source, "daemon.clients"))
         await this.delivery.release(previous);
     let stop = () => {};
-    const owner = this.delivery.begin("daemon.clients", undefined, () => stop());
+    const owner = this.delivery.begin("daemon.clients", () => stop());
     // Register before reading the snapshot. Full snapshots make a duplicate delivery harmless.
     stop = clients.observe(() =>
       owner.emit({
@@ -585,7 +585,7 @@ export class Session {
         await this.delivery.release(previous);
       // A subscription has its own bridge lifetime, separate from this source's calls.
       const subscriptionConnectionID = crypto.randomUUID();
-      const owner = this.delivery.begin("opencode.events", undefined, () => {
+      const owner = this.delivery.begin("opencode.events", () => {
         if (this.openCodeSubscriptions.get(source) === owner)
           this.openCodeSubscriptions.delete(source);
         bridge.detach(subscriptionConnectionID);

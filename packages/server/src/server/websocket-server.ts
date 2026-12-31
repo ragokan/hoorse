@@ -1173,11 +1173,13 @@ export class HoorseWebSocketServer {
     };
   }
   private detachSocketSafely(ws: WebSocketLike, details: SocketDetachDetails): void {
-    void this.detachSocket(ws, details).catch((error: unknown) => {
+    try {
+      this.detachSocket(ws, details);
+    } catch (error) {
       this.logger.error({ err: error }, "Failed to clean up a closed socket");
-    });
+    }
   }
-  private async detachSocket(ws: WebSocketLike, details: SocketDetachDetails): Promise<void> {
+  private detachSocket(ws: WebSocketLike, details: SocketDetachDetails): void {
     const identity = this.socketIdentities.get(ws);
     const lastInboundAgeMs = this.applicationSocketLease.inboundAgeMs(ws);
     const socketAgeMs = identity ? Math.max(0, Date.now() - identity.openedAt) : null;
@@ -1255,20 +1257,15 @@ export class HoorseWebSocketServer {
       return;
     }
 
-    if (connection.sockets.size > 0) {
-      connection.connectionLogger.info(
-        {
-          ...identityFields,
-          remainingSockets: connection.sockets.size,
-          code: details.code,
-          reason: details.reason || null,
-        },
-        "Client socket disconnected; session remains attached",
-      );
-      return;
-    }
-
-    await this.cleanupConnection(connection, "Client disconnected");
+    connection.connectionLogger.info(
+      {
+        ...identityFields,
+        remainingSockets: connection.sockets.size,
+        code: details.code,
+        reason: details.reason || null,
+      },
+      "Client socket disconnected; session remains attached",
+    );
   }
   private async cleanupConnection(
     connection: SessionConnection,

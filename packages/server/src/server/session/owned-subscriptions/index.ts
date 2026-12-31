@@ -27,7 +27,6 @@ interface RetainedOwner extends DeliveryOwner {
 interface SubscriptionOwner extends RetainedOwner {
   id: string;
   family: string;
-  responseId: string;
 }
 
 export interface OwnedOperation {
@@ -39,7 +38,6 @@ export interface OwnedOperation {
 
 export interface OwnedSubscription {
   readonly id: string;
-  readonly responseId: string;
   readonly source: object;
   readonly signal: AbortSignal;
   emit(message: SessionOutboundMessage): void;
@@ -210,23 +208,16 @@ export class SessionDelivery {
     return true;
   }
 
-  begin(
-    family: string,
-    requestedId: string | undefined,
-    stop: (id: string) => void | Promise<void>,
-  ): OwnedSubscription {
+  begin(family: string, stop: (id: string) => void | Promise<void>): OwnedSubscription {
     const request = this.currentRequest;
     if (!request?.active || !request.source.active)
       throw new Error("Subscription source is closed");
     const source = request.source;
     if (!("requestId" in request.request) || !request.request.requestId)
       throw new Error("Owned subscriptions require a requestId");
-    if (requestedId !== undefined) throw new Error("Subscription IDs are assigned by the host");
     const id = crypto.randomUUID();
-    const responseId = id;
     const owner: SubscriptionOwner = {
       id,
-      responseId,
       source,
       family,
       active: true,
@@ -239,12 +230,11 @@ export class SessionDelivery {
     source.subscriptions.set(id, owner);
     return {
       id,
-      responseId,
       source: source.socket,
       signal: owner.cancellation.signal,
       emit: (message) => {
         if (!owner.active || !source.active) return;
-        const tagged = withSubscriptionId(message, responseId);
+        const tagged = withSubscriptionId(message, id);
         this.sendOwned(owner, tagged);
       },
       emitBinary: (frame) => {
@@ -255,7 +245,7 @@ export class SessionDelivery {
       },
       emitAndWait: async (message) => {
         if (!owner.active || !source.active) throw new Error("Subscription source is closed");
-        const projected = withSubscriptionId(message, responseId);
+        const projected = withSubscriptionId(message, id);
         this.proofs.set(projected, owner);
         await this.send(source.socket, projected);
       },

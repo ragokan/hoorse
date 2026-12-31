@@ -160,7 +160,6 @@ export const FileSubscribeRequestSchema = type({
   type: "'fs.file.subscribe.request'",
   cwd: "string",
   path: "string",
-  "subscriptionId?": "string",
   requestId: "string",
 });
 

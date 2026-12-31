@@ -63,10 +63,6 @@ import type { SessionLifecycleIntent as DaemonLifecycleIntent } from "./session/
 
 const DOWNLOAD_OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW;
 
-function contentTypeEssence(request: Request): string | undefined {
-  return request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-}
-
 export type { DaemonLifecycleIntent };
 
 export interface HoorseDaemonConfig {
@@ -399,13 +395,6 @@ export async function createHoorseDaemon(
         },
       });
       if (rejected) return rejected;
-      if (contentTypeEssence(request) === "application/json" && request.body) {
-        try {
-          await request.json();
-        } catch {
-          return Response.json({ error: "Invalid JSON" }, { status: 400 });
-        }
-      }
       if (
         url.pathname === "/api/health" &&
         (request.method === "GET" || request.method === "HEAD")

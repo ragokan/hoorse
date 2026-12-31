@@ -17,6 +17,7 @@ import type {
   FileEntryCreateRequest,
   FileEntryDeleteRequest,
   FileExplorerRequest,
+  FileExplorerResponse,
   FileUploadRequest,
   FileSubscribeRequest,
   SessionOutboundMessage,
@@ -81,7 +82,7 @@ export class FilesSession {
     ownership: SessionDelivery,
   ): Promise<void> {
     let bootstrap: ReturnType<FileObserver["subscribe"]> | undefined;
-    const owner = ownership.begin("files", request.subscriptionId, async () => {
+    const owner = ownership.begin("files", async () => {
       await bootstrap?.then(
         (subscription) => subscription.unsubscribe(),
         () => undefined,
@@ -92,7 +93,7 @@ export class FilesSession {
     const emitVersion = (version: FileVersion) =>
       owner.emit({
         type: "fs.file.update",
-        payload: { subscriptionId: owner.responseId, version },
+        payload: { subscriptionId: owner.id, version },
       });
     try {
       bootstrap = this.fileObserver.subscribe(
@@ -112,7 +113,7 @@ export class FilesSession {
       this.host.emit({
         type: "fs.file.subscribe.response",
         payload: {
-          subscriptionId: owner.responseId,
+          subscriptionId: owner.id,
           initial: subscription.initial,
           requestId: request.requestId,
         },
@@ -124,7 +125,7 @@ export class FilesSession {
       this.host.emit({
         type: "fs.file.subscribe.response",
         payload: {
-          subscriptionId: owner.responseId,
+          subscriptionId: owner.id,
           initial: {
             status: "error",
             cwd: request.cwd,
@@ -158,20 +159,19 @@ export class FilesSession {
 
   async handleFileEntryDeleteRequest(request: FileEntryDeleteRequest): Promise<void> {
     const { cwd } = request;
-    const fail = (error: string): void => {
+    const reply = (error: string | null): void =>
       this.host.emit({
         type: "fs.entry.delete.response",
         payload: {
           cwd,
           path: request.path,
-          success: false,
+          success: error === null,
           error,
           requestId: request.requestId,
         },
       });
-    };
     if (!cwd.trim()) {
-      fail("cwd is required");
+      reply("cwd is required");
       return;
     }
     const result = await deleteExplorerEntry(
@@ -179,80 +179,40 @@ export class FilesSession {
       this.fileDelete,
     );
     if (result.status === "ok") this.fileObserver.recheckRemoved(result.absolutePath);
-    this.host.emit({
-      type: "fs.entry.delete.response",
-      payload: {
-        cwd,
-        path: request.path,
-        success: result.status === "ok",
-        error: result.status === "ok" ? null : result.error,
-        requestId: request.requestId,
-      },
-    });
+    reply(result.status === "ok" ? null : result.error);
   }
 
   async handleFileExplorerRequest(request: FileExplorerRequest, source?: object): Promise<void> {
     const { cwd, path: requestedPath = ".", mode, requestId } = request;
-    const fail = (failureCwd: string, error: string, errorCode?: string): void =>
+    const reply = (result: Partial<FileExplorerResponse["payload"]>): void =>
       this.host.emit(
         {
           type: "file_explorer_response",
           payload: {
-            cwd: failureCwd,
+            cwd,
             path: requestedPath,
             mode,
             directory: null,
             file: null,
-            error,
-            ...(errorCode !== undefined ? { errorCode } : {}),
+            error: null,
+            ...result,
             requestId,
           },
         },
         source,
       );
     if (!cwd.trim()) {
-      fail(cwd, "cwd is required");
+      reply({ error: "cwd is required" });
       return;
     }
 
     try {
       if (request.statOnly) {
-        const kind = await statExplorerEntry({ root: cwd, relativePath: requestedPath });
-        this.host.emit(
-          {
-            type: "file_explorer_response",
-            payload: {
-              cwd,
-              path: requestedPath,
-              mode,
-              directory: null,
-              file: null,
-              kind,
-              error: null,
-              requestId,
-            },
-          },
-          source,
-        );
+        reply({ kind: await statExplorerEntry({ root: cwd, relativePath: requestedPath }) });
       } else if (mode === "list") {
         if (!this.listFolder) throw new Error("OpenCode is unavailable");
         const directory = await listFolderDirectory(this.listFolder, cwd, requestedPath);
-
-        this.host.emit(
-          {
-            type: "file_explorer_response",
-            payload: {
-              cwd,
-              path: directory.path,
-              mode,
-              directory,
-              file: null,
-              error: null,
-              requestId,
-            },
-          },
-          source,
-        );
+        reply({ path: directory.path, directory });
       } else {
         if (request.acceptBinary && this.host.hasBinaryChannel()) {
           await streamExplorerFile(
@@ -310,7 +270,10 @@ export class FilesSession {
           "Failed to fulfill file explorer request",
         );
       }
-      fail(cwd, getErrorMessage(error), requestedPathError?.code);
+      reply({
+        error: getErrorMessage(error),
+        ...(requestedPathError ? { errorCode: requestedPathError.code } : {}),
+      });
     }
   }
 
@@ -345,11 +308,11 @@ export class FilesSession {
 
   async handleFileDownloadTokenRequest(request: FileDownloadTokenRequest): Promise<void> {
     const { cwd, path: requestedPath, requestId } = request;
-    const fail = (failureCwd: string, error: string): void =>
+    const fail = (error: string): void =>
       this.host.emit({
         type: "file_download_token_response",
         payload: {
-          cwd: failureCwd,
+          cwd,
           path: requestedPath,
           token: null,
           fileName: null,
@@ -360,7 +323,7 @@ export class FilesSession {
         },
       });
     if (!cwd.trim()) {
-      fail(cwd, "cwd is required");
+      fail("cwd is required");
       return;
     }
 
@@ -408,7 +371,7 @@ export class FilesSession {
           { err: error, cwd, path: requestedPath },
           "Failed to issue download token",
         );
-      fail(cwd, getErrorMessage(error));
+      fail(getErrorMessage(error));
     }
   }
 }

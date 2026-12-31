@@ -38,7 +38,7 @@ test("close finishes with a paused request and late work sees cancellation witho
   });
   let stopped = false;
   const request = delivery.request(source, { type: "ping", requestId: "pending" }, async () => {
-    delivery.begin("test", undefined, () => {
+    delivery.begin("test", () => {
       stopped = true;
     });
     await paused;
@@ -106,7 +106,7 @@ test("failed teardown still closes the delivery and rejects late work", async ()
   const source = {};
   delivery.attach(source);
   await delivery.request(source, { type: "ping", requestId: "subscribe" }, async () => {
-    delivery.begin("test", undefined, () => {
+    delivery.begin("test", () => {
       throw new Error("teardown failed");
     });
   });
@@ -138,7 +138,7 @@ test("owned send completion retains source proofs and reports physical failures 
       sessions: [],
     },
     async () => {
-      const owner = delivery.begin("opencode.events", undefined, () => {});
+      const owner = delivery.begin("opencode.events", () => {});
       await expect(
         owner.emitAndWait({
           type: "opencode.events.gap",
