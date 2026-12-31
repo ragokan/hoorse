@@ -7,11 +7,16 @@
 //   - a person without access gets "No such agent" (never a hint it exists).
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type {
+  AgentGoogleUse,
+  AgentReach,
+  AgentSettingsView,
+  Appearance,
+} from "@hoorse/protocol/trustme/views";
 import { writeAtomic } from "../opencode-plugin/src/disk";
 import { type AgentTrashBackend, trashAgent } from "./agent-trash";
 import { changeAgents, claimFolder, type Json, readAgents, record } from "./agent-settings-files";
 import {
-  type Appearance,
   DEFAULT_MODEL,
   parseAppearance,
   parseImage,
@@ -20,7 +25,7 @@ import {
   parseName,
   parseReach,
 } from "./agent-settings-input";
-import { defaultPermissions, type Reach, type Rule, webAndImages, withReach } from "./agent-tools";
+import { defaultPermissions, type Rule, webAndImages, withReach } from "./agent-tools";
 import { AgentError } from "./agents";
 import type { People, Person } from "./people";
 import { renderLucideIconPng } from "./icons";
@@ -37,31 +42,6 @@ export interface AgentSettingsOptions {
   /** The instance's chats and schedules, for deleting an agent; without it nothing can be deleted. */
   trash?: AgentTrashBackend;
   log?: (message: string) => void;
-}
-
-export interface AgentSettingsView {
-  directory: string;
-  name: string;
-  owner: string;
-  sharedWith: string[];
-  archived: boolean;
-  appearance?: Appearance;
-  /** "provider/model" or "provider/model#variant". */
-  model: string;
-  instructions: string;
-  /** Where the instructions are kept: the agent's entry, or the AGENTS.md in its folder. */
-  instructionsSource: "entry" | "file";
-  browser: boolean;
-  /** Web search and reading pages; image generation. */
-  web: boolean;
-  images: boolean;
-  google: { gmail: boolean; calendar: boolean; person?: string };
-  messageAgents: string[];
-  /** Only the owner edits; people it is shared with read. */
-  canEdit: boolean;
-  canShare: boolean;
-  canArchive: boolean;
-  canDelete: boolean;
 }
 
 export interface ArchivedAgent {
@@ -271,9 +251,7 @@ export class AgentSettings {
   }
 
   /** The agents among `directories` with Gmail or Calendar on (Settings → Providers & Google). */
-  googleUses(
-    directories: readonly string[],
-  ): { directory: string; name: string; gmail: boolean; calendar: boolean }[] {
+  googleUses(directories: readonly string[]): AgentGoogleUse[] {
     const agents = readAgents(this.entriesFile);
     return directories.flatMap((directory) => {
       const entry = this.entryOf(directory, agents);
@@ -325,7 +303,7 @@ export class AgentSettings {
     const known = Object.values(readAgents(this.entriesFile));
     const ids = new Set(known.map((entry) => record(entry)?.id));
     const { id, path } = claimFolder(this.agentsDir, name, (slug) => ids.has(slug));
-    const reach: Reach = {
+    const reach: AgentReach = {
       browser: false,
       google: { gmail: false, calendar: false },
       messageAgents: [],
@@ -523,7 +501,7 @@ export class AgentSettings {
       for (const other of Object.keys(agents)) {
         const entry = this.entryOf(other, agents);
         if (!entry.messageAgents.includes(directory)) continue;
-        const reach: Reach = {
+        const reach: AgentReach = {
           browser: entry.browser,
           google: entry.google,
           web: entry.web,

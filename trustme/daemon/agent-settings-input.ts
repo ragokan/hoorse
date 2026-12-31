@@ -1,9 +1,9 @@
 // Validation of what the agent create/update RPCs accept (agent-settings.ts). Every function throws an AgentError with
 // text the app shows as it is.
+import type { AgentGoogle, AgentReach, Appearance } from "@hoorse/protocol/trustme/views";
 import { parseModelRef } from "../opencode-plugin/src/agents/register";
 import { AgentError } from "./agents";
 import { record } from "./agent-settings-files";
-import type { Google, Reach } from "./agent-tools";
 import { hasLucideIcon } from "./icons";
 
 export const NAME_MAX = 60;
@@ -33,11 +33,6 @@ export function parseInstructions(value: unknown): string {
   if (Buffer.byteLength(value) > INSTRUCTIONS_MAX_BYTES)
     throw new AgentError("instructions are limited to 64 KB");
   return value;
-}
-
-export interface Appearance {
-  glyph: string;
-  color: string;
 }
 
 export function parseAppearance(glyph: unknown, color: unknown): Appearance {
@@ -94,10 +89,10 @@ export interface ReachInput {
 /** The reach after applying the partial input on top of the current one. */
 export function parseReach(
   input: ReachInput,
-  current: Reach,
+  current: AgentReach,
   knownPeople: ReadonlySet<string>,
   messageable: (directory: string) => boolean,
-): Reach {
+): AgentReach {
   let browser = current.browser;
   if (input.browser !== undefined) {
     if (typeof input.browser !== "boolean") throw new AgentError("browser must be true or false");
@@ -113,7 +108,7 @@ export function parseReach(
     if (typeof input.images !== "boolean") throw new AgentError("images must be true or false");
     images = input.images;
   }
-  let google: Google = current.google;
+  let google: AgentGoogle = current.google;
   if (input.google !== undefined) {
     const value = record(input.google);
     if (!value) throw new AgentError("google must be an object");

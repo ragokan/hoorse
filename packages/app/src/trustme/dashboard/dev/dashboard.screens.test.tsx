@@ -3,6 +3,7 @@
 //   cd packages/app && nsh test --target web --browser <chrome-headless-shell> src/trustme/dashboard/dev/dashboard.screens.test.tsx
 // Frames land in packages/app/artifacts/trustme-dashboard/*.png. A browser that fails to start fails the test.
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -24,10 +25,7 @@ async function start(scenario: string, width: number, height: number): Promise<A
   return app;
 }
 
-async function shot(app: App, name: string) {
-  await app.wait(450);
-  await app.screenshot("artifacts/trustme-dashboard/" + name + ".png");
-}
+const shot = createShot(450, (name: string) => "artifacts/trustme-dashboard/" + name + ".png");
 
 test("web: home page with an approval, a question, three finished replies and today's run", async () => {
   const app = await start("default", 1200, 800);

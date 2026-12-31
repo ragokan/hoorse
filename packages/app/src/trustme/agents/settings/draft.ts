@@ -2,12 +2,13 @@
 // sends only what changed.
 import { signal } from "nsh";
 import { joinModel, splitModel } from "./model-options";
-import type { AgentSettings, UpdateAgentInput } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
+import type { UpdateAgentInput } from "./types";
 
 /** A picture picked in the sheet: a glyph on a colour, or an uploaded image (a data URI). */
 export type PictureChoice = { kind: "glyph"; glyph: string; color: string } | { kind: "image"; image: string };
 
-export function createDraft(initial: AgentSettings) {
+export function createDraft(initial: AgentSettingsView) {
   const model = splitModel(initial.model);
   const name = signal(initial.name);
   const picture = signal<PictureChoice | null>(null);

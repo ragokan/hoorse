@@ -2,6 +2,7 @@
 //   mkdir -p artifacts/trustme-sidebar/web && cd packages/app && nsh test --target web src/trustme/shell/dev/sidebar.screens.test.tsx
 //   → artifacts/trustme-sidebar/web/*.png
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -31,10 +32,7 @@ async function start(scenario: string, theme: string, width: number, height: num
   return app;
 }
 
-async function shot(app: App, name: string) {
-  await app.wait(450);
-  await app.screenshot("artifacts/trustme-sidebar/web/" + name + ".png");
-}
+const shot = createShot(450, (name: string) => "artifacts/trustme-sidebar/web/" + name + ".png");
 
 const DASHBOARD = { kind: "dashboard" };
 // The app has no light theme: the frames use its default (Monokai Pro Darker here; a Trustme build's own Ink) and its lightest dark preset.

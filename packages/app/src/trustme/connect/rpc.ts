@@ -1,21 +1,12 @@
-// The device RPCs (PLAN §14.2) over the app's plugin RPC tunnel, as the other Trustme stores call theirs: the result is under
-// `payload`, or is the payload itself.
+// The device calls: this person's devices, and removing one.
+import { isRecord } from "@hoorse/protocol/guards";
+import type { DeviceView } from "@hoorse/protocol/trustme/views";
 import type { OpenCodeApi } from "../../core";
-import type { TrustmeDevice } from "./types";
+import { rowsOf, trustmeRpc } from "../rpc";
 
-function unwrap(value: unknown): unknown {
-  return value && typeof value === "object" && !Array.isArray(value) && "payload" in value ? (value as { payload: unknown }).payload : value;
-}
-
-async function call(api: OpenCodeApi, method: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
-  return unwrap(await api.rpc<unknown>(method, input, undefined, signal));
-}
-
-export function parseDevice(value: unknown): TrustmeDevice | null {
-  if (!value || typeof value !== "object") return null;
-  const row = value as Record<string, unknown>;
-  if (typeof row.id !== "string" || !row.id || typeof row.name !== "string" || typeof row.platform !== "string") return null;
-  if (typeof row.createdAt !== "number") return null;
+export function parseDevice(row: unknown): DeviceView | undefined {
+  if (!isRecord(row) || typeof row.id !== "string" || !row.id || typeof row.name !== "string" || typeof row.platform !== "string") return undefined;
+  if (typeof row.createdAt !== "number") return undefined;
   return {
     id: row.id,
     name: row.name,
@@ -26,14 +17,11 @@ export function parseDevice(value: unknown): TrustmeDevice | null {
   };
 }
 
-export async function listDevices(api: OpenCodeApi, signal?: AbortSignal): Promise<TrustmeDevice[]> {
-  const reply = await call(api, "trustme.devices.list", {}, signal);
-  const rows = reply && typeof reply === "object" ? Reflect.get(reply, "devices") : undefined;
-  if (!Array.isArray(rows)) throw new Error("Trustme returned an unexpected device list.");
-  return rows.flatMap((row) => parseDevice(row) ?? []);
+export async function listDevices(api: OpenCodeApi, signal?: AbortSignal): Promise<DeviceView[]> {
+  return rowsOf(await trustmeRpc(api, "trustme.devices.list", {}, signal), "devices", parseDevice);
 }
 
 export async function revokeDevice(api: OpenCodeApi, id: string): Promise<void> {
-  const reply = await call(api, "trustme.devices.revoke", { id });
-  if (!reply || typeof reply !== "object" || Reflect.get(reply, "ok") !== true) throw new Error("Trustme could not remove that device.");
+  const { ok } = await trustmeRpc(api, "trustme.devices.revoke", { id });
+  if (ok !== true) throw new Error("Trustme could not remove that device.");
 }

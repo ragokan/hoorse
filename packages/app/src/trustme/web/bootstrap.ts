@@ -1,26 +1,9 @@
-// The Trustme web shell's bootstrap (INTERFACES.md §2): the daemon serves this JSON at the site's
+// The Trustme web shell's bootstrap: the daemon serves this JSON at the site's
 // own origin behind the Access check, so the browser needs no pairing: the daemon key authenticates
 // the encrypted route and the person view is this page's own. The page only reads what it is given.
 import { isRecord } from "@hoorse/protocol/guards";
+import type { WebBootstrap } from "@hoorse/protocol/trustme/views";
 import { decodeDaemonPublicKey } from "../../core/client/e2ee";
-
-/** The signed-in person, as POST /trustme/bootstrap.json carries them (§2 PersonView). */
-export interface TrustmePersonView {
-  id: string;
-  name: string;
-  /** A data:image/... URL, at most 96 KB. */
-  avatar?: string;
-  seesAll: boolean;
-}
-
-/** GET /trustme/bootstrap.json (INTERFACES.md §2). */
-export interface TrustmeBootstrap {
-  serverId: string;
-  /** The daemon's static key, in the pairing payload's encoded form. */
-  e2eePublicKey: string;
-  daemonVersion: string;
-  me: TrustmePersonView;
-}
 
 export const BOOTSTRAP_PATH = "/trustme/bootstrap.json";
 
@@ -32,7 +15,7 @@ export class BootstrapError extends Error {
 }
 
 /** The bootstrap JSON as the contract defines it; throws BootstrapError on anything else. */
-export function parseBootstrap(value: unknown): TrustmeBootstrap {
+export function parseBootstrap(value: unknown): WebBootstrap {
   if (!isRecord(value)) throw new BootstrapError("The host's bootstrap is not an object.");
   const { serverId, e2eePublicKey, daemonVersion, me } = value;
   if (typeof serverId !== "string" || !serverId) throw new BootstrapError("The host's bootstrap has no serverId.");
@@ -43,20 +26,14 @@ export function parseBootstrap(value: unknown): TrustmeBootstrap {
     throw new BootstrapError("The host's bootstrap has an invalid daemon key.");
   }
   if (typeof daemonVersion !== "string") throw new BootstrapError("The host's bootstrap has no daemonVersion.");
-  if (!isRecord(me) || typeof me.id !== "string" || !me.id || typeof me.name !== "string" || typeof me.seesAll !== "boolean") {
+  if (!isRecord(me) || typeof me.id !== "string" || !me.id || typeof me.name !== "string") {
     throw new BootstrapError("The host's bootstrap has no valid person.");
   }
-  if (me.avatar !== undefined && typeof me.avatar !== "string") throw new BootstrapError("The host's bootstrap has an invalid avatar.");
   return {
     serverId,
     e2eePublicKey,
     daemonVersion,
-    me: {
-      id: me.id,
-      name: me.name,
-      seesAll: me.seesAll,
-      ...(typeof me.avatar === "string" ? { avatar: me.avatar } : {}),
-    },
+    me: { id: me.id, name: me.name },
   };
 }
 
@@ -91,7 +68,7 @@ function takeEarlyRead(): Promise<Response> | undefined {
   return undefined;
 }
 
-async function readBootstrap(response: Response): Promise<TrustmeBootstrap> {
+async function readBootstrap(response: Response): Promise<WebBootstrap> {
   if (!response.ok) throw new BootstrapError(`The host refused its bootstrap (HTTP ${response.status}).`);
   let body: unknown;
   try {
@@ -106,7 +83,7 @@ async function readBootstrap(response: Response): Promise<TrustmeBootstrap> {
  * Reads the bootstrap the shell was served with. A failed or invalid response throws. The page's early read is taken
  * when there is one; if it failed, the host is asked again.
  */
-export async function fetchBootstrap(options: FetchBootstrapOptions = {}): Promise<TrustmeBootstrap> {
+export async function fetchBootstrap(options: FetchBootstrapOptions = {}): Promise<WebBootstrap> {
   if (!options.fetch && options.url === undefined) {
     const early = takeEarlyRead();
     if (early) {

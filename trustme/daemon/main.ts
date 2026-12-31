@@ -1,4 +1,4 @@
-// Trustme's daemon (INTERFACES.md §9): the Hoorse daemon process with Trustme's extension installed. Same flags as the
+// Trustme's daemon: the Hoorse daemon process with Trustme's extension installed. Same flags as the
 // Hoorse daemon process. HOORSE_HOME must name Trustme's daemon home (<root>/daemon); the root is its parent unless
 // TRUSTME_ROOT says otherwise. Run from packages/server, whose bunfig preloads ArkType's precompiler:
 //   cd <checkout>/packages/server && HOORSE_HOME=~/.trustme/daemon bun ../../trustme/daemon/main.ts

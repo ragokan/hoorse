@@ -1,5 +1,5 @@
 // Settings copy and small formatting: the providers' titles and purposes (the old Models copy), and times.
-import type { ProviderView } from "./types";
+import type { ProviderView } from "@hoorse/protocol/trustme/views";
 
 export const PROVIDER_COPY: Record<string, { title: string; purpose: string }> = {
   google: {

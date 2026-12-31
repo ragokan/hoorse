@@ -12,6 +12,7 @@
 // 400 when it is reachable, 401/403 when it refuses the request (with the host's own key for it, if the host has one).
 // The last result per provider is kept in <root>/daemon/provider-tests.json, and forgotten when the key changes.
 import { join } from "node:path";
+import type { ProviderView } from "@hoorse/protocol/trustme/views";
 import { readJson, record, writeJson, type Json } from "./agent-settings-files";
 import { AgentError } from "./agents";
 import { GEMINI_AI_PROVIDER } from "../instance/config";
@@ -27,16 +28,6 @@ export type ProviderId = (typeof PROVIDER_IDS)[number];
 export interface ProviderTestResult {
   ok: boolean;
   error?: string;
-}
-
-export interface ProviderView {
-  id: ProviderId;
-  /** Ready to use: Gemini AI's key is saved; the gateway's address is set. */
-  configured: boolean;
-  /** The household sets a key for it (Gemini AI); the gateway takes none. */
-  needsKey: boolean;
-  costsMoney: boolean;
-  lastTest?: { ok: boolean; at: number; error?: string };
 }
 
 export interface ProvidersOptions {

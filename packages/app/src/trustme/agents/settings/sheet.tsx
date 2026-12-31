@@ -14,7 +14,7 @@ import { archiveAgent, deleteAgent, refreshAgents, writeAgentSettings } from "./
 import { Segments } from "./segments";
 import { SharingSection } from "./sharing";
 import { InstructionsTab, ReadOnlySettings, ToolsTab } from "./tabs";
-import type { AgentSettings } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 import { sameDirectory } from "../types";
 import { splitModel } from "./model-options";
 
@@ -201,7 +201,7 @@ async function moveChats(host: HostStore, directory: string, saved: string): Pro
 function EditBody(props: {
   host: HostStore;
   directory: string;
-  settings: AgentSettings;
+  settings: AgentSettingsView;
   draft: SettingsDraft;
   tab: Tab;
   onTab: (tab: Tab) => void;

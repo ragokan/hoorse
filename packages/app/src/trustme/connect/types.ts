@@ -15,15 +15,3 @@ export interface TrustmeServer {
   e2eePublicKey: string;
   routes: readonly TrustmeServerRoute[];
 }
-
-/** A device the signed-in person has, as `trustme.devices.list` reports it. */
-export interface TrustmeDevice {
-  id: string;
-  name: string;
-  platform: string;
-  createdAt: number;
-  lastSeenAt?: number;
-  /** The device asking. */
-  current: boolean;
-}
-

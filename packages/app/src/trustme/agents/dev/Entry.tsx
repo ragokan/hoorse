@@ -117,7 +117,7 @@ function start(scenario: string, probe: boolean): void {
     {
       directory: FOLDERS.lab,
       name: "Signal Lab",
-      icon: { color: "violet", image: signalIcon() },
+      icon: { color: "violet", override: signalIcon() },
       owner: "alex",
       sharedWith: ["sam", "robin"],
       mainSessionId: fixtureIds.working,

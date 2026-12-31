@@ -14,22 +14,23 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isRecord } from "../../packages/protocol/src/guards";
+import type { AgentReach } from "../../packages/protocol/src/trustme/views";
 import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
-import { defaultPermissions, type Reach } from "../daemon/agent-tools";
+import { defaultPermissions } from "../daemon/agent-tools";
 import { openCodeConfig } from "../instance/config";
 import { refusal } from "./src/sandbox/tools";
 import { TURNED_OFF, UNLOADED } from "./src/settings/permissions";
 
 const checkout = resolve(import.meta.dir, "../..");
-const OFF: Reach = {
+const OFF: AgentReach = {
   browser: false,
   google: { gmail: false, calendar: false },
   messageAgents: [],
   web: false,
   images: false,
 };
-const AGENTS: Record<string, Reach> = {
+const AGENTS: Record<string, AgentReach> = {
   open: {
     ...OFF,
     google: { gmail: true, calendar: true, person: "alex" },

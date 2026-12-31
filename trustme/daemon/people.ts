@@ -1,4 +1,4 @@
-// The household (INTERFACES.md §2): <root>/daemon/people.json, edited by hand and reread when it changes.
+// The household: <root>/daemon/people.json, edited by hand and reread when it changes.
 import { readFileSync, statSync } from "node:fs";
 import { isRecord } from "../opencode-plugin/src/record";
 
