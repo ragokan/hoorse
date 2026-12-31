@@ -4,19 +4,18 @@ import { homedir } from "node:os";
 import {
   type SessionOutboundMessage,
   type DirectorySuggestionsRequest,
+  type DirectorySuggestionsResponse,
 } from "@hoorse/protocol/messages";
 import { normalizeClientRestartRpcReason } from "../../lifecycle-reasons.js";
 import { isPathInsideRoot } from "../../../utils/path.js";
 import { expandUserPath } from "../../path-utils.js";
-import {
-  searchDirectoryEntries,
-  type DirectorySuggestionEntry,
-} from "../../../utils/directory-suggestions.js";
+import { searchDirectories } from "../../../utils/directory-suggestions.js";
 import type { Logger } from "../../logger.js";
 import type { DaemonPermission } from "@hoorse/protocol/messages";
 import type { OpenCodeBridge } from "../../../opencode/index.js";
 import { bridgeClient, bridgeRefusal } from "../../../opencode/sdk-fetch.js";
 import { getErrorMessage } from "@hoorse/protocol/error-utils";
+type SuggestionEntry = NonNullable<DirectorySuggestionsResponse["payload"]["entries"]>[number];
 export interface SessionLifecycleIntent {
   type: "restart";
   clientId: string;
@@ -111,7 +110,7 @@ export class ServerControlSession {
       const entries =
         folder && msg.includeFiles
           ? await this.searchFolder(msg, expandUserPath(folder))
-          : await this.searchDirectories(msg, folder ? expandUserPath(folder) : undefined);
+          : await this.searchFolders(msg, folder ? expandUserPath(folder) : undefined);
       this.host.emit({
         type: "directory_suggestions_response",
         payload: {
@@ -138,12 +137,13 @@ export class ServerControlSession {
   // `cwd` and the last name as the query). A native read there would start an OpenCode Location
   // in an arbitrary folder, so the daemon walks it. Reading these folders during discovery can
   // block on macOS consent; access stays opt-in through an explicitly typed path.
-  private async searchDirectories(
+  private async searchFolders(
     msg: DirectorySuggestionsRequest,
     parent: string | undefined,
-  ): Promise<DirectorySuggestionEntry[]> {
+  ): Promise<SuggestionEntry[]> {
+    if (msg.includeDirectories === false) return [];
     const homeRoot = process.env.HOME ?? homedir();
-    const entries = await searchDirectoryEntries({
+    const found = await searchDirectories({
       root: parent ?? homeRoot,
       // A typed folder with nothing after its slash lists that folder's children.
       query: parent && !msg.query.trim() ? "." : msg.query,
@@ -156,15 +156,13 @@ export class ServerControlSession {
       excludedDiscoveryPaths: ["Library", "Desktop", "Documents", "Downloads"].map((name) =>
         join(homeRoot, name),
       ),
-      includeFiles: msg.includeFiles,
-      includeDirectories: msg.includeDirectories,
       limit: msg.limit,
     });
     // Under a typed folder the app joins each row to that folder, so rows are relative to it.
-    if (!parent) return entries;
+    if (!parent) return found.map((path) => ({ path, kind: "directory" }));
     // The walk names rows under the folder's real path.
     const root = await realpath(parent).catch(() => parent);
-    return entries.map((entry) => ({ path: relative(root, entry.path), kind: entry.kind }));
+    return found.map((path) => ({ path: relative(root, path), kind: "directory" }));
   }
 
   // A session folder's search is OpenCode's: `fs.find` respects .gitignore and ranks fuzzily.
@@ -172,7 +170,7 @@ export class ServerControlSession {
   private async searchFolder(
     msg: DirectorySuggestionsRequest,
     directory: string,
-  ): Promise<DirectorySuggestionEntry[]> {
+  ): Promise<SuggestionEntry[]> {
     if (!this.findInFolder) throw new Error("OpenCode is unavailable");
     const files = msg.includeFiles ?? false;
     const directories = msg.includeDirectories ?? true;
@@ -192,7 +190,7 @@ export class ServerControlSession {
     });
     const wanted = suffix ? query.toLowerCase().split("/").filter(Boolean) : null;
     return rows
-      .map((row): DirectorySuggestionEntry => ({
+      .map((row): SuggestionEntry => ({
         path: row.path.replace(/\/+$/, ""),
         kind: row.type,
       }))
@@ -207,10 +205,7 @@ function endsWith(path: string, wanted: string[]): boolean {
   return offset >= 0 && wanted.every((segment, index) => segments[offset + index] === segment);
 }
 
-async function exactEntry(
-  directory: string,
-  query: string,
-): Promise<DirectorySuggestionEntry | null> {
+async function exactEntry(directory: string, query: string): Promise<SuggestionEntry | null> {
   try {
     const root = await realpath(directory);
     const named = resolve(root, query);
