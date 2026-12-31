@@ -1,7 +1,8 @@
 // "Chats and files", behind the chat header's button: everything of an agent that is not the chat on screen. Its main chat and
 // extra chats (each with a close), New chat and Clear chat, its past chats (closed or imported ones, opened read only), and
 // its folder as Hoorse's read-only explorer. A file opens in the same dialog with a way back; nothing here changes a file.
-import { type JSX, signal, View } from "nsh";
+import { effect, type JSX, signal, View } from "nsh";
+import { isAndroid, useBack } from "../../app";
 import type { HostStore, SessionInfo } from "../../core";
 import { FileExplorerPane, FilePane } from "../../features/files";
 import { Button, Dialog, Icon, IconButton, Pressable, type StatusBucket, UiText } from "../../ui";
@@ -51,6 +52,7 @@ export function ChatsAndFiles(props: ChatsAndFilesProps) {
     if (props.pastFailed()) return "Couldn’t load the past chats.";
     return props.pastLoading() ? "Loading…" : "A chat you close shows here.";
   };
+  const back = () => file.set(file() ? "" : null);
   const reset = () => {
     file.set(null);
     allPast.set(false);
@@ -67,7 +69,7 @@ export function ChatsAndFiles(props: ChatsAndFilesProps) {
       subtitle={props.agentName()}
       actions={
         file() === null ? undefined : (
-          <IconButton icon="chevron-left" accessibilityLabel={file() ? "Back to files" : "Back to chats"} testID="trustme-files-back" onPress={() => file.set(file() ? "" : null)} />
+          <IconButton icon="chevron-left" accessibilityLabel={file() ? "Back to files" : "Back to chats"} testID="trustme-files-back" onPress={back} />
         )
       }
       scroll={file() === null}
@@ -79,6 +81,7 @@ export function ChatsAndFiles(props: ChatsAndFilesProps) {
         when={file() === null}
         else={
           <View class="min-h-0 flex-1" testID="trustme-files">
+            <TakesBack step={back} />
             <If when={file()} else={<FileExplorerPane scope={scope()} active={props.open} onOpenFile={(path) => file.set(path)} />}>
               {(path) => <FilePane scope={scope()} target={() => ({ kind: "file" as const, path: path() })} active={props.open} />}
             </If>
@@ -153,6 +156,13 @@ export function ChatsAndFiles(props: ChatsAndFilesProps) {
       </If>
     </Dialog>
   );
+}
+
+/** Android's Back does `step` while this is mounted, in place of closing the dialog around it. */
+function TakesBack(props: { step: () => void }): JSX.Element {
+  const take = useBack();
+  effect(() => (isAndroid ? take(() => props.step()) : undefined));
+  return null;
 }
 
 function Section(props: { title: string; children: JSX.Element }) {

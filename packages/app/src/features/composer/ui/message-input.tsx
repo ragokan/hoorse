@@ -612,7 +612,7 @@ function StopButton(props: { touchSized: boolean; disabled: boolean; pending: bo
       class={props.touchSized ? "ml-3" : "ml-1"}
       loading={props.pending}
       disabled={props.disabled || props.pending}
-      accessibilityLabel={props.pending ? "Canceling agent" : "Stop agent"}
+      accessibilityLabel={(props.pending ? "Canceling " : "Stop ") + (householdChrome().codingTools ? "agent" : "helper")}
       testID="message-input-stop-button"
       tooltip="Interrupt"
       chord={[["escape"], ["escape"]]}

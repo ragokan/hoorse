@@ -101,10 +101,34 @@ test("on a phone the Chats and files sheet closes from its close button and with
   await app.waitUntil(() => !app.shows("id:trustme-more-dialog"));
   await app.press("id:trustme-chat-more");
   await app.waitFor("id:trustme-more-dialog");
+  // Back leaves the files for the chats first, then closes.
+  await app.press("id:trustme-chat-files");
+  await app.waitFor("id:trustme-files");
+  await app.back();
+  await app.waitFor("id:trustme-chats-main");
+  expect(app.shows("id:trustme-more-dialog")).toBe(true);
   await app.back();
   await app.waitUntil(() => !app.shows("id:trustme-more-dialog"));
   expect(routeNow(app)?.sessionId).toBe("ses_fx_permission");
   app.dispose();
+});
+
+test("in a wide Android window Back leaves the files for the chats, then closes the card", async () => {
+  using app = await open(ENTRY, at({}, { ...PHONE, width: 1000 }));
+  await app.waitFor("id:trustme-agent-row-harbor-api");
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  await app.press("id:trustme-agent-row-harbor-api");
+  await app.waitFor("id:trustme-chat-more");
+  await app.press("id:trustme-chat-more");
+  await app.waitFor("id:trustme-chat-files");
+  await app.press("id:trustme-chat-files");
+  await app.waitFor("id:trustme-files");
+  await app.back();
+  await app.waitFor("id:trustme-chats-main");
+  await app.wait(300);
+  expect(app.shows("id:trustme-more-dialog")).toBe(true);
+  await app.back();
+  await app.waitUntil(() => !app.shows("id:trustme-more-dialog"));
 });
 
 // Harbor's past chats are the core fixture's two archived Harbor sessions; Aurora's archived session is another agent's.
@@ -130,6 +154,7 @@ test("Chats and files lists the agent's past chats, the latest first, and one op
   await app.waitFor("id:trustme-more-dialog", { state: "gone" });
   // History's read-only open: the archived callout stands where the composer was.
   await app.waitFor("id:agent-archived-callout");
+  expect(app.texts()).toContain("This chat is archived");
   expect(app.count("id:message-input-surface")).toBe(0);
   await app.waitUntil(() => app.texts().some((text) => text.startsWith("Webhook signing spike.")));
   app.dispose();
