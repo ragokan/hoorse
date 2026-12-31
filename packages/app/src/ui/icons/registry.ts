@@ -51,7 +51,6 @@ import i_folder_minus from "../../../assets/icons/lucide/folder-minus.svg";
 import i_folder_open from "../../../assets/icons/lucide/folder-open.svg";
 import i_folder_plus from "../../../assets/icons/lucide/folder-plus.svg";
 import i_git_branch from "../../../assets/icons/lucide/git-branch.svg";
-import i_git_commit_horizontal from "../../../assets/icons/lucide/git-commit-horizontal.svg";
 import i_git_merge from "../../../assets/icons/lucide/git-merge.svg";
 import i_git_pull_request from "../../../assets/icons/lucide/git-pull-request.svg";
 import i_git_pull_request_draft from "../../../assets/icons/lucide/git-pull-request-draft.svg";
@@ -147,7 +146,7 @@ import i_sidebar from "../../../assets/icons/custom/sidebar.svg";
 import i_tasks from "../../../assets/icons/custom/tasks.svg";
 import i_work from "../../../assets/icons/custom/work.svg";
 
-/** The 114 Lucide icons the app uses, canonical names. */
+/** The 113 Lucide icons the app uses, canonical names. */
 export const LUCIDE_ICON_NAMES = [
   "apple",
   "archive",
@@ -199,7 +198,6 @@ export const LUCIDE_ICON_NAMES = [
   "folder-open",
   "folder-plus",
   "git-branch",
-  "git-commit-horizontal",
   "git-merge",
   "git-pull-request",
   "git-pull-request-draft",
@@ -326,7 +324,6 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "folder-open": i_folder_open,
   "folder-plus": i_folder_plus,
   "git-branch": i_git_branch,
-  "git-commit-horizontal": i_git_commit_horizontal,
   "git-merge": i_git_merge,
   "git-pull-request": i_git_pull_request,
   "git-pull-request-draft": i_git_pull_request_draft,
