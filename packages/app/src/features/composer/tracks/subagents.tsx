@@ -4,9 +4,9 @@
 // status and that of the subagents below it.
 // TODO: virtualize more than 20 rows (a fixed-width panel without its own scroll, a FlatList up to 400 tall, its
 // keyboard); this panel scrolls them all (README).
-import { type JSX, View } from "nsh";
-import type { HostStore, SessionInfo, SessionNode } from "../../../core";
-import { modelKey, projectSessionTree, sessionActivity } from "../../../core";
+import { computed, type JSX, View } from "nsh";
+import type { HostStore, SessionInfo } from "../../../core";
+import { modelKey, sameElements, sessionActivity } from "../../../core";
 import { Icon, IconButton, iconButtonGlyphSize, Spinner, STATUS_GEOMETRY, StatusRing, TOOLTIP_DELAY, UiText } from "../../../ui";
 import { isCompact, isNative } from "../../../app";
 import { modelProviderBrand } from "../logic/agent-controls";
@@ -51,25 +51,18 @@ export interface SubagentRow {
   unavailable?: boolean;
 }
 
-function directChildren(nodes: readonly SessionNode[], sessionID: string): SessionNode[] {
-  for (const node of nodes) {
-    if (node.session.id === sessionID)
-      return [...node.children].sort((left, right) => left.session.time.created - right.session.time.created);
-    const nested = directChildren(node.children, sessionID);
-    if (nested.length) return nested;
-  }
-  return [];
-}
+type ChildrenOf = ReadonlyMap<string, readonly SessionInfo[]>;
 
 /**
  * A child's status with what runs below it: it needs you when it or a descendant does, and works while any
  * of them does (which keeps it out of "Archive finished").
  */
-function treeStatus(host: HostStore, node: SessionNode, launched: boolean): TrackBucket {
-  const own = childStatus(host, node.session, launched);
-  if (!node.children.length) return own;
-  const launchedBelow = host.launchedSubagents(node.session.id);
-  const below = node.children.map((child) => treeStatus(host, child, launchedBelow.has(child.session.id)));
+function treeStatus(host: HostStore, session: SessionInfo, childrenOf: ChildrenOf, launched: boolean): TrackBucket {
+  const own = childStatus(host, session, launched);
+  const children = childrenOf.get(session.id);
+  if (!children) return own;
+  const launchedBelow = host.launchedSubagents(session.id);
+  const below = children.map((child) => treeStatus(host, child, childrenOf, launchedBelow.has(child.id)));
   if (own === "needs_input" || below.includes("needs_input")) return "needs_input";
   return below.includes("running") ? "running" : own;
 }
@@ -93,26 +86,55 @@ function childStatus(host: HostStore, session: SessionInfo, launched: boolean): 
   return bucket ?? (session.outcome === "failed" ? "failed" : "done");
 }
 
-/** A session's direct children (a Side chat lists its own too: keepSideChats), oldest first (tracked). */
-export function subagentRows(host: HostStore, sessionId: string): SubagentRow[] {
-  const tree = projectSessionTree(
-    [{ serverId: host.id, catalog: host.sessions() as SessionInfo[] }],
-    { keepSideChats: true },
+/**
+ * A session's direct children (a Side chat lists its own too), oldest first. The host's catalog changes with every
+ * session's events: only the records below this session are read then, and the rows stay the same array until one of
+ * them, or a status, changes.
+ */
+export function createSubagentRows(hostOf: () => HostStore | undefined, sessionId: string): () => readonly SubagentRow[] {
+  const below = computed(
+    (): readonly SessionInfo[] => {
+      const host = hostOf();
+      const session = host?.session(sessionId);
+      return host && session && !session.time.archived ? host.descendants([session]).slice(1) : [];
+    },
+    { equals: sameElements },
   );
-  const unavailable = !host.connected();
-  const launched = host.launchedSubagents(sessionId);
-  return directChildren(tree, sessionId).map((node) => {
-    const model = node.session.model as { id?: string; providerID?: string; variant?: string } | undefined;
-    const facts = subagentFacts(node.session.agent, model);
-    return {
-      id: node.session.id,
-      title: node.session.title ?? "",
-      status: treeStatus(host, node, launched.has(node.session.id)),
-      unavailable,
-      facts: facts?.text ?? null,
-      factsParts: facts,
-      providerID: model?.providerID,
-    };
+  const childrenOf = computed((): ChildrenOf => {
+    const children = new Map<string, SessionInfo[]>();
+    for (const session of below()) {
+      const siblings = children.get(session.parentID!);
+      if (siblings) siblings.push(session);
+      else children.set(session.parentID!, [session]);
+    }
+    children.get(sessionId)?.sort((left, right) => left.time.created - right.time.created);
+    return children;
+  });
+  const children = () => childrenOf().get(sessionId) ?? [];
+  const statuses = computed(
+    (): readonly TrackBucket[] => {
+      const host = hostOf();
+      if (!host || !children().length) return [];
+      const launched = host.launchedSubagents(sessionId);
+      return children().map((child) => treeStatus(host, child, childrenOf(), launched.has(child.id)));
+    },
+    { equals: sameElements },
+  );
+  return computed(() => {
+    const unavailable = !hostOf()?.connected();
+    return children().map((session, index) => {
+      const model = session.model as { id?: string; providerID?: string; variant?: string } | undefined;
+      const facts = subagentFacts(session.agent, model);
+      return {
+        id: session.id,
+        title: session.title ?? "",
+        status: statuses()[index]!,
+        unavailable,
+        facts: facts?.text ?? null,
+        factsParts: facts,
+        providerID: model?.providerID,
+      };
+    });
   });
 }
 

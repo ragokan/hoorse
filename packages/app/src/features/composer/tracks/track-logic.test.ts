@@ -2,10 +2,10 @@
 // Run: nsh test src/features/composer/tracks/track-logic.test.ts
 import { signal } from "nsh";
 import { describe, expect, test } from "nsh/test";
-import type { HostStore, SessionInfo } from "../../../core";
+import { type HostStore, projectSessionTree, type SessionInfo, type SessionNode, withDescendants } from "../../../core";
 import { createBackgroundWork, jobProgress } from "./background";
 import { mcpLabel } from "./mcp";
-import { subagentFacts, subagentPill, subagentRows } from "./subagents";
+import { createSubagentRows, subagentFacts, subagentPill } from "./subagents";
 
 describe("background.test", () => {
   async function until(condition: () => boolean, what: string) {
@@ -96,29 +96,82 @@ describe("subagents.test", () => {
   const failed = session("ses_failed", { title: "Failed child", parentID: parent.id, outcome: "failed" });
   const working = session("ses_working", { title: "Working child", parentID: parent.id });
   const quiet = session("ses_quiet", { title: "Quiet child", parentID: parent.id });
-  const sessions = [parent, failed, working, quiet];
 
-  const host = {
-    id: "local",
-    sessions: () => sessions,
-    edges: () => ({
-      edges: sessions.filter((s) => s.parentID).map((s) => ({ parentSessionID: s.parentID!, sessionID: s.id })),
-      currentOperationIDs: [],
-    }),
-    connected: () => true,
-    launchedSubagents: () => new Set<string>(),
-    statusSources: (id: string) => ({
-      status: id === working.id ? { type: "busy" } : undefined,
-      permissions: [],
-      forms: [],
-      questionAudience: undefined,
-      usageLimit: null,
-      jobs: false,
-    }),
-  } as unknown as HostStore;
+  /** A host over a catalog that changes; `asked` collects the sessions whose status was read. */
+  function hostOf(initial: SessionInfo[]) {
+    const catalog = signal(initial);
+    const asked: string[] = [];
+    const host = {
+      id: "local",
+      sessions: () => catalog(),
+      session: (id: string) => catalog().find((entry) => entry.id === id),
+      descendants: (roots: readonly SessionInfo[]) => withDescendants(catalog(), roots),
+      connected: () => true,
+      launchedSubagents: () => new Set<string>(),
+      statusSources: (id: string) => {
+        asked.push(id);
+        // As the store's, it reads the catalog.
+        return {
+          status: catalog().length && id === working.id ? { type: "busy" } : undefined,
+          permissions: [],
+          forms: [],
+          questionAudience: undefined,
+          usageLimit: null,
+          jobs: false,
+        };
+      },
+    } as unknown as HostStore;
+    return { host, catalog, asked };
+  }
+
+  test("a change of an unrelated session's record leaves the strip's rows as they are and reads no status but its own", () => {
+    const others = Array.from({ length: 40 }, (_, index) => session(`ses_other_${index}`, index % 2 ? { parentID: "ses_other_0" } : {}));
+    const { host, catalog, asked } = hostOf([parent, failed, working, quiet, ...others]);
+    const rows = createSubagentRows(() => host, parent.id);
+    const first = rows();
+    expect(first.length).toBe(3);
+    asked.length = 0;
+    catalog.set(catalog().map((entry) => (entry.id === "ses_other_3" ? { ...entry, title: "Renamed", time: { created: 1, updated: 99 } } : entry)));
+    expect(rows()).toBe(first);
+    expect(asked.filter((id) => id.startsWith("ses_other"))).toEqual([]);
+    catalog.set(catalog().map((entry) => (entry.id === quiet.id ? { ...entry, title: "Renamed child" } : entry)));
+    expect(rows().find((row) => row.id === quiet.id)?.title).toBe("Renamed child");
+  });
+
+  test("the rows are the session's children in the session tree, in their order, whatever the catalog holds", () => {
+    const find = (nodes: readonly SessionNode[], id: string): SessionNode | undefined => {
+      for (const node of nodes) {
+        const found = node.session.id === id ? node : find(node.children, id);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    let state = 7;
+    const random = (limit: number) => (state = (state * 48271) % 2147483647) % limit;
+    for (let round = 0; round < 30; round++) {
+      const sessions = Array.from({ length: 24 }, (_, index) =>
+        session(`ses_${index}`, {
+          time: { created: random(6), updated: random(50), ...(random(9) === 0 ? { archived: 60 } : {}) },
+          ...(index && random(4) ? { parentID: `ses_${random(index)}` } : {}),
+        }),
+      ).sort((left, right) => right.time.updated - left.time.updated);
+      const { host } = hostOf(sessions);
+      const tree = projectSessionTree([{ serverId: "local", catalog: sessions }], { keepSideChats: true });
+      const live = new Map(sessions.map((entry) => [entry.id, entry]));
+      for (const entry of sessions) {
+        // Archiving a session archives its subagents with it, so a live session under an archived one is not compared.
+        let above = entry.parentID ? live.get(entry.parentID) : undefined;
+        while (above && !above.time.archived) above = above.parentID ? live.get(above.parentID) : undefined;
+        if (above) continue;
+        const want = [...(find(tree, entry.id)?.children ?? [])].sort((left, right) => left.session.time.created - right.session.time.created);
+        expect(createSubagentRows(() => host, entry.id)().map((row) => row.id)).toEqual(want.map((node) => node.session.id));
+      }
+    }
+  });
 
   test("a failed child is failed on the pill and its row, working beside it", () => {
-    const rows = subagentRows(host, parent.id);
+    const { host } = hostOf([parent, failed, working, quiet]);
+    const rows = createSubagentRows(() => host, parent.id)();
     expect(rows.find((row) => row.id === failed.id)?.status).toBe("failed");
     expect(rows.find((row) => row.id === working.id)?.status).toBe("running");
     expect(rows.find((row) => row.id === quiet.id)?.status).toBe("done");
