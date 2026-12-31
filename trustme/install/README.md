@@ -95,29 +95,22 @@ and a real run fails with a clear message.
 
 ```
 bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR]
-     [--daemon-port 3739] [--daemon-password-file FILE] [--expected-coding-pid N]
-     [--coding-registration FILE] [--web-root DIR] [--model claude-haiku-5-5]
-     [--jwt TOKEN | --jwt-file FILE | --tunnel-url URL] [--turn-timeout-ms N] [--keep-session] [--dry-run] [--json]
+     [--daemon-port 3739] [--daemon-password-file FILE] [--model claude-haiku-5-5]
+     [--jwt TOKEN | --jwt-file FILE] [--turn-timeout-ms N] [--keep-session] [--dry-run] [--json]
 ```
 
-Prints PASS/FAIL for each cutover check and exits 0 only when all pass (1 otherwise):
+Prints PASS/FAIL for each check and exits 0 only when all pass (1 otherwise):
 
 - `instance-registered`: `~/.trustme/opencode/state/opencode/service.json` is 0600, the pid is alive,
   the URL is `http://127.0.0.1:49375`, and `/api/info` with Basic auth matches pid and version.
 - `plugins-active`: `/api/plugin?location[directory]=<root>/home` lists active local
   `opencode-improved` (from `--oc-plugin`) and `trustme` (from `<checkout>/trustme/opencode-plugin`).
-- `no-own-cc-proxy-listener`: the instance pid listens on 49375 and at most opencode-improved's
-  in-process loopback relay (an extra loopback port that answers 401 from cc-proxy); never 7474/7476,
-  never a non-loopback address. The instance plist sets `OPENCODE_IMPROVED_CC_PROXY_OWNER=0` and
-  `cc-proxy/config.json` names a remote pool.
 - `claude-turn`: creates a scratch session in `<root>/home` (the instance's project folder; other
   folders list no models), switches to `claude-agent/<model>`, prompts "Reply with exactly:
   TRUSTME-OK", waits and reads the assistant text; passes only when `claude-agent` answered without a
   failed/interrupted outcome. The session is deleted unless `--keep-session`.
 - `claude-launcher`: the newest Claude wrapper script in TMPDIR that names the root (the running instance's) says
   oc-plugin chose the compiled launcher; passes without asking when the plugin has none.
-- `coding-pid-unchanged`: the coding service registration's PID is alive, matches
-  `--expected-coding-pid` when given, did not change during the run, and `/api/info` answers as it.
 - `daemon-answers-locally`: loopback `/api/health` is ok and `/api/status` accepts
   `Authorization: Bearer <~/.trustme/daemon/password>` and reports the daemon port.
 - `tunnel-host-no-jwt-403`: requests on the tunnel `Host` header without a JWT to
@@ -125,14 +118,6 @@ Prints PASS/FAIL for each cutover check and exits 0 only when all pass (1 otherw
 - `tunnel-plain-routes-refused`: on the tunnel host, `/api/health`, `/api/status`,
   `/api/files/download`, plain `WS /ws`, and (when a JWT is supplied) those routes with
   `CF-Access-Jwt-Assertion` all get 403; only GET/HEAD `/` and bootstrap are opened by Access.
-- `bootstrap-and-shell-with-jwt`: with an Access JWT, `/trustme/bootstrap.json` returns
-  `{ serverId, e2eePublicKey, daemonVersion, me: { id, name } }` and `/` returns the web shell
-  (text/html, byte-identical to `<root>/web/index.html`).
-
-For the last check: pass `--jwt` / `--jwt-file` to send the JWT to the daemon on loopback, or
-`--tunnel-url https://<host>` together with `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (an Access
-service token) to send the requests through Access itself, which adds the JWT on the way in. Without either
-the last check fails with that explanation while the tunnel probes still run.
 
 ## precheck.ts
 
@@ -171,7 +156,7 @@ computers off it pulls nothing and says why.
 
 Fakes live in `trustme/install/test/fakes/`: a `launchctl` and CI `bun` executable (state under
 `FAKE_LAUNCHCTL_DIR`), a fake Trustme daemon, a fake OpenCode
-instance, a fake coding service and a fake `smolvm` (`smolvm.ts`). Each script's `*.test.ts` runs against those fakes; run only
+instance and a fake `smolvm` (`smolvm.ts`). Each script's `*.test.ts` runs against those fakes; run only
 these files (not the full suite):
 
 ```
