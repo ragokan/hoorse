@@ -16,14 +16,8 @@ import { resolveSendTooltipLabel, resolveSubmitAccessibilityHint, resolveSubmitA
 import { ComposerRecall } from "../logic/recall";
 import {
   computeSendButtonState,
-  hasSendableComposerContent,
-  resolveAlternateSendAction,
-  resolveMessageInputEnterAction,
   resolvePrimaryActionKind,
   resolveSendCopy,
-  runAlternateSendAction,
-  runDefaultSendAction,
-  shouldSteerNextQueued,
 } from "../logic/state";
 import { AttachButton, type AttachmentMenuItem, AttachmentTray, type PendingAttachment, SendError } from "./attachments";
 import { CompletionsPopover } from "./completions";
@@ -139,8 +133,7 @@ export function MessageInput(props: MessageInputProps) {
   const text = () => draft.text();
   const sending = () => (props.isSubmitLoading ? props.isSubmitLoading() : draft.submission().kind === "sending");
   const disabled = () => !props.connected() || !!props.attachmentBusy;
-  const hasContent = () => hasSendableComposerContent({ hasText: /\S/.test(text()), attachments: draft.files(), hasExternalContent: false });
-  const onQueue = () => (props.canQueue ? () => props.onSend("queue", false) : undefined);
+  const hasContent = () => /\S/.test(text()) || draft.files().length > 0;
   const primary = () =>
     fullscreen() || heldSend() ? "send" : resolvePrimaryActionKind({
       hasSendableContent: hasContent(),
@@ -164,16 +157,8 @@ export function MessageInput(props: MessageInputProps) {
       tooltipLabel: resolveSendTooltipLabel({ submitButtonAccessibilityLabel: props.submitLabel }),
     });
 
-  const sendContext = (dismissKeyboard: boolean) => ({
-    isAgentRunning: untracked(props.isRunning),
-    onQueue: untracked(onQueue),
-    handleSendMessage: () => props.onSend("send", dismissKeyboard),
-    handleQueueMessage: () => props.onSend("queue", dismissKeyboard),
-  });
-  const alternateSend = () => resolveAlternateSendAction({
-    isAgentRunning: props.isRunning(),
-    onQueue: onQueue(),
-  });
+  /** What Mod+Enter and a long press on Send do instead of sending, which steers a turn that runs: queue the draft. */
+  const alternateSend = () => (props.isRunning() && props.canQueue ? "queue" : null);
   const sendDisabled = () => sendState().isSendButtonDisabled || (fullscreen() && !props.allowEmptySubmit && !hasContent());
   function send(alternate = false, dismissKeyboard = false) {
     // A loading Send takes no keys; pressing it can interrupt (pressSend).
@@ -183,10 +168,8 @@ export function MessageInput(props: MessageInputProps) {
       if (untracked(heldSend)) exitAfterRelease = true;
       else closeFullscreen();
     }
-    if (alternate) runAlternateSendAction(sendContext(dismissKeyboard));
-    else runDefaultSendAction(sendContext(dismissKeyboard));
+    props.onSend((alternate && untracked(alternateSend)) || "send", dismissKeyboard);
   }
-  const sendDefault = () => send();
   let buttonPointer: PointerType | null = null;
   function sendFromButton(alternate = false) {
     // A touch tap leaves the software keyboard down. Keep editing focus for hardware keys,
@@ -244,65 +227,19 @@ export function MessageInput(props: MessageInputProps) {
   });
 
   function onEnter() {
-    const action = resolveMessageInputEnterAction({
-      submitOnEnter: isDesktop && !untracked(isCompact),
-      shiftKey: false,
-      metaKey: false,
-      ctrlKey: false,
-      isAgentRunning: untracked(props.isRunning),
-      onQueue: untracked(onQueue),
-    });
-    if (action === "default-send" && !untracked(composing)) sendDefault();
+    if (isDesktop && !untracked(isCompact) && !untracked(composing)) send();
   }
 
   function onAltEnter() {
-    const queueFirst = props.onQueueFirst;
-    const action = resolveMessageInputEnterAction({
-      submitOnEnter: isDesktop && !untracked(isCompact),
-      shiftKey: false,
-      metaKey: false,
-      ctrlKey: false,
-      altKey: true,
-      onQueueFirst: queueFirst
-        ? () => {
-            queueFirst();
-            return true;
-          }
-        : undefined,
-      isAgentRunning: untracked(props.isRunning),
-      onQueue: untracked(onQueue),
-    });
-    if (action === "queue-first") queueFirst?.();
-    else if (action === "default-send") sendDefault();
+    if (props.onQueueFirst && untracked(props.isRunning)) props.onQueueFirst();
+    else send();
   }
 
+  // On an empty composer while a turn runs, the next queued prompt steers it.
   function onModEnter() {
-    if (
-      props.steerNextQueued &&
-      shouldSteerNextQueued({
-        metaKey: true,
-        shiftKey: false,
-        altKey: false,
-        isAgentRunning: untracked(props.isRunning),
-        isSubmitLoading: untracked(sending),
-        disabled: untracked(disabled),
-        text: untracked(text),
-        canSteerNextQueued: props.canSteerNextQueued?.() ?? false,
-      })
-    ) {
-      props.steerNextQueued();
-      return;
-    }
-    const action = resolveMessageInputEnterAction({
-      submitOnEnter: isDesktop && !untracked(isCompact),
-      shiftKey: false,
-      metaKey: true,
-      ctrlKey: false,
-      isAgentRunning: untracked(props.isRunning),
-      onQueue: untracked(onQueue),
-    });
-    if (action === "alternate-send") send(true);
-    else if (action === "default-send") sendDefault();
+    const steers = untracked(() => props.isRunning() && !sending() && !disabled() && !text().trim() && props.canSteerNextQueued?.());
+    if (props.steerNextQueued && steers) props.steerNextQueued();
+    else send(true);
   }
 
   function recallKey(key: "ArrowUp" | "ArrowDown") {
