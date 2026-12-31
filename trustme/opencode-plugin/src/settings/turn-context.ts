@@ -1,4 +1,4 @@
-// The turn's context for the model (INTERFACES.md §9), added to a request as the last system part, so the cached prefix
+// The turn's context for the model, added to a request as the last system part, so the cached prefix
 // before it stays the same while the author and the memories do: "Sent by <name>.", that person's personal instructions
 // and their private memories (docs/trustme.md#memory), then, in an agent's folder, the agent's own memories. Names come
 // from <root>/daemon/people.json and instructions from <root>/daemon/people-instructions.json, both host config, read

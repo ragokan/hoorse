@@ -8,7 +8,7 @@ import { trustmeHost } from "../people/host";
 import { lastTestLine, providerCopy } from "./format";
 import { GoogleSection } from "./google";
 import { trustmeSettings, type TrustmeSettingsStore } from "./store";
-import type { ProviderView } from "./types";
+import type { ProviderView } from "@hoorse/protocol/trustme/views";
 
 function KeyForm(props: { provider: () => ProviderView; store: TrustmeSettingsStore; onDone: () => void }) {
   const key = signal("");

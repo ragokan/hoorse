@@ -7,7 +7,7 @@ import { AgentIcon } from "../agents/icon";
 import { trustmeHost } from "../people/host";
 import { formatWhen, slugOf } from "./format";
 import { trustmeSettings, type TrustmeSettingsStore } from "./store";
-import type { ArchivedAgentView } from "./types";
+import type { ArchivedAgentView } from "@hoorse/protocol/trustme/views";
 
 function ArchivedRow(props: { agent: ArchivedAgentView; store: TrustmeSettingsStore }) {
   const pending = signal(false);

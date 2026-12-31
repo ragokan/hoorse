@@ -74,6 +74,23 @@ test("Schedules in the sidebar opens the Schedules view; Dashboard returns; New 
   await app.waitFor("id:trustme-schedules-list");
 });
 
+test("editing a schedule's name leaves its times as they were, and lists it once", async () => {
+  const app = await open(ENTRY, at());
+  await app.waitFor("id:trustme-sidebar-schedules");
+  await app.press("id:trustme-sidebar-schedules");
+  const row = "id:trustme-schedule-aut_fx_standup";
+  await app.waitFor(row);
+  const before = app.texts(row);
+  await app.press("id:trustme-schedule-edit-aut_fx_standup");
+  await app.waitFor("id:trustme-schedule-editor");
+  await app.type("id:trustme-schedule-name", ", short");
+  await app.press("id:trustme-schedule-save");
+  await app.waitUntil(() => app.texts("id:trustme-schedule-name-aut_fx_standup")[0] === "Morning standup notes, short");
+  expect(app.texts(row)).toEqual(before.map((text) => text.replace("Morning standup notes", "Morning standup notes, short")));
+  expect(app.count("id:trustme-schedules-list >> text:Edit")).toBe(2);
+  app.dispose();
+});
+
 test("empty states: no helpers yet, nothing planned and nothing run", async () => {
   const app = await open(ENTRY, at("empty"));
   await app.waitFor("text:No helpers yet. Make one with New helper in the sidebar.");

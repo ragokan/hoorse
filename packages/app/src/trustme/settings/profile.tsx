@@ -8,7 +8,7 @@ import { trustmeHost } from "../people/host";
 import { personById, trustmePeople } from "../people/store";
 import { pickAvatar } from "./avatar";
 import { trustmeSettings } from "./store";
-import type { ProfileUpdate } from "./types";
+import type { ProfileUpdate } from "@hoorse/protocol/trustme/views";
 
 type Pending = "name" | "picture" | null;
 

@@ -5,10 +5,10 @@ import { cx, FormField, Select, sizingClass, Switch, TextField, UiText } from ".
 import { PersonAvatar } from "../../people/avatar";
 import { trustmePeople } from "../../people/store";
 import { trustmeAgents } from "../store";
-import type { AgentSettings } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 import type { SettingsDraft } from "./draft";
 
-export function InstructionsTab(props: { settings: AgentSettings; draft: SettingsDraft; disabled: boolean }) {
+export function InstructionsTab(props: { settings: AgentSettingsView; draft: SettingsDraft; disabled: boolean }) {
   return (
     <View class="gap-3" testID="trustme-settings-instructions">
       <UiText size="sm" color="foreground-muted">
@@ -47,7 +47,7 @@ function ToggleRow(props: { label: string; hint: string; checked: boolean; onCha
 }
 
 /** Gmail, Calendar (and whose account automations use), the web, pictures, the browser, and which agents this one may message. */
-export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draft: SettingsDraft }) {
+export function ToolsTab(props: { host: HostStore; settings: AgentSettingsView; draft: SettingsDraft }) {
   const peopleStore = trustmePeople(props.host);
   const agents = trustmeAgents(props.host);
   const people = () => peopleStore.data()?.people ?? [];
@@ -119,7 +119,7 @@ export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draf
   );
 }
 /** What a person it is shared with sees: the settings as text, nothing to change. */
-export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettings }) {
+export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettingsView }) {
   const peopleStore = trustmePeople(props.host);
   const person = (id: string | undefined) => people().find((candidate) => candidate.id === id)?.name;
   const people = () => peopleStore.data()?.people ?? [];

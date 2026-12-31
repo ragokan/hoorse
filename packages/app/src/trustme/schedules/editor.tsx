@@ -1,4 +1,4 @@
-// The schedule editor: create one, or edit an existing one (saved as a replacement). The prompt goes to the agent's main
+// The schedule editor: create one, or edit an existing one (changed in place). The prompt goes to the agent's main
 // conversation; the trigger comes from the repeat choice and its times (draft.ts).
 import { PRESS_SLOP } from "../dashboard/card";
 import { signal, View } from "nsh";
@@ -8,7 +8,7 @@ import { Button, FormField, SegmentedControl, Select, TextField, UiText } from "
 import type { AgentView } from "../agents/types";
 import { trustmeAgents } from "../agents/store";
 import { emptyForm, formFromTrigger, triggerFromForm, type EveryUnit, type Repeat, type ScheduleForm } from "./draft";
-import { createSchedule, replaceSchedule, type ScheduleInput } from "./rpc";
+import { createSchedule, updateSchedule } from "./rpc";
 
 const REPEATS = [
   { value: "daily" as const, label: "Daily", testID: "trustme-schedule-repeat-daily" },
@@ -32,7 +32,8 @@ export function ScheduleEditor(props: {
   const name = signal(editing?.name ?? "");
   const folder = signal(editing?.directory ?? props.agents[0]?.directory ?? "");
   const prompt = signal(editing?.action.type === "prompt" ? editing.action.prompt : "");
-  const form = signal<ScheduleForm>((editing && formFromTrigger(editing.trigger, now)) || emptyForm(now));
+  const initial = (editing && formFromTrigger(editing.trigger, now)) || emptyForm(now);
+  const form = signal<ScheduleForm>(initial);
   const error = signal<string | null>(null);
   const saving = signal(false);
   const patch = (change: Partial<ScheduleForm>) => form.set({ ...form(), ...change });
@@ -43,23 +44,20 @@ export function ScheduleEditor(props: {
     const title = name().trim();
     const body = prompt().trim();
     const agent = props.agents.find((entry) => entry.directory === folder());
-    const trigger = triggerFromForm(form(), Date.now());
+    // Times nobody touched aren't sent: the schedule keeps its own zone and its countdown.
+    const untouched = editing && JSON.stringify(form()) === JSON.stringify(initial);
+    const times = untouched ? undefined : triggerFromForm(form(), Date.now());
     if (!title) return error.set("Give the schedule a name.");
     if (!agent) return error.set("Choose the helper that does it.");
     if (!body) return error.set("Write what the helper should do.");
-    if (!trigger.ok) return error.set(trigger.error);
+    if (times && !times.ok) return error.set(times.error);
     saving.set(true);
     try {
       const mainSessionId = await trustmeAgents(props.host).main(agent.directory);
-      const input: ScheduleInput = {
-        name: title,
-        directory: agent.directory,
-        mainSessionId,
-        trigger: trigger.trigger,
-        prompt: body,
-      };
-      if (editing) await replaceSchedule(props.host, editing, input);
-      else await createSchedule(props.host, input);
+      const input = { name: title, mainSessionId, prompt: body };
+      const trigger = times?.trigger;
+      if (editing) await updateSchedule(props.host, editing, { ...input, trigger });
+      else if (trigger) await createSchedule(props.host, { ...input, directory: agent.directory, trigger });
       props.onDone();
     } catch (failure: unknown) {
       error.set(errorMessage(failure));

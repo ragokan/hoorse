@@ -2,6 +2,7 @@
 // agents the caller owns. Each read is retained while a Settings page shows it; archive and restore refresh the agents.
 import type { HostStore } from "../../core";
 import { ExtResource, HostResources, perHost } from "../../core/ext";
+import { archiveAgent } from "../agents/settings/rpc";
 import { AGENTS_CHANGED_EVENT, trustmeAgents } from "../agents/store";
 import { trustmePeople } from "../people/store";
 import {
@@ -10,12 +11,11 @@ import {
   readArchivedAgents,
   readGoogle,
   readProviders,
-  restoreAgent,
   saveProviderKey,
   testProvider,
   updateProfile,
 } from "./rpc";
-import type { ArchivedAgentView, GoogleView, ProfileUpdate, ProviderView } from "./types";
+import type { ArchivedAgentView, GoogleView, ProfileUpdate, ProviderView } from "@hoorse/protocol/trustme/views";
 
 /** A key replaces the provider's row; the row has no key in it. */
 function withProvider(list: readonly ProviderView[] | undefined, provider: ProviderView): ProviderView[] {
@@ -67,7 +67,7 @@ export class TrustmeSettingsStore {
 
   /** Restores one of the caller's archived agents; the agents list catches up too. */
   async restore(directory: string): Promise<void> {
-    await restoreAgent(this.host.api, directory);
+    await archiveAgent(this.host.api, directory, false);
     this.archived.patch((list) => (list ?? []).filter((agent) => agent.directory !== directory));
     await trustmeAgents(this.host).refresh();
   }

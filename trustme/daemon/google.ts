@@ -5,6 +5,11 @@
 // client's redirect address on the tunnel host, where the person's Access identity must be the one who started it.
 // No token reaches a reply or a log line.
 import { join } from "node:path";
+import type {
+  AgentGoogleUse,
+  GoogleConnectionView,
+  GoogleView,
+} from "@hoorse/protocol/trustme/views";
 import {
   GoogleAuthError,
   readClientConfig,
@@ -12,7 +17,6 @@ import {
   removeTokenRecord,
   supportsConnector,
   type GoogleAuthReason,
-  type GoogleConnector,
   type GoogleTokenRecord,
 } from "../opencode-plugin/src/google/oauth";
 import {
@@ -35,20 +39,6 @@ const REASONS: Record<GoogleAuthReason, string> = {
   unavailable: "Google couldn't be reached: try again in a moment",
   store: "The Google connection couldn't be read or saved on this host",
 };
-
-export interface GoogleConnectionView {
-  email: string;
-  services: GoogleConnector[];
-  connectedAt: number;
-  status: "connected" | "needs_reconnect";
-}
-
-export interface AgentGoogleUse {
-  directory: string;
-  name: string;
-  gmail: boolean;
-  calendar: boolean;
-}
 
 export interface GoogleConnectionsOptions {
   root: string;
@@ -107,10 +97,7 @@ export class GoogleConnections {
     this.now = options.now ?? Date.now;
   }
 
-  async list(
-    person: Person,
-    usedBy: AgentGoogleUse[],
-  ): Promise<{ connection: GoogleConnectionView | null; usedBy: AgentGoogleUse[] }> {
+  async list(person: Person, usedBy: AgentGoogleUse[]): Promise<GoogleView> {
     let record: GoogleTokenRecord | undefined;
     try {
       record = await readTokenRecord(this.googleDir, person.id);

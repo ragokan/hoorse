@@ -1,4 +1,4 @@
-// The four Generative UI tools (INTERFACES §6-7): render_spec, show_widget, edit_widget and
+// The four Generative UI tools: render_spec, show_widget, edit_widget and
 // read_me. Subagents cannot show UI; the tool inputs are the stored UI the app renders, so a
 // reload or another viewer shows the same thing. Patch bases and widget bases come from this
 // plugin's own session cache, seeded from the session's stored calls when the plugin restarts.

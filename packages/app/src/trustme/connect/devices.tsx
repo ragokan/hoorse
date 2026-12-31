@@ -8,12 +8,12 @@ import { trustmeHost } from "../people/host";
 import { accessStanding, accessTokenOf, type AccessStanding } from "./access";
 import { TRUSTME_HOST_ID } from "./host";
 import { trustmeDevices } from "./store";
-import type { TrustmeDevice } from "./types";
+import type { DeviceView } from "@hoorse/protocol/trustme/views";
 
 const PLATFORM_NAMES: Record<string, string> = { macos: "Mac", ios: "iPhone or iPad", android: "Android", web: "Web browser" };
 
 /** `Android · added 3d ago · last seen 5m ago`. */
-export function deviceDetail(device: TrustmeDevice, now: number): string {
+export function deviceDetail(device: DeviceView, now: number): string {
   const parts = [PLATFORM_NAMES[device.platform] ?? device.platform, `added ${describeTimeAgo(device.createdAt, now).label}`];
   if (device.lastSeenAt !== undefined) parts.push(`last seen ${describeTimeAgo(device.lastSeenAt, now).label}`);
   return parts.join(" · ");
@@ -54,7 +54,7 @@ function SignInSection() {
   );
 }
 
-function DeviceRow(props: { device: TrustmeDevice; onRemove: (device: TrustmeDevice) => void }) {
+function DeviceRow(props: { device: DeviceView; onRemove: (device: DeviceView) => void }) {
   return (
     <SettingsRow label={props.device.name} hint={deviceDetail(props.device, nowMinute())} stackOnCompact testID={`device-row-${props.device.id}`}>
       <View class="flex-row items-center gap-2">
@@ -77,7 +77,7 @@ function DevicesBody(props: { host: HostStore }) {
   cleanup(store.retain());
   const error = signal<string | null>(null);
 
-  async function remove(device: TrustmeDevice) {
+  async function remove(device: DeviceView) {
     const own = device.current;
     const ok = await confirmDialog({
       title: own ? "Sign out of this device?" : `Remove ${device.name}?`,

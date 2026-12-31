@@ -1,10 +1,11 @@
-// Agents, ownership and visibility (INTERFACES.md §3). An agent is a folder under <root>/agents with one main session;
+// Agents, ownership and visibility. An agent is a folder under <root>/agents with one main session;
 // its name and picture are its OpenCode project's. Its owner, who it is shared with and its main session live in
 // <root>/daemon/agents.json, which only this daemon writes after migration.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { type Activity, type ActivityAgent, type AgentActivity, NO_ACTIVITY } from "./activity";
+import { type AgentView, AVATAR_MAX_BYTES, type PersonView } from "@hoorse/protocol/trustme/views";
+import { type Activity, type ActivityAgent, NO_ACTIVITY } from "./activity";
 import { changeAgents, readAgents, record } from "./agent-settings-files";
 import type { People, Person } from "./people";
 
@@ -18,27 +19,11 @@ export interface AgentRule {
   archived?: true;
 }
 
-export interface AgentView {
-  directory: string;
-  name: string;
-  /** `picture` names the `override` picture, for an app that asks (see `list`). */
-  icon?: { override?: string; color?: string; picture?: string };
-  owner: string;
-  sharedWith: string[];
-  mainSessionId?: string;
-  /** The main conversation's last message, running turn, waiting requests and the caller's unread replies. */
-  activity: AgentActivity;
-  /** Always true: apps built before owners read it as "not everyone's". */
-  private: true;
-}
+/** Always sent: apps built before owners read it as "not everyone's". */
+type ListedAgent = AgentView & { private: true };
 
-export interface PersonView {
-  id: string;
-  name: string;
-  avatar?: string;
-  /** Always false: nobody sees every agent. Apps built before owners require the field. */
-  seesAll: false;
-}
+/** `seesAll` is always false, since nobody sees every agent: 0.1.10 and older require the field. */
+export type SignedInPerson = PersonView & { seesAll: false };
 
 /**
  * The one visibility rule: an agent is seen by its owner and the people it is shared with. Nobody sees them all, and
@@ -79,7 +64,6 @@ function ruleOf(row: Record<string, unknown>, local: string): AgentRule {
   };
 }
 
-export const AVATAR_MAX_BYTES = 96 * 1024;
 const AVATAR_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -160,7 +144,7 @@ export class Agents {
   }
 
   /**
-   * Who hears about a session in this folder (INTERFACES.md §4): its turn's author when they still see the agent;
+   * Who hears about a session in this folder: its turn's author when they still see the agent;
    * otherwise everyone who sees it (its owner and the people it is shared with). A folder that is no agent's, or a
    * session OpenCode can't place, is nobody's: no member sees it.
    */
@@ -217,7 +201,7 @@ export class Agents {
     return names;
   }
 
-  private async views(person: Person, directories: string[]): Promise<AgentView[]> {
+  private async views(person: Person, directories: string[]): Promise<ListedAgent[]> {
     const conversations: ActivityAgent[] = [];
     for (const directory of directories) {
       const mainSessionId = this.rule(directory)?.mainSessionId;
@@ -256,7 +240,7 @@ export class Agents {
    * Apps read this again on every change, and the pictures are nearly all of it. An app that sends `pictures`, the names
    * of those it has, gets each picture's name and only the pictures it lacks; one that doesn't (0.1.10) gets them all.
    */
-  async list(person: Person, input?: unknown): Promise<AgentView[]> {
+  async list(person: Person, input?: unknown): Promise<ListedAgent[]> {
     const { rules } = this.state();
     const visible = [...rules]
       .filter(([, rule]) => canSee(person, rule))
@@ -292,7 +276,7 @@ export class Agents {
   }
 
   /** Who else sees the agent: its owner's call alone. The owner is never in the list. */
-  async share(person: Person, input: unknown): Promise<AgentView> {
+  async share(person: Person, input: unknown): Promise<ListedAgent> {
     const value = record(input) ?? {};
     const { directory, rule } = this.visibleRule(person, value.directory);
     if (rule.owner !== person.id) throw new AgentError("Only the owner can share this agent");
@@ -338,7 +322,7 @@ export class Agents {
     return sessionId;
   }
 
-  personView(person: Person): PersonView {
+  personView(person: Person): SignedInPerson {
     return {
       id: person.id,
       name: person.name,

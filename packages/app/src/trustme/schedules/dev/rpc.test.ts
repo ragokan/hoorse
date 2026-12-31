@@ -1,95 +1,73 @@
-// An edited schedule is a replacement (OpenCode has no update route): the new one is created, paused again if the old
-// one was, and the old one removed. A failure on the way removes the new one again, so the person never sees two.
+// An edited schedule is changed in place: only the changed fields go to OpenCode, which keeps the rest.
 import { expect, test } from "nsh/test";
 import type { AutomationInfo } from "@opencode/client";
-import { FOLDERS } from "../../../core/fixtures";
 import type { ExtFixtureHost } from "../../../core/ext/fixtures";
 import { extReady } from "../../../core/ext/test-support";
-import { replaceSchedule, type ScheduleInput } from "../rpc";
+import { updateSchedule, type ScheduleEdit } from "../rpc";
 
 const BASE = "/api/experimental/automation";
+const PATH = `${BASE}/aut_fx_standup`;
 
-const input: ScheduleInput = {
+/** The editor's fields as the schedule has them: an edit that changes nothing. */
+const same: ScheduleEdit = {
   name: "Morning standup notes",
-  directory: FOLDERS.aurora,
   mainSessionId: "ses_fx_working",
-  trigger: { type: "cron", cron: "30 9 * * 1-5" },
-  prompt: "Summarize yesterday's commits and open reviews",
+  prompt: "Summarize yesterday's commits",
 };
-
-/** The fixture answers OpenCode's create route as OpenCode does: the new schedule is listed, active. */
-function answerCreate(ext: ExtFixtureHost): void {
-  let next = 0;
-  ext.transport.addRoute((call) => {
-    if (call.method !== "POST" || call.path !== BASE) return undefined;
-    const body = call.body as Record<string, unknown>;
-    const template = ext.automations[0]!;
-    const created: AutomationInfo = {
-      ...template,
-      id: "aut_new_" + ++next,
-      name: body.name as string,
-      directory: body.directory as string,
-      trigger: body.trigger as AutomationInfo["trigger"],
-      action: body.action as AutomationInfo["action"],
-      status: "active",
-      runCount: 0,
-    };
-    ext.automations = [...ext.automations, created];
-    return { status: 200, headers: { "content-type": "application/json" }, body: { encoding: "json", data: { data: created } } };
-  });
-}
+const trigger = { type: "cron" as const, cron: "30 9 * * 1-5" };
 
 async function setup(status: AutomationInfo["status"] = "active") {
   const ready = await extReady();
-  answerCreate(ready.ext);
-  const old = ready.ext.automations.find((entry) => entry.id === "aut_fx_standup")!;
-  old.status = status;
-  return { ...ready, old: JSON.parse(JSON.stringify(old)) as AutomationInfo };
+  const live = ready.ext.automations.find((entry) => entry.id === "aut_fx_standup")!;
+  live.status = status;
+  return { ...ready, old: JSON.parse(JSON.stringify(live)) as AutomationInfo };
 }
 
-const ids = (ext: ExtFixtureHost) => ext.automations.map((entry) => entry.id).sort();
+const writes = (ext: ExtFixtureHost) =>
+  ext.transport.calls.filter((call) => call.path.startsWith(BASE) && call.method !== "GET").map(({ method, path, body }) => ({ method, path, body }));
+const find = (ext: ExtFixtureHost) => ext.automations.find((entry) => entry.id === "aut_fx_standup");
 
-test("an edit replaces the schedule and keeps it paused when it was", async () => {
+test("an edit is one change in place: a paused schedule keeps its id, its runs and its pause", async () => {
   const { core, ext, host, old } = await setup("paused");
-  const created = await replaceSchedule(host, old, input);
-  expect(ids(ext)).toEqual(["aut_fx_deps", "aut_fx_release", created.id].sort());
-  expect(ext.automations.find((entry) => entry.id === created.id)?.status).toBe("paused");
+  await updateSchedule(host, old, { ...same, name: "Standup", trigger, prompt: "Shorter" });
+  const action = { type: "prompt", prompt: "Shorter", to: { session: "ses_fx_working" } };
+  expect(writes(ext)).toEqual([{ method: "PATCH", path: PATH, body: { name: "Standup", trigger, action } }]);
+  expect(find(ext)).toMatchObject({ name: "Standup", status: "paused", runCount: old.runCount });
+  expect(ext.automations).toHaveLength(3);
   core.dispose();
 });
 
-test("when the old schedule can't be deleted, the new one is removed again and the error shown", async () => {
+test("only what changed is sent, so a time zone and an edit made elsewhere stay", async () => {
   const { core, ext, host, old } = await setup();
-  ext.transport.failures.set(`DELETE ${BASE}/aut_fx_standup`, new Error("The host refused the delete."));
-  await expect(replaceSchedule(host, old, input)).rejects.toThrow("The host refused the delete.");
-  expect(ids(ext)).toEqual(["aut_fx_deps", "aut_fx_release", "aut_fx_standup"]);
+  find(ext)!.trigger = { type: "every", every: "2 hours" };
+  await updateSchedule(host, old, { ...same, name: "Standup" });
+  expect(writes(ext)).toEqual([{ method: "PATCH", path: PATH, body: { name: "Standup" } }]);
+  expect(find(ext)?.trigger).toEqual({ type: "every", every: "2 hours" });
   core.dispose();
 });
 
-test("when pausing the new copy fails, it is removed again and the paused original stays", async () => {
-  const { core, ext, host, old } = await setup("paused");
-  ext.transport.failures.set(`POST ${BASE}/aut_new_1/pause`, new Error("Pause failed."));
-  await expect(replaceSchedule(host, old, input)).rejects.toThrow("Pause failed.");
-  expect(ids(ext)).toEqual(["aut_fx_deps", "aut_fx_release", "aut_fx_standup"]);
-  expect(ext.automations.find((entry) => entry.id === "aut_fx_standup")?.status).toBe("paused");
-  core.dispose();
-});
-
-test("a delete that went through though its reply failed keeps the new schedule", async () => {
+test("a schedule that wrote elsewhere writes in the helper's main chat after an edit", async () => {
   const { core, ext, host, old } = await setup();
-  ext.transport.failures.set(`DELETE ${BASE}/aut_fx_standup`, new Error("Connection lost."));
-  // The host already removed it: the reply was lost, not the delete.
-  ext.automations = ext.automations.filter((entry) => entry.id !== "aut_fx_standup");
-  const created = await replaceSchedule(host, old, input);
-  expect(ids(ext)).toEqual(["aut_fx_deps", "aut_fx_release", created.id].sort());
+  await updateSchedule(host, old, { ...same, mainSessionId: "ses_new_main" });
+  expect(find(ext)?.action).toEqual({ type: "prompt", prompt: same.prompt, to: { session: "ses_new_main" } });
   core.dispose();
 });
 
-test("when the new copy can't be removed either, the error says the schedule is listed twice", async () => {
+test("a schedule deleted meanwhile is not made again, and the error says so", async () => {
   const { core, ext, host, old } = await setup();
-  ext.transport.failures.set(`DELETE ${BASE}/aut_fx_standup`, new Error("The host refused the delete."));
-  ext.transport.failures.set(`DELETE ${BASE}/aut_new_1`, new Error("Still refused."));
-  await expect(replaceSchedule(host, old, input)).rejects.toThrow(
-    'The host refused the delete. "Morning standup notes" is now listed twice; delete one.',
-  );
+  ext.automations = ext.automations.filter((entry) => entry.id !== old.id);
+  await expect(updateSchedule(host, old, { ...same, name: "Standup" })).rejects.toThrow("This schedule was deleted.");
+  // The daemon refuses a member's edit of one that is gone, and says only that.
+  ext.transport.failures.set(`PATCH ${PATH}`, new Error("OpenCode operation is not authorized"));
+  await expect(updateSchedule(host, old, same)).rejects.toThrow("This schedule was deleted.");
+  expect(ext.automations).toHaveLength(2);
+  core.dispose();
+});
+
+test("a refused edit shows the host's reason and changes nothing", async () => {
+  const { core, ext, host, old } = await setup();
+  ext.transport.failures.set(`PATCH ${PATH}`, new Error("OpenCode operation is not authorized"));
+  await expect(updateSchedule(host, old, { ...same, name: "Standup" })).rejects.toThrow("not authorized");
+  expect(find(ext)).toEqual(old);
   core.dispose();
 });

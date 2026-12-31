@@ -1,4 +1,4 @@
-// Cloudflare Access identity on the tunnel host (INTERFACES.md §2): the Cf-Access-Jwt-Assertion header, RS256 signed by
+// Cloudflare Access identity on the tunnel host: the Cf-Access-Jwt-Assertion header, RS256 signed by
 // a key from https://<team>/cdn-cgi/access/certs. A person signs in with their email; a native app without a sign-in
 // sends its person's service token, which Access turns into a JWT whose common_name is the token's client id.
 import { isRecord } from "../opencode-plugin/src/record";

@@ -85,7 +85,7 @@ bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout 
      [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
 ```
 
-Writes `~/.trustme/daemon/config.json` per `INTERFACES.md` §9 (listen `127.0.0.1:3739`, or with `--network`
+Writes `~/.trustme/daemon/config.json` (listen `127.0.0.1:3739`, or with `--network`
 Hoorse's `auto:3739`: loopback, the LAN and Tailscale, behind the password, for apps that connect directly; the host in
 `hostnames` and `encryptedHostnames`, bcrypt cost-12 password hash, external OpenCode service with
 `passwordSource: "native"`), keeps `~/.trustme/daemon/password` (0600) as the plain source the checks

@@ -3,6 +3,7 @@
 //   cd packages/app && mkdir -p artifacts/settings-ui/desktop artifacts/settings-ui/phone && nsh test --target web --browser <chrome-headless-shell> src/trustme/settings/dev/settings-ui.screens.test.tsx
 //   -> artifacts/settings-ui/desktop/*.png and artifacts/settings-ui/phone/*.png
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:dev/trustme-settings-route";
@@ -26,10 +27,7 @@ async function start(page: string, window: { width: number; height: number }, sc
   return app;
 }
 
-async function shot(app: App, folder: "desktop" | "phone", name: string) {
-  await app.wait(450);
-  await app.screenshot(`artifacts/settings-ui/${folder}/${name}.png`);
-}
+const shot = createShot(450, (_app, folder: "desktop" | "phone", name: string) => `artifacts/settings-ui/${folder}/${name}.png`);
 
 test("desktop: the Trustme Settings list, Profile, Providers & Google, Archived agents", async () => {
   const app = await start("profile", DESKTOP);
