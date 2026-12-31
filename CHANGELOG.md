@@ -8,6 +8,7 @@ What each version changed, newest first.
 - **Fainter lines:** the outlines of cards, menus and the message box, and the lines between areas, are about half as strong in every theme. Corners are the same.
 - **Usage in the sidebar** has no box any more: each plan shows its icon and percentage over a thin bar, lined up with the icons below. A plan you haven't used is grey.
 - **"Hoorse ran into a problem"** no longer appears when an agent starts thinking while one of its tools is still running, or as you scroll a chat that is being written.
+- **Trustme: every agent has a face** in its own colour that shows what it is doing: wide eyes when it needs you, a smile when there is something to review, behind a laptop while it works, asleep when it is idle. It takes the place of the icon and the status dot. A picture you uploaded stays, and the picture settings now offer a colour or an upload.
 
 ## 0.1.10 (2026-12-30)
 

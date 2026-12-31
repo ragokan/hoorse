@@ -7,6 +7,7 @@ import type { AgentView } from "../agents/types";
 import { agentOfSchedule, scheduleWhen } from "../schedules/model";
 import { openSchedules } from "../schedules/open";
 import { AgentIcon } from "../agents/icon";
+import { agentState } from "../agents/status";
 import { UiText } from "../../ui";
 
 export const HOME_SCHEDULE_ROWS = 4;
@@ -38,7 +39,7 @@ export function SchedulesCard(props: {
                     class="flex-row items-center gap-3 border-t border-border px-4 py-3"
                     testID={"trustme-schedule-row-" + automation().id}
                   >
-                    <If when={agent()}>{(value) => <AgentIcon agent={value()} size={28} />}</If>
+                    <If when={agent()}>{(value) => <AgentIcon agent={value()} state={agentState(props.host, value())} size={28} />}</If>
                     <View class="min-w-0 flex-1 gap-0.5">
                       <UiText size="base" weight="book" numberOfLines={1}>
                         {automation().name}

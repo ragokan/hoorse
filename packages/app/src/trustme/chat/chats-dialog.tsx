@@ -3,12 +3,17 @@
 // "Clear chat" (the chat on screen) at the foot.
 import { View } from "nsh";
 import type { HostStore, SessionInfo } from "../../core";
-import { Button, Dialog, Icon, IconButton, Pressable, type StatusBucket, StatusIndicator, UiText } from "../../ui";
+import { Button, Dialog, Icon, IconButton, Pressable, type StatusBucket, UiText } from "../../ui";
+import { ChatStateMark } from "../agents/icon";
+import { agentStateLabel } from "../agents/status";
+import type { AgentView } from "../agents/types";
 import { chatTitle } from "./model";
 import { PastChatRows } from "./past-chats";
 
 export interface ChatsDialogProps {
   host: HostStore;
+  /** Whose chats these are: each chat's state is its face. */
+  agent: () => AgentView | undefined;
   open: () => boolean;
   onClose: () => void;
   onDismiss: () => void;
@@ -55,6 +60,7 @@ export function ChatsDialog(props: ChatsDialogProps) {
         <ChatRow
           label="Chat"
           selected={props.sessionId() === props.mainSessionId()}
+          agent={props.agent()}
           bucket={() => (props.host.connected() && props.mainSessionId() ? props.host.sessionStatusModel(props.mainSessionId()!).bucket : "idle")}
           onPress={props.onMain}
           testID="trustme-chats-main"
@@ -64,6 +70,7 @@ export function ChatsDialog(props: ChatsDialogProps) {
             <ChatRow
               label={chatTitle(chat())}
               selected={props.sessionId() === chat().id}
+              agent={props.agent()}
               bucket={() => (props.host.connected() ? props.host.sessionStatusModel(chat().id).bucket : "unknown")}
               onPress={() => props.onOpen(chat().id)}
               onClose={() => props.onCloseChat(chat().id)}
@@ -87,6 +94,7 @@ export function ChatsDialog(props: ChatsDialogProps) {
 function ChatRow(props: {
   label: string;
   selected: boolean;
+  agent: AgentView | undefined;
   bucket: () => StatusBucket;
   onPress: () => void;
   onClose?: () => void;
@@ -96,12 +104,12 @@ function ChatRow(props: {
     <View class="min-h-11 flex-row items-center rounded-(--radius-control)" testID={props.testID}>
       <Pressable
         role="button"
-        accessibilityLabel={props.label}
+        accessibilityLabel={props.label + ", " + agentStateLabel(props.bucket())}
         accessibilityState={{ selected: props.selected }}
         class="min-h-11 min-w-0 flex-1 flex-row items-center gap-3 rounded-(--radius-control) px-3 hover:bg-surface2 selected:bg-surface2"
         onPress={props.onPress}
       >
-        <StatusIndicator bucket={props.bucket()} />
+        <ChatStateMark agent={props.agent} state={props.bucket()} size={20} />
         <UiText size="base" weight={props.selected ? "medium" : "book"} numberOfLines={1} class="min-w-0 shrink">
           {props.label}
         </UiText>

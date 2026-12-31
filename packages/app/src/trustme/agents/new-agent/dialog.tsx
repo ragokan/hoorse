@@ -6,7 +6,7 @@ import type { HostStore } from "../../../core";
 import { FormDialog, FormField, TextField } from "../../../ui";
 import { openAgentSession } from "../open";
 import type { PictureChoice } from "../settings/draft";
-import { AGENT_COLORS, DEFAULT_APPEARANCE } from "../settings/glyphs";
+import { AGENT_COLORS, DEFAULT_APPEARANCE } from "../settings/appearance";
 import { loadModelChoices, ModelFields } from "../settings/general";
 import { DEFAULT_MODEL_ID } from "../settings/model-options";
 import { PicturePicker } from "../settings/picture";

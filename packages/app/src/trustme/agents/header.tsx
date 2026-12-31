@@ -1,6 +1,6 @@
-// The agent's chat header (Trustme's session header, features/session/header.tsx): the agent's picture and name, the
+// The agent's chat header (Trustme's session header, features/session/header.tsx): the agent's face and name, the
 // chat's title ("Chat" for the main conversation), Files and Settings, and the agent's chats: tabs in wide layouts, a
-// chats sheet on a phone. Past chats (archived ones) open read only; the host's archive is read when they are asked for. No editor, side panel or other coding chrome. The folder screen keeps the agent's picture
+// chats sheet on a phone. Past chats (archived ones) open read only; the host's archive is read when they are asked for. No editor, side panel or other coding chrome. The folder screen keeps the agent's face
 // in the workspace header slot (AgentHeaderLeading).
 import { cleanup, computed, signal, View } from "nsh";
 import {
@@ -24,6 +24,7 @@ import { PastChatsDialog } from "../chat/past-chats";
 import { openAgentSettings } from "./settings";
 import { ChatTabs } from "../chat/tabs";
 import { AgentIcon } from "./icon";
+import { agentState } from "./status";
 import { trustmeAgents } from "./store";
 import type { AgentView } from "./types";
 
@@ -113,6 +114,7 @@ export function AgentChatHeader(props: SessionChatHeaderProps) {
       <FilesDialog host={props.host} directory={directory()} open={filesOpen} onClose={() => filesOpen.set(false)} onDismiss={() => undefined} />
       <ChatsDialog
         host={props.host}
+        agent={agent}
         open={chatsOpen}
         onClose={() => chatsOpen.set(false)}
         onDismiss={() => undefined}
@@ -180,7 +182,7 @@ function WideChatHeader(props: { model: ChatHeaderModel }) {
           <>
             <SidebarMenuToggle />
             <View class="min-w-0 shrink flex-row items-center gap-2 overflow-hidden">
-              <If when={m.agent()}>{(agent) => <View testID="workspace-header-agent-icon"><AgentIcon agent={agent()} size={24} /></View>}</If>
+              <If when={m.agent()}>{(agent) => <View testID="workspace-header-agent-icon"><AgentIcon agent={agent()} state={agentState(m.host, agent())} size={24} /></View>}</If>
               <ScreenTitle testID="workspace-header-title">{m.name()}</ScreenTitle>
               <UiText size="base" weight="book" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink" testID="workspace-header-subtitle">
                 {m.subtitle()}
@@ -201,6 +203,7 @@ function WideChatHeader(props: { model: ChatHeaderModel }) {
       />
       <ChatTabs
         host={m.host}
+        agent={m.agent}
         sessionId={() => m.sessionId}
         mainSelected={m.mainSelected}
         chats={m.chats}
@@ -226,7 +229,7 @@ function CompactChatHeader(props: { model: ChatHeaderModel }) {
         navigation="menu"
         title={m.name()}
         titleTestID="workspace-header-title"
-        leading={<If when={m.agent()}>{(agent) => <View testID="workspace-header-agent-icon"><AgentIcon agent={agent()} size={24} /></View>}</If>}
+        leading={<If when={m.agent()}>{(agent) => <View testID="workspace-header-agent-icon"><AgentIcon agent={agent()} state={agentState(m.host, agent())} size={24} /></View>}</If>}
         subtitle={
           <UiText size="sm" weight="book" color="foreground-muted" numberOfLines={1} testID="workspace-header-subtitle">
             {m.subtitle()}
@@ -244,7 +247,7 @@ function CompactChatHeader(props: { model: ChatHeaderModel }) {
   );
 }
 
-// The folder screen's header: the agent's picture before its title (the workspace header slot, empty in Hoorse).
+// The folder screen's header: the agent's face before its title (the workspace header slot, empty in Hoorse).
 export function AgentHeaderLeading(props: { hostId: string; directory?: string }) {
   const core = useCore();
   const host = computed(() => core.host(props.hostId));
@@ -259,7 +262,7 @@ function HeaderLeadingFor(props: { host: HostStore; directory?: string }) {
     <If when={agent()}>
       {(value) => (
         <View class="items-center justify-center" testID="workspace-header-agent-icon">
-          <AgentIcon agent={value()} size={24} />
+          <AgentIcon agent={value()} state={agentState(props.host, value())} size={24} />
         </View>
       )}
     </If>

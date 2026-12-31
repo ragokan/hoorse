@@ -141,7 +141,6 @@ test("creating an agent sends its name, picture, model and instructions and open
   await app.waitFor("id:trustme-new-agent-dialog");
   expect(app.enabled("id:trustme-new-agent-create")).toBe(false);
   await app.type("id:trustme-new-agent-name", "Garden Helper");
-  await app.press("id:trustme-new-agent-picture-glyph-mail");
   await app.press("id:trustme-new-agent-picture-color-2f9e44");
   await app.press("id:trustme-new-agent-thinking-medium");
   await app.type("id:trustme-new-agent-instructions", "Water the plants.");
@@ -150,7 +149,7 @@ test("creating an agent sends its name, picture, model and instructions and open
   expect(lastCall(app, "trustme.agent.create")).toEqual({
     name: "Garden Helper",
     model: "claude-agent/claude-sonnet-5-6#medium",
-    icon: "mail",
+    icon: "bot",
     color: "#2f9e44",
     instructions: "Water the plants.",
   });
@@ -165,7 +164,7 @@ test("on a phone the sheet opens full height with 44 pt press areas", async () =
   // The footer is the last part of the sheet to slide onto the screen.
   await app.waitFor("id:trustme-settings-save");
   await app.waitFor("id:trustme-settings-cancel");
-  const ids = ["trustme-settings-tab-general", "trustme-settings-tab-instructions", "trustme-settings-tab-tools", "trustme-settings-tab-sharing", "trustme-settings-thinking-high", "trustme-settings-save", "trustme-settings-cancel", "trustme-settings-picture-glyph-bot", "trustme-settings-picture-upload"];
+  const ids = ["trustme-settings-tab-general", "trustme-settings-tab-instructions", "trustme-settings-tab-tools", "trustme-settings-tab-sharing", "trustme-settings-thinking-high", "trustme-settings-save", "trustme-settings-cancel", "trustme-settings-picture-color-2f9e44", "trustme-settings-picture-upload"];
   const short = ids.map((id) => [id, app.layout(`id:${id}`)?.height ?? 0] as const).filter(([, height]) => height < 44);
   expect(short).toEqual([]);
   app.dispose();

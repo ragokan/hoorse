@@ -107,6 +107,11 @@ export interface ComposerDockSlotProps {
 }
 /** In the notices above the composer: Trustme's schedule chip (empty in Hoorse). */
 export const ComposerDockSlot = createSlot<ComposerDockSlotProps>("composer-dock");
+/** A folder's or a session's mark in the Command Center (its children): Trustme's faces (Hoorse draws the children). */
+export const ResultMarkSlot = createSlot<{ host: HostStore | undefined; directory: string; sessionId?: string; children: JSX.Element }>(
+  "result-mark",
+  (props) => <>{props.children}</>,
+);
 /** Above a user message's bubble: Trustme's author line, from `metadata.trustme.author` (empty in Hoorse). */
 export const UserMessageAuthorSlot = createSlot<{ metadata?: Record<string, unknown> }>("user-message-author");
 

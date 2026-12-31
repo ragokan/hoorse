@@ -57,6 +57,15 @@ test("mod+p opens the Command Center with All, Workspaces and Actions; Escape an
   await app.waitUntil(() => !app.shows("id:command-center-input"));
 });
 
+// Trustme's faces fill the same places (src/trustme/agents/icon.tsx); Hoorse's rows keep their marks.
+test("a session row has the OpenCode mark, a folder row its project's tile, each with its status mark", async () => {
+  using app = await openIdlePalette();
+  await app.press("id:command-center-tab-workspaces");
+  await app.waitFor("id:project-icon-fallback");
+  await app.waitFor("id:command-center-status-needs_input");
+  for (const face of ["needs", "review", "failed", "working", "waiting", "idle", "done"]) expect([face, app.count("id:agent-face-" + face)]).toEqual([face, 0]);
+});
+
 // With agents running, rows change all the time: the list stays where the user scrolled it.
 test("a live update leaves a scrolled list where it is", async () => {
   using app = await openIdlePalette();

@@ -1,8 +1,9 @@
 // Settings › Archived agents: the agents the caller owns that are archived. Restore puts one back in the agents list.
 // Nobody else's archived agents are listed (the daemon answers for the caller only).
 import { cleanup, signal, View } from "nsh";
-import { type HostStore, projectColorName, projectIdentityKey, useCore } from "../../core";
-import { Alert, Button, ProjectIcon, SettingsCard, SettingsRow, SettingsSection, toast, UiText } from "../../ui";
+import { type HostStore, useCore } from "../../core";
+import { Alert, Button, SettingsCard, SettingsRow, SettingsSection, toast, UiText } from "../../ui";
+import { AgentIcon } from "../agents/icon";
 import { trustmeHost } from "../people/host";
 import { formatWhen, slugOf } from "./format";
 import { trustmeSettings, type TrustmeSettingsStore } from "./store";
@@ -29,13 +30,7 @@ function ArchivedRow(props: { agent: ArchivedAgentView; store: TrustmeSettingsSt
     <View testID={`archived-agent-${slugOf(props.agent.directory)}`}>
       <SettingsRow label={name()} hint={`Archived ${formatWhen(props.agent.archivedAt)}`} testID={`archived-row-${slugOf(props.agent.directory)}`}>
         <View class="flex-row items-center gap-3">
-          <ProjectIcon
-            initial={name().trim().charAt(0).toUpperCase() || "?"}
-            identityKey={projectIdentityKey(name())}
-            color={projectColorName(props.agent.icon?.color)}
-            size={28}
-            iconDataUri={props.agent.icon?.override}
-          />
+          <AgentIcon agent={props.agent} size={28} />
           <Button variant="outline" size="sm" loading={pending()} disabled={pending()} testID={`archived-restore-${slugOf(props.agent.directory)}`} onPress={() => void restore()}>
             Restore
           </Button>

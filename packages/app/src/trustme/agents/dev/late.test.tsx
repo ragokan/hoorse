@@ -28,6 +28,6 @@ test("late Trustme registration shows the agent icon in an already-open session 
   const app = await open(ENTRY, at(IDLE));
   await app.waitFor("id:session-header");
   await app.waitFor("id:workspace-header-agent-icon");
-  expect(app.shows("id:workspace-header-agent-icon >> id:project-icon-fallback")).toBe(true);
+  expect(app.shows("id:workspace-header-agent-icon >> id:agent-face-idle")).toBe(true);
   app.dispose();
 });

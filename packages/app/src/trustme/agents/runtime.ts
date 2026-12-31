@@ -9,6 +9,7 @@ import { registerUserMessageAuthor } from "../people/author";
 import { ScheduleChip } from "../schedules/chip";
 import { registerAgentRead } from "../shell/read";
 import { AgentChatHeader, registerHeaderLeading } from "./header";
+import { registerResultMarks } from "./icon";
 import { registerSettingsNavigation } from "../../features/settings/navigation";
 import { trustmeSettingsNav } from "../settings/nav";
 import { registerTrustmeSettings } from "../settings/register";
@@ -33,6 +34,7 @@ export function registerTrustme(core: Core): () => void {
     registerDashboardScreen(),
     registerUserMessageAuthor(),
     registerHeaderLeading(),
+    registerResultMarks(),
     registerShareOverlay(),
     registerAgentRead(),
     registerTrustmeSettings(),

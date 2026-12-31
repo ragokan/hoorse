@@ -1,6 +1,6 @@
 // Dev entry for the Trustme sidebar over the fixture Core, with as many agents as the scenario says.
 // Storage "@hoorse:dev/trustme-shell-scenario": "zero" (no agents), "one", "many" (14 agents: every group, long Turkish
-// names, pictures), "reads" (counts trustme.agent.read calls into "@hoorse:dev/trustme-shell-reads").
+// names, pictures), "faces" (an agent in each state), "reads" (counts trustme.agent.read calls into "@hoorse:dev/trustme-shell-reads").
 import { mount, platform, Storage } from "nsh";
 import { HoorseApp } from "../../../app";
 import { createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
@@ -51,13 +51,38 @@ function agent(index: number, count: number): AgentView {
   return index === 13 ? { ...base, activity: base.activity } : withLast;
 }
 
+/** Scenario "faces": one agent in each state, on the daemon's colours, and one with a picture a person uploaded. */
+const FACES: readonly (readonly [name: string, color: string, session: string, activity?: Partial<AgentView["activity"]>])[] = [
+  ["Holiday Plans", "#e8590c", fixtureIds.needsAnswer, { needsYou: 1 }],
+  ["Money", "#f08c00", fixtureIds.readyToReview, { unread: 2 }],
+  ["Garden", "#2f9e44", fixtureIds.failed],
+  ["Shopping", "#0c8599", fixtureIds.working, { running: true }],
+  ["Homework", "#1971c2", fixtureIds.notes],
+  ["Health", "#6741d9", fixtureIds.idle],
+  ["Old Letters", "#495057", fixtureIds.done],
+  ["Family Photos", "#c2255c", fixtureIds.childRunning, { running: true }],
+];
+/** The start of the 256 px PNG the daemon draws for an icon on a colour (trustme/daemon/icons.ts); the app reads no further. */
+const drawnTile = (_color: string) => "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAAA";
+
+function faceAgents(): AgentView[] {
+  return FACES.map(([name, color, mainSessionId, activity], index) => ({
+    directory: "/agents/" + name.toLowerCase().replace(" ", "-"),
+    name,
+    icon: { color, override: name === "Family Photos" ? PICTURES[1]! : drawnTile(color) },
+    owner: "alex",
+    sharedWith: [],
+    mainSessionId,
+    activity: { running: false, needsYou: 0, unread: 0, lastMessage: { text: "I wrote it into the plan.", time: Date.now() - (index * 9 + 2) * MIN, role: "assistant" }, ...activity },
+  }));
+}
 function start(scenario: string): void {
   void Storage.setItem("harness.platform", platform.os);
   const core = createFixtureCore();
   const transport = fixtureTransport(core);
   withExtFixtures(core);
   const count = scenario === "zero" ? 0 : scenario === "one" ? 1 : 14;
-  const agents = Array.from({ length: count }, (_, index) => agent(index, count));
+  const agents = scenario === "faces" ? faceAgents() : Array.from({ length: count }, (_, index) => agent(index, count));
   let reads = 0;
   transport.addRpcHandler(async (method, input) => {
     switch (method) {
@@ -75,6 +100,13 @@ function start(scenario: string): void {
         return undefined;
     }
   });
+  if (scenario === "faces") {
+    // Each main conversation sits in its agent's folder, and Shopping has two more chats.
+    const folders = new Map(agents.map((entry) => [entry.mainSessionId, entry.directory]));
+    for (const extra of [fixtureIds.needsPermission, fixtureIds.agedDone]) folders.set(extra, "/agents/shopping");
+    for (const session of transport.data.sessions) session.location = { directory: folders.get(session.id) ?? session.location.directory };
+    transport.startBackgroundShell(fixtureIds.notes); // Homework waits for it
+  }
   registerFeatures(core);
   registerTrustme(core);
   registerTrustmeSidebar();

@@ -1,6 +1,6 @@
 # Running indicators
 
-NSH has a [running status ring](../packages/app/src/ui/controls/status.tsx) and a [tool-call shimmer](../packages/app/src/features/timeline/rows/expandable-badge.tsx).
+NSH has a [running status ring](../packages/app/src/ui/controls/status.tsx) and a [tool-call shimmer](../packages/app/src/features/timeline/rows/expandable-badge.tsx). Trustme's working [face](trustme.md#faces) moves its eyes.
 
 ## The rule
 

@@ -1,9 +1,9 @@
-// The picture picker (settings sheet and new agent dialog): a glyph on one of a few colours, or an uploaded image.
+// The picture picker (settings sheet and new agent dialog): the colour of the agent's face, or an uploaded image.
 import { View } from "nsh";
-import { projectColorName, projectIdentityKey } from "../../../core";
 import { pickProjectIcon } from "../../../features/project-colour/image";
-import { Button, cx, Icon, Pressable, ProjectIcon, sizedValue, toast, UiText } from "../../../ui";
-import { AGENT_COLORS, DEFAULT_APPEARANCE, GLYPH_LABELS, GLYPH_NAMES, glyphDataUri } from "./glyphs";
+import { Button, cx, Icon, Pressable, sizedValue, toast, UiText } from "../../../ui";
+import { AgentIcon } from "../icon";
+import { AGENT_COLORS, DEFAULT_APPEARANCE } from "./appearance";
 import type { PictureChoice } from "./draft";
 
 const CELL = { touch: 44, pointer: 32 };
@@ -15,11 +15,11 @@ export interface PictureSource {
   appearance?: { glyph: string; color: string };
 }
 
-/** The picture the picker shows: the pick, else what the agent has, else the default glyph. */
-export function pictureUri(pick: PictureChoice | null, source: PictureSource): string | undefined {
-  if (pick?.kind === "image") return pick.image;
-  if (pick?.kind === "glyph") return glyphDataUri(pick.glyph, pick.color);
-  return source.current?.override;
+/** The icon the picker shows: the pick, else what the agent has, else the colour it would get. */
+function shownIcon(pick: PictureChoice | null, source: PictureSource) {
+  if (pick?.kind === "image") return { image: pick.image };
+  if (pick?.kind === "glyph") return { color: pick.color };
+  return source.current ?? { color: source.appearance?.color };
 }
 
 export function PicturePicker(props: {
@@ -29,7 +29,6 @@ export function PicturePicker(props: {
   testID: string;
 }) {
   const base = () => props.source.appearance ?? DEFAULT_APPEARANCE;
-  const glyph = () => (props.value?.kind === "glyph" ? props.value.glyph : base().glyph);
   const color = () => (props.value?.kind === "glyph" ? props.value.color : base().color);
   const upload = async () => {
     try {
@@ -42,38 +41,10 @@ export function PicturePicker(props: {
   return (
     <View class="gap-3" testID={props.testID}>
       <View class="flex-row items-center gap-3">
-        <ProjectIcon
-          initial={props.source.name.trim().charAt(0).toUpperCase() || "?"}
-          identityKey={projectIdentityKey(props.source.name)}
-          color={projectColorName(props.source.current?.color)}
-          size={56}
-          iconDataUri={pictureUri(props.value, props.source)}
-        />
+        <AgentIcon agent={{ name: props.source.name, icon: shownIcon(props.value, props.source) }} size={56} />
         <Button variant="outline" size="md" onPress={() => void upload()} testID={`${props.testID}-upload`}>
           Upload picture
         </Button>
-      </View>
-      <View class="flex-row flex-wrap gap-2" testID={`${props.testID}-glyphs`}>
-        <Each of={GLYPH_NAMES} key={(name) => name}>
-          {(name) => (
-            <Pressable
-              role="button"
-              accessibilityLabel={GLYPH_LABELS[name()] ?? name()}
-              accessibilityState={{ selected: props.value?.kind !== "image" && glyph() === name() && props.value !== null }}
-              testID={`${props.testID}-glyph-${name()}`}
-              class={cx("items-center justify-center rounded-(--radius-control)", props.value?.kind === "glyph" && glyph() === name() ? "bg-surface3" : "hover:bg-surface2")}
-              style={{ width: sizedValue(CELL), height: sizedValue(CELL) }}
-              onPress={() => props.onChange({ kind: "glyph", glyph: name(), color: color() })}
-            >
-              <ProjectIcon
-                initial={name().charAt(0).toUpperCase()}
-                identityKey={name()}
-                size={sizedValue({ touch: 32, pointer: 24 })}
-                iconDataUri={glyphDataUri(name(), color(), 64)}
-              />
-            </Pressable>
-          )}
-        </Each>
       </View>
       <View class="flex-row flex-wrap gap-2" testID={`${props.testID}-colors`}>
         <Each of={AGENT_COLORS} key={(hex) => hex}>
@@ -85,7 +56,7 @@ export function PicturePicker(props: {
               testID={`${props.testID}-color-${swatch().slice(1)}`}
               class="items-center justify-center"
               style={{ width: sizedValue(CELL), height: sizedValue(CELL) }}
-              onPress={() => props.onChange({ kind: "glyph", glyph: glyph(), color: swatch() })}
+              onPress={() => props.onChange({ kind: "glyph", glyph: base().glyph, color: swatch() })}
             >
               <View
                 class={cx("items-center justify-center rounded-(--radius-control) border", props.value?.kind === "glyph" && color() === swatch() ? "border-2 border-foreground" : "border-border")}
@@ -100,7 +71,7 @@ export function PicturePicker(props: {
         </Each>
       </View>
       <UiText size="sm" color="foreground-muted">
-        Pick an icon and a colour, or upload a picture (up to 64 KB).
+        Pick a colour, or upload a picture (up to 64 KB).
       </UiText>
     </View>
   );

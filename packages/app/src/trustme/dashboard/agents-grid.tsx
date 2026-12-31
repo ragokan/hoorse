@@ -1,10 +1,11 @@
-// The agents grid: each agent's picture, name, state, last message and when it spoke. A card opens the agent's main conversation.
+// The agents grid: each agent's face, name, state, last message and when it spoke. A card opens the agent's main conversation.
 import { signal, View } from "nsh";
 import { describeCompactTimeAgo, errorMessage, type HostStore } from "../../core";
-import { Button, Pressable, STATUS_PRESENTATION, StatusIndicator, touchFloorSlop, UiText, Spinner } from "../../ui";
+import { Button, Pressable, StatusIndicator, touchFloorSlop, UiText, Spinner } from "../../ui";
 import { agentKey } from "../agents/types";
-import { AgentIcon } from "../agents/icon";
-import { agentState, previewText, sortAgents } from "./model";
+import { AgentIcon, agentPicture } from "../agents/icon";
+import { agentState, agentStateLabel } from "../agents/status";
+import { previewText, sortAgents } from "./model";
 import { openAgentSession } from "../agents/open";
 import type { TrustmeAgentsStore } from "../agents/store";
 import type { AgentView } from "../agents/types";
@@ -23,8 +24,8 @@ export function AgentGrid(props: { host: HostStore; store: TrustmeAgentsStore })
         else={<Quiet testID="trustme-dashboard-agents-empty">No agents yet.</Quiet>}
       >
         <View class="flex-row flex-wrap gap-3" testID="trustme-dashboard-agent-grid">
-          <Each of={sortAgents(props.store.data() ?? [])} key={(agent) => agent.directory}>
-            {(agent) => <AgentCard agent={agent()} onOpen={open} />}
+          <Each of={sortAgents(props.store.data() ?? [], (agent) => agentState(props.host, agent))} key={(agent) => agent.directory}>
+            {(agent) => <AgentCard host={props.host} agent={agent()} onOpen={open} />}
           </Each>
         </View>
       </If>
@@ -71,9 +72,9 @@ function AgentsWaiting(props: { host: HostStore; store: TrustmeAgentsStore }) {
   );
 }
 
-function AgentCard(props: { agent: AgentView; onOpen: (agent: AgentView) => void }) {
-  const bucket = () => agentState(props.agent);
-  const label = () => STATUS_PRESENTATION[bucket()].label;
+function AgentCard(props: { host: HostStore; agent: AgentView; onOpen: (agent: AgentView) => void }) {
+  const bucket = () => agentState(props.host, props.agent);
+  const label = () => agentStateLabel(bucket());
   const when = () =>
     props.agent.activity.lastMessage && describeCompactTimeAgo(props.agent.activity.lastMessage.time).label;
   return (
@@ -87,7 +88,7 @@ function AgentCard(props: { agent: AgentView; onOpen: (agent: AgentView) => void
       onPress={() => props.onOpen(props.agent)}
     >
       <View class="flex-row items-center gap-3">
-        <AgentIcon agent={props.agent} size={44} />
+        <AgentIcon agent={props.agent} state={bucket()} size={44} />
         <View class="min-w-0 flex-1 gap-1">
           <UiText size="base" weight="medium" numberOfLines={1}>
             {props.agent.name}
@@ -96,7 +97,9 @@ function AgentCard(props: { agent: AgentView; onOpen: (agent: AgentView) => void
             class="flex-row items-center gap-1.5"
             testID={"trustme-dashboard-agent-status-" + agentKey(props.agent)}
           >
-            <StatusIndicator bucket={bucket()} backdrop="surface1" />
+            <If when={agentPicture(props.agent)}>
+              <StatusIndicator bucket={bucket()} backdrop="surface1" />
+            </If>
             <UiText size="sm" color="foreground-muted" numberOfLines={1}>
               {label()}
             </UiText>
