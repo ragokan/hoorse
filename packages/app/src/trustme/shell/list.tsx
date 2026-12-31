@@ -3,7 +3,7 @@ import { computed, signal, View } from "nsh";
 import { isCompact, showMobileAgent } from "../../app";
 import type { HostStore } from "../../core";
 import { Button, Icon, Pressable, ScrollArea, Spinner, UiText, PRESSABLE_FOCUS_RING, cx, sizingClass, touchFloorSlop } from "../../ui";
-import { openAgentSession } from "../agents/open";
+import { openWaiting } from "../agents/open";
 import { AGENT_GROUPS, agentGroup, type AgentGroup } from "../agents/status";
 import { trustmeAgents } from "../agents/store";
 import type { AgentView } from "../agents/types";
@@ -58,7 +58,7 @@ export function AgentList(props: { host: HostStore; now: () => number; peopleLis
     if (opening()) return;
     errorText.set(null);
     opening.set(agent.directory);
-    void openAgentSession(props.host, agent)
+    void openWaiting(props.host, agent, waiting().get(agent.directory))
       .then(() => {
         if (isCompact()) showMobileAgent();
       })

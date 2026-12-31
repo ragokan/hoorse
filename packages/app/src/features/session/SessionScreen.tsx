@@ -1,7 +1,7 @@
 // The session screen: `SessionScreen` and the layout of `ConnectedSessionContent` (the stream with the pending
 // cards at its end, the notices and the question bar above the composer, the archived callout in the composer's
 // place), plus `SessionInitialState`, `SessionReadFeedback` and `sessionAllowsWrites`.
-import { cleanup, computed, effect, linkedSignal, Scroll, signal, untracked, View, type ViewRef } from "nsh";
+import { cleanup, computed, effect, linkedSignal, Scroll, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import {
   appDataActive,
   CHAT_COLUMN_SIDE_PADDING,
@@ -777,7 +777,7 @@ export function SessionView(props: SessionViewProps) {
                 // screen.tsx `renderSessionComposerFeedback`: the notices scroll (`requestsScroll`) right above the composer.
                 // They give up their height before the input does: Yoga shares an overflow by flexShrink × size, so a weight
                 // this far above the input's 1 leaves the input its height until they are down to nothing.
-                <Scroll class="min-h-0" style={{ flexShrink: DOCK_SHRINK_WEIGHT }} contentClass="gap-2" keyboardShouldPersistTaps="handled" testID="session-requests">
+                <Scroll class="min-h-0" style={{ flexShrink: DOCK_SHRINK_WEIGHT, maxHeight: householdChrome().codingTools ? undefined : Math.round(windowSize().height * 0.62) }} contentClass="gap-2" keyboardShouldPersistTaps="handled" testID="session-requests">
                   <SessionServiceNotice host={host} />
                   <PoolResumeNotice host={host} hostId={props.hostId} sessionID={props.sessionId} status={() => timeline.status()} writable={writable} />
                   <If when={readFailure()}>

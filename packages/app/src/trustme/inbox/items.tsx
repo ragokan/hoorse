@@ -4,7 +4,7 @@ import { signal, View } from "nsh";
 import { errorMessage, type HostStore } from "../../core";
 import { Alert, Button, Pressable, UiText } from "../../ui";
 import { AgentIcon } from "../agents/icon";
-import { openAgentSession } from "../agents/open";
+import { openWaiting } from "../agents/open";
 import { agentState, agentStateLabel } from "../agents/status";
 import { trustmeAgents } from "../agents/store";
 import { agentKey, readersLine } from "../agents/types";
@@ -28,7 +28,7 @@ export function WaitingItem(props: { host: HostStore; item: InboxItem }) {
         accessibilityLabel={"Open " + agent().name + ". " + says()}
         class="flex-row items-center gap-3 self-start active:opacity-80"
         testID={"trustme-waiting-open-" + agentKey(agent())}
-        onPress={() => attempt(openAgentSession(props.host, agent()))}
+        onPress={() => attempt(openWaiting(props.host, agent(), props.item))}
       >
         <AgentIcon agent={agent()} state={agentState(props.host, agent())} size={44} />
         <View class="min-w-0 shrink">

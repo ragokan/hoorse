@@ -1,10 +1,10 @@
 // A request waiting for a person: the real email or event, what happens after a yes, and two equal answers. One card for the
-// chat (above its message field) and the Dashboard. A press counts only on a card that has stood still: a request answered
-// elsewhere leaves, and the one that takes its place must not get the press meant for it.
-import { cleanup, computed, signal, untracked, View, type JSX } from "nsh";
+// chat (above its message field) and the Dashboard. A press counts only on a card that has stood still in the window: a
+// request answered elsewhere leaves, and the one that takes its place must not get the press meant for it.
+import { cleanup, computed, effect, signal, untracked, View, type JSX, type ViewRef } from "nsh";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { isCompact } from "../../app/platform/form-factor";
-import { isNative } from "../../app";
+import { appActive, isNative } from "../../app";
 import { errorMessage, type FormInfo, type HostStore, type PermissionDecision, type PermissionRequest } from "../../core";
 import { formDraftSlot } from "../../features/timeline/cards/form-drafts";
 import { createFormModel, QuestionFormCard } from "../../features/timeline/cards/question-form-card";
@@ -18,19 +18,44 @@ import { listed } from "./words";
 
 /** How long a card stands still before its buttons take a press. */
 const SETTLE_MS = 400;
+/** How often its place is read: nothing reports a move that comes from around it (a list that shifts, a scroll). */
+const LOOK_MS = 100;
 
-function Card(props: { testID: string; label: string; title: JSX.Element; children?: (steady: () => boolean) => JSX.Element }) {
+/** `of`: the id of what it asks. `steady` answers for the moment of the press, so call it first and wait for it. */
+function Card(props: { of: string; testID: string; label: string; title: JSX.Element; children?: (steady: () => Promise<boolean>) => JSX.Element }) {
+  let view: ViewRef | null = null;
+  let place = "";
   let movedAt = Date.now();
+  const moved = () => (movedAt = Date.now());
+  const look = async () => {
+    const at = await view?.measure();
+    const now = at ? [at.pagePosition.x, at.pagePosition.y, at.bounds.size.width, at.bounds.size.height].map(Math.round).join() : "";
+    if (now && now === place) return;
+    place = now;
+    moved();
+  };
+  const steady = async () => {
+    const pressedAt = Date.now();
+    await look();
+    return pressedAt - movedAt >= SETTLE_MS;
+  };
+  effect(() => {
+    void props.of;
+    moved();
+  });
+  const looking = setInterval(() => untracked(appActive) && void look(), LOOK_MS);
+  cleanup(() => clearInterval(looking));
   return (
     <View
+      ref={(node) => (view = node)}
       class="gap-3 rounded-(--radius-container) border border-accent-bright/40 bg-surface1 p-3.5 md:p-[18px]"
       role="group"
       accessibilityLabel={props.label}
       testID={props.testID}
-      onLayout={() => (movedAt = Date.now())}
+      onLayout={moved}
     >
       {props.title}
-      {untracked(() => props.children?.(() => Date.now() - movedAt >= SETTLE_MS))}
+      {untracked(() => props.children?.(steady))}
     </View>
   );
 }
@@ -116,6 +141,17 @@ function Exactly(props: { label: string; text: string; open?: boolean }) {
   );
 }
 
+const Holds = (props: { what: string; list: readonly string[] }) => (
+  <If when={props.list.length > 0}>
+    <View>
+      <Plain muted>{props.what}</Plain>
+      {props.list.map((entry) => (
+        <Plain>{entry}</Plain>
+      ))}
+    </View>
+  </If>
+);
+
 function EmailView(props: { email: Email; from: { name: string; address?: string } }) {
   return (
     <Sheet testID="trustme-request-email">
@@ -130,6 +166,11 @@ function EmailView(props: { email: Email; from: { name: string; address?: string
       <UiText size="lg" leading="lg" weight="semibold" selectable>
         {props.email.subject || "No subject"}
       </UiText>
+      <If when={props.email.replyTo}>
+        <Plain muted testID="trustme-request-reply">
+          {"This answers an earlier email, which can’t be shown here. Its id is " + props.email.replyTo! + "."}
+        </Plain>
+      </If>
       <View class="gap-1.5" testID="trustme-request-body">
         {(props.email.body || "This email has no text.").split(/\n\s*\n/).map((paragraph) => (
           <Plain>{paragraph}</Plain>
@@ -137,11 +178,14 @@ function EmailView(props: { email: Email; from: { name: string; address?: string
       </View>
       <If when={props.email.formatted}>
         {(formatted) => (
-          <View class="gap-1 border-t border-border pt-2">
+          <View class="gap-1.5 border-t border-border pt-2" testID="trustme-request-formatted">
             <Plain>Most mail apps show this version instead:</Plain>
-            <UiText size="lg" leading="lg" testID="trustme-request-formatted" selectable>
-              {formatted()}
-            </UiText>
+            <Plain>{formatted().same ? "The same words, with formatting." : formatted().words || "Nothing that can be read as words."}</Plain>
+            <Holds what="Links and addresses in it:" list={formatted().links} />
+            <Holds what="Pictures it loads:" list={formatted().pictures} />
+            <If when={!formatted().same}>
+              <Plain muted>It can look different from this. What is sent stands in full below.</Plain>
+            </If>
           </View>
         )}
       </If>
@@ -200,20 +244,21 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
   const wish = computed(() => readWish(props.request, content().input));
   const title = () => {
     const value = wish();
-    return value.kind === "other" ? value.title : value.kind === "email" && value.email.reply ? "Send this reply?" : TITLES[value.kind]!;
+    return value.kind === "other" ? value.title : value.kind === "email" && value.email.replyTo ? "Send this reply?" : TITLES[value.kind]!;
   };
   const mine = () => content().author !== undefined && content().author === store.data()?.me;
   /** Whose Google account it is: the person whose message the turn answers, or the one the helper's settings name. */
   const owner = () => (content().author ? (personById(store.data(), content().author)?.name ?? content().author!) : undefined);
-  const from = () => (mine() ? { name: "You", address: content().address } : { name: owner() ?? "The Google account set for " + props.agentName });
-  const whose = (what: string) => (mine() ? "your " + what : owner() ? owner() + "’s " + what : "the " + what + " of the Google account set for " + props.agentName);
+  const account = () => (mine() ? "your Google account" : owner() ? owner() + "’s Google account" : content().authorUnknown ? "a Google account that isn’t known here" : "the Google account set for " + props.agentName);
+  const from = () => (mine() ? { name: "You", address: content().address } : { name: owner() ?? account().replace(/^./, (first) => first.toUpperCase()) });
+  const whose = (what: string) => (mine() ? "your " + what : owner() ? owner() + "’s " + what : "the " + what + " of " + account());
   const then = () => {
     const value = wish();
     if (value.kind === "email") {
       const { to, cc, bcc } = value.email;
       return "If you say yes, " + props.agentName + " sends it from " + whose("address") + " to " + people([...to, ...cc, ...bcc]) + ".";
     }
-    if (value.kind === "event") return "If you say yes, it goes in " + whose("calendar") + (value.event.guests.length ? ", with " + people(value.event.guests) + " as " + (value.event.guests.length > 1 ? "guests" : "a guest") : "") + ".";
+    if (value.kind === "event") return "If you say yes, it goes in " + (value.event.calendar ? "the calendar " + value.event.calendar + ", using " + account() : whose("calendar")) + (value.event.guests.length ? ", with " + people(value.event.guests) + " as " + (value.event.guests.length > 1 ? "guests" : "a guest") : "") + ".";
     if (value.kind === "draft") return "If you say yes, " + props.agentName + " sends it from " + whose("address") + ".";
     return "If you say yes, " + props.agentName + " does this once.";
   };
@@ -223,11 +268,12 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
   };
   const unread = () => content().phase !== "ready";
   const answering = () => requests.answering(props.request.id);
-  const answer = async (decision: PermissionDecision, steady: () => boolean) => {
-    if (gone || !props.writable || !steady() || (decision !== "reject" && unread())) return;
+  const answer = async (decision: PermissionDecision, steady: () => Promise<boolean>) => {
+    const { request } = props;
+    if (!props.writable || (decision !== "reject" && unread()) || !(await steady()) || gone || props.request.id !== request.id) return;
     issue.set(undefined);
     try {
-      await requests.answer(props.request, decision);
+      await requests.answer(request, decision);
     } catch (error) {
       if (!gone) issue.set("Your answer wasn’t sent. " + (errorMessage(error) || "Please try again."));
     }
@@ -237,7 +283,7 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
     if (!save?.length) return undefined;
     return save.includes("*") ? "everything of this kind" : listed(save.map(showHiddenCharacters));
   };
-  const button = (decision: PermissionDecision, label: string, steady: () => boolean) => (
+  const button = (decision: PermissionDecision, label: string, steady: () => Promise<boolean>) => (
     <Button
       class={"min-h-[46px] flex-1" + (decision === "once" ? "" : " border-foreground-muted/70")}
       labelSize="lg"
@@ -253,7 +299,7 @@ export function RequestCard(props: { host: HostStore; agentName: string; request
     </Button>
   );
   return (
-    <Card testID={"trustme-request-" + props.request.id} label={title()} title={<Title>{title()}</Title>}>
+    <Card of={props.request.id} testID={"trustme-request-" + props.request.id} label={title()} title={<Title>{title()}</Title>}>
       {(steady) => (
         <>
           <If when={props.request.message}>
@@ -318,13 +364,17 @@ function WishView(props: { wish: Wish; from: { name: string; address?: string };
         {(wish) => (
           <>
             <EmailView email={wish().email} from={props.from} />
-            <If when={wish().email.formatted}>
-              <Exactly label="Show exactly what is sent" text={props.text} />
-            </If>
+            <Exactly label="Show exactly what is sent" text={props.text} open={wish().email.formatted?.same === false} />
           </>
         )}
       </If>
-      <If when={of("event")}>{(wish) => <EventView event={wish().event} />}</If>
+      <If when={of("event")}>{(wish) => (
+          <>
+            <EventView event={wish().event} />
+            <Exactly label="Show exactly what is sent" text={props.text} />
+          </>
+        )}
+      </If>
       <If when={of("draft")}>
         <Sheet testID="trustme-request-draft">
           <UiText size="lg" leading="lg">
@@ -373,11 +423,14 @@ export function QuestionCard(props: { host: HostStore; form: FormInfo; writable:
   const own = () => state().texts[field.key] ?? "";
   const { words, more } = questionWords(props.form);
   const options = field.options ?? [];
-  const choose = (value: string, steady: () => boolean) => {
-    if (!idle() || !steady()) return;
+  const choose = async (value: string, steady: () => Promise<boolean>) => {
+    if (!idle() || !(await steady()) || !idle()) return;
     model.setText(field.key, "");
     model.setValue(field.key, value);
     void model.submit();
+  };
+  const leave = async (steady: () => Promise<boolean>) => {
+    if ((await steady()) && idle()) void model.cancel();
   };
   const sendOwn = () => {
     if (!idle() || !own().trim()) return;
@@ -385,7 +438,7 @@ export function QuestionCard(props: { host: HostStore; form: FormInfo; writable:
     void model.submit();
   };
   return (
-    <Card testID={"trustme-question-" + props.form.id} label={words} title={/[*_`#[\n]/.test(words) ? <Markdown text={words} compact="question" /> : <Title>{words}</Title>}>
+    <Card of={props.form.id} testID={"trustme-question-" + props.form.id} label={words} title={/[*_`#[\n]/.test(words) ? <Markdown text={words} compact="question" /> : <Title>{words}</Title>}>
       {(steady) => (
         <>
           <If when={more}>
@@ -401,7 +454,7 @@ export function QuestionCard(props: { host: HostStore; form: FormInfo; writable:
                   disabled={!idle()}
                   accessibilityLabel={option.label + (option.description ? ", " + option.description : "")}
                   testID={"trustme-question-choice-" + option.value}
-                  onPress={() => choose(option.value, steady)}
+                  onPress={() => void choose(option.value, steady)}
                 >
                   <UiText size="lg" leading="lg" weight="semibold">
                     {option.label}
@@ -433,8 +486,8 @@ export function QuestionCard(props: { host: HostStore; form: FormInfo; writable:
             </View>
           </If>
           <If when={state().error}>{(error) => <Alert variant="error" description={errorMessage(error())} />}</If>
-          <Button size="sm" variant="ghost" class="self-start" disabled={!idle()} testID="trustme-question-skip" onPress={() => steady() && void model.cancel()}>
-            Skip this question
+          <Button size="sm" variant="ghost" class="self-start" disabled={!idle()} testID="trustme-question-skip" onPress={() => void leave(steady)}>
+            Don’t answer
           </Button>
         </>
       )}

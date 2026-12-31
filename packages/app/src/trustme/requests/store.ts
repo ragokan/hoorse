@@ -1,7 +1,7 @@
 // The waiting requests of one host: what each would do, read once and shared by the sidebar, the Dashboard and the chat, and
 // the answers on their way, so a request is answered once however many places show it.
 import { signal, untracked, type Signal } from "nsh";
-import { ApiError, isAutomationWake, type FormInfo, type HostStore, type MessageInfo, type PermissionDecision, type PermissionRequest } from "../../core";
+import { ApiError, isAutomationWake, type FormInfo, type HostStore, type MessageInfo, type PermissionDecision, type PermissionRequest, type SessionInfo } from "../../core";
 import { perHost } from "../../core/ext";
 import { messageAuthor } from "../people/store";
 import { readGoogle } from "../settings/rpc";
@@ -11,17 +11,21 @@ export interface RequestContent {
   phase: "loading" | "ready" | "failed";
   /** The call's input; undefined when the request names no call. */
   input?: unknown;
-  /** The person whose message started the turn: their Google account is the one used. Undefined when nobody's is known. */
+  /** The person whose message started the turn: their Google account is the one used. Undefined: the one the helper's settings name. */
   author?: string;
+  /** The turn's start was not found, so nobody can say here whose Google account is used. */
+  authorUnknown?: boolean;
   /** The reader's own Google address, for an email. */
   address?: string;
 }
 
 const LOADING: RequestContent = { phase: "loading" };
-/** How far back a turn's first message is looked for. */
+/** How far back a turn's first message is looked for; an older one leaves the account unknown. */
 const TURN_MESSAGES = 50;
 /** A request can arrive a moment before its call is saved: one more look after this. */
 const SAVE_MS = 1_000;
+/** How many sessions up the author is looked for: the plugin's own limit. */
+const MAX_PARENTS = 8;
 
 export class TrustmeRequests {
   private readonly contents = new Map<string, Signal<RequestContent>>();
@@ -58,7 +62,7 @@ export class TrustmeRequests {
         this.author(request.sessionID, source.messageID),
         request.action.startsWith("gmail_") ? readGoogle(this.host.api).then((google) => google.connection?.email, () => undefined) : undefined,
       ]);
-      held.set(call ? { phase: "ready", input: call.input, ...(author ? { author } : {}), ...(address ? { address } : {}) } : { phase: "failed" });
+      held.set(call ? { phase: "ready", input: call.input, ...author, ...(address ? { address } : {}) } : { phase: "failed" });
     } catch (error) {
       console.warn("[trustme] a request could not be read", error);
       held.set({ phase: "failed" });
@@ -75,12 +79,29 @@ export class TrustmeRequests {
     return part?.type === "tool" ? { input: part.state.input } : undefined;
   }
 
-  /** The person who wrote the message the turn answers; as trustme/opencode-plugin/src/settings/author.ts finds it. */
-  private async author(sessionID: string, before: string): Promise<string | undefined> {
-    const page = await this.host.api.listMessages(sessionID, { limit: TURN_MESSAGES, order: "desc" });
-    const at = page.data.findIndex((message) => message.id === before);
-    const first = at < 0 ? undefined : page.data.slice(at).find((message: MessageInfo) => message.type === "user" || isAutomationWake(message));
-    return messageAuthor(first?.metadata) ?? undefined;
+  /**
+   * The person who wrote the message the turn answers, as trustme/opencode-plugin/src/settings/author.ts finds it: a
+   * subagent's turn is its parent's. That reads the whole context, this only its newest messages.
+   */
+  private async author(sessionID: string, before: string): Promise<Pick<RequestContent, "author" | "authorUnknown">> {
+    let current: string | undefined = sessionID;
+    let until = Infinity;
+    for (let depth = 0; depth < MAX_PARENTS && current; depth++) {
+      const [session, page]: [SessionInfo, { data: MessageInfo[] }] = await Promise.all([
+        untracked(() => this.host.session(current!)) ?? this.host.api.getSession(current),
+        this.host.api.listMessages(current, { limit: TURN_MESSAGES, order: "desc" }),
+      ]);
+      const at = page.data.findIndex((message) => (depth === 0 ? message.id === before : (message.time?.created ?? 0) <= until));
+      const turn = at < 0 ? [] : page.data.slice(at);
+      if (depth === 0) until = turn[0]?.time?.created ?? until;
+      const first = turn.find((message) => message.type === "user" || message.type === "compaction" || isAutomationWake(message));
+      const author = messageAuthor(first?.metadata);
+      if (author) return { author };
+      // Not among the newest messages, or summed up since: the plugin may still know, this app does not.
+      if (first?.type === "compaction" || (!first && page.data.length >= TURN_MESSAGES) || (depth === 0 && at < 0)) return { authorUnknown: true };
+      current = session.parentID;
+    }
+    return {};
   }
 
   /** The answer on its way for a request, or undefined (tracked). */

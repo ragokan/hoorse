@@ -16,9 +16,18 @@ export interface Email {
   bcc: Address[];
   subject: string;
   body: string;
-  /** The formatted version's words, when they are not `body`'s: most mail apps show it in place of `body`. */
-  formatted?: string;
-  reply: boolean;
+  /** The formatted version, which most mail apps show in place of `body`. */
+  formatted?: Formatted;
+  /** The message it answers; the tool has its id and nothing of what it says. */
+  replyTo?: string;
+}
+export interface Formatted {
+  /** It is `body` with plain formatting and nothing else; otherwise the exact text has to be read. */
+  same: boolean;
+  words: string;
+  /** Every address in it: where a link, form or frame leads, and what is loaded as a picture. */
+  links: string[];
+  pictures: string[];
 }
 export interface Event {
   title: string;
@@ -27,8 +36,10 @@ export interface Event {
   day: string;
   /** "14:00 to 16:00", and the last day when it ends on another. */
   time: string;
-  /** Said when the times are not the reader's clock. */
+  /** Said when the times are not the reader's clock, or were written on another one. */
   zone?: string;
+  /** The place whose clock `time` is on, when that is not the reader's. */
+  elsewhere?: string;
   place?: string;
   notes?: string;
   guests: Address[];
@@ -65,23 +76,39 @@ export function people(addresses: readonly Address[], most = 3): string {
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-/** What an HTML email says, with where its links lead and that it has pictures. */
-function htmlWords(html: string): string {
-  return html
-    .replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, "")
-    .replace(/<a\b[^>]*\bhref\s*=\s*["']?([^"'\s>]+)[^>]*>([\s\S]*?)<\/a>/gi, "$2 ($1)")
-    .replace(/<img\b[^>]*>/gi, "[picture]")
-    .replace(/<(br|\/p|\/div|\/li|\/tr|\/h\d)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&(?:#(\d+)|(\w+));/g, (all, code: string | undefined, name: string | undefined) => (code ? String.fromCodePoint(Math.min(Number(code), 0x10ffff)) : (ENTITIES[name!] ?? all)))
-    .replace(/[ \t]+/g, " ")
-    .replace(/\s*\n\s*/g, "\n")
-    .trim();
-}
-function formattedWords(html: string, body: string): { formatted?: string } {
-  const words = htmlWords(html);
-  const same = words.replace(/\s+/g, " ").trim() === body.replace(/\s+/g, " ").trim();
-  return { formatted: same ? "The same words, with formatting." : shown(words) || "Nothing that can be read as words." };
+const decoded = (text: string) =>
+  text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, code: string | undefined, hex: string | undefined, name: string | undefined) => {
+    if (name) return ENTITIES[name] ?? all;
+    const point = code ? Number(code) : parseInt(hex!, 16);
+    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : all;
+  });
+const folded = (text: string) => text.replace(/\s+/g, " ").trim();
+/** The only tags a formatted version may have, bare, to count as the same email. */
+const PLAIN_TAG = /<\/?(?:p|br|div|b|strong|i|em|u|ul|ol|li)\s*\/?>/gi;
+const LINE_TAG = /<\/?(?:p|br|div|li|ul|ol|tr|table|h\d|title|head|body|form|button|option)\b[^>]*>/gi;
+const ADDRESS = /\b(href|src|action|formaction|data|cite|background|poster|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+
+/** Reads an HTML email without a browser: it can show less than one would, so only bare formatting counts as `same`. */
+function readFormatted(html: string, body: string): Formatted {
+  const words = decoded(
+    html
+      .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+      .replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+      .replace(/[ \t\r\n]+/g, " ")
+      .replace(LINE_TAG, "\n")
+      .replace(/<\/?[a-z!?][^>]*(?:>|$)/gi, ""),
+  ).replace(/\s*\n\s*/g, "\n").trim();
+  const bare = html.replace(PLAIN_TAG, "");
+  const same = !/[<>]/.test(bare) && folded(words) === folded(body);
+  const links = new Set<string>();
+  const pictures = new Set<string>();
+  for (const { 1: name, 2: double, 3: single, 4: plain, index } of html.matchAll(ADDRESS)) {
+    const value = shown(decoded(double ?? single ?? plain ?? ""));
+    const drawn = /^(?:background|poster|srcset)$/i.test(name!) || /^<(?:img|source|picture|image)\b/i.test(html.slice(html.lastIndexOf("<", index), index));
+    if (value) (drawn ? pictures : links).add(value);
+  }
+  for (const [, , address] of decoded(html).matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi)) pictures.add(shown(address!));
+  return { same, words: shown(words), links: [...links], pictures: [...pictures] };
 }
 
 function readEmail(input: Record<string, unknown>, resources: readonly string[]): Email | undefined {
@@ -96,25 +123,32 @@ function readEmail(input: Record<string, unknown>, resources: readonly string[])
     bcc: (bcc ?? []).map(parseAddress),
     subject: shown(subject ?? ""),
     body: shown(body ?? ""),
-    ...(htmlBody?.trim() ? formattedWords(htmlBody, body ?? "") : {}),
-    reply: !!replyToMessageId,
+    ...(htmlBody ? { formatted: readFormatted(htmlBody, body ?? "") } : {}),
+    ...(replyToMessageId ? { replyTo: shown(replyToMessageId) } : {}),
   };
 }
 
 const RFC3339 = /^(\d{4})-(\d\d)-(\d\d)[Tt ](\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?(Z|z|[+-]\d\d:\d\d)?$/;
 
-/** A time as the tool wrote it: on the reader's clock when it says its offset, else as written. */
-function readTime(value: unknown): { at: Date; written: string; fixed: boolean } | undefined {
+interface WrittenTime {
+  /** On the reader's clock when it says its offset, else as written. */
+  at: Date;
+  /** "14:00 +03:00" when it says its offset: the time zone beside it does not move it. */
+  offset?: string;
+  /** Its offset is not the reader's own at that time. */
+  moved: boolean;
+}
+function readTime(value: unknown): WrittenTime | undefined {
   const match = typeof value === "string" ? RFC3339.exec(value.trim()) : null;
   if (!match) return undefined;
   const [year, month, day, hour, minute] = match.slice(1, 6).map(Number) as [number, number, number, number, number];
   const wall = new Date(year, month - 1, day, hour, minute);
   // The digits must be a real day and time: "2027-02-30" would roll over to March.
   if (wall.getMonth() !== month - 1 || wall.getDate() !== day || wall.getHours() !== hour) return undefined;
-  const fixed = match[6] !== undefined;
-  const at = fixed ? new Date((value as string).trim().replace(" ", "T")) : wall;
+  if (match[6] === undefined) return { at: wall, moved: false };
+  const at = new Date((value as string).trim().replace(" ", "T"));
   if (Number.isNaN(at.getTime())) return undefined;
-  return { at, written: match[4] + ":" + match[5], fixed: fixed && at.getTime() !== wall.getTime() };
+  return { at, offset: match[4] + ":" + match[5] + " " + (/z/i.test(match[6]) ? "UTC" : match[6]), moved: at.getTime() !== wall.getTime() };
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -133,20 +167,20 @@ function readEvent(input: Record<string, unknown>, resources: readonly string[],
   if (typeof summary !== "string" || !resources.includes(summary) || !isText(calendarId) || !isText(timeZone) || !isText(description) || !isText(location) || !isTexts(attendees)) return undefined;
   const start = readTime(input.startTime);
   const end = readTime(input.endTime);
-  if (!start || !end) return undefined;
+  // One time fixed by its offset and the other left to a time zone: their distance is not known here.
+  if (!start || !end || !start.offset !== !end.offset || (calendarId !== undefined && !calendarId.trim())) return undefined;
   const sameDay = start.at.toDateString() === end.at.toDateString();
-  const offset = start.fixed || end.fixed;
-  const own = !timeZone || timeZone === deviceZone();
+  const foreign = timeZone && timeZone !== deviceZone() ? zoneName(timeZone) : undefined;
+  const elsewhere = start.offset ? undefined : foreign;
+  const zone = start.offset
+    ? [(start.moved || end.moved) && "It is written as " + start.offset + " to " + end.offset + ".", foreign && "The event’s own time zone is " + foreign + "."].filter(Boolean)
+    : [];
   return {
     title: shown(summary),
     start: start.at,
     day: dayWords(start.at, now),
     time: formatTimeOfDay(start.at) + " to " + formatTimeOfDay(end.at) + (sameDay ? "" : " on " + dayWords(end.at, now)),
-    ...(offset
-      ? { zone: "On your clock. It starts at " + start.written + (timeZone ? " in " + zoneName(timeZone) : " where it happens") + "." }
-      : own
-        ? {}
-        : { zone: "Time in " + zoneName(timeZone) + ", not on your clock." }),
+    ...(elsewhere ? { elsewhere, zone: "Time in " + elsewhere + (deviceZone() ? ", not on your clock." : ".") } : zone.length ? { zone: "On your clock. " + zone.join(" ") } : {}),
     ...(location?.trim() ? { place: shown(location) } : {}),
     ...(description?.trim() ? { notes: shown(description) } : {}),
     guests: (attendees ?? []).map(parseAddress),
@@ -214,7 +248,7 @@ export function wishLine(wish: Wish, resources: readonly string[]): string {
     const { to, cc, bcc, subject } = wish.email;
     return "Send " + (subject ? "“" + subject + "”" : "an email") + " to " + people([...to, ...cc, ...bcc]) + "?";
   }
-  if (wish.kind === "event") return "Add “" + wish.event.title + "” on " + shortDay(wish.event.start) + " at " + formatTimeOfDay(wish.event.start) + "?";
+  if (wish.kind === "event") return "Add “" + wish.event.title + "” on " + shortDay(wish.event.start) + " at " + formatTimeOfDay(wish.event.start) + (wish.event.elsewhere ? ", " + wish.event.elsewhere + " time" : "") + "?";
   if (wish.kind === "draft") return "Send an email it has written?";
   const what = resources.filter((entry) => entry !== "*").map(shown);
   return wish.title.replace(/\?$/, "") + (what.length ? ": " + what.join(", ") : "") + "?";

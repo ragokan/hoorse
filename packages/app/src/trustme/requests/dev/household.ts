@@ -10,9 +10,13 @@ import type { AgentView } from "../../agents/types";
 /**
  * "default"; "none" nobody waits; "one" one agent; "many" fourteen; "long" a long Turkish name and a long email to ten
  * people; "odd" a tool nobody wrote words for (Post) and an email that can't be read (House); "draft" a Gmail draft to send;
- * "shell" a command OpenCode offers to remember (Allow always); "tasks" Kitchen works through a task list.
+ * "shell" a command OpenCode offers to remember (Allow always); "tasks" Kitchen works through a task list; "rich" a reply
+ * with a formatted version of its own (Post) and an event for another calendar and time zone (House); "inner" Post's request
+ * is a subagent's, in a turn Sam started, and House's an extra chat's; "deep" Post's turn is longer than the app reads.
  */
-export type HouseholdScenario = "default" | "none" | "one" | "many" | "long" | "odd" | "draft" | "shell" | "tasks";
+export type HouseholdScenario = "default" | "none" | "one" | "many" | "long" | "odd" | "draft" | "shell" | "tasks" | "rich" | "inner" | "deep";
+/** The sessions of "inner" that hold the requests. */
+export const INNER = { post: "ses_fx_inner_post", house: "ses_fx_inner_house" } as const;
 
 export const SESSIONS = {
   post: fixtureIds.needsPermission,
@@ -73,6 +77,11 @@ const LONG_EMAIL = {
   subject: "Summer house: who sleeps where, what to bring and how we split the costs",
   body: Array.from({ length: 9 }, (_, index) => `${index + 1}. We arrive on Saturday at three and the keys are with the neighbour. Please say by Wednesday which nights you stay, so that the rooms and the shopping can be planned for everybody.`).join("\n\n"),
 };
+const RICH_EMAIL = {
+  ...EMAIL,
+  htmlBody: '<head><title>Your share</title></head><body background="https://track.example.test/open.png"><p>Hi both,</p><p>Friday came to $126. <a href="https://pay.example.test/42">Pay your $42 here</a>.</p><p>Alex</p></body>',
+  replyToMessageId: "18f2c0a77b1e",
+};
 /** Local wall-clock times on a day of this year or the next, as the agent writes them (RFC 3339 without a zone, and `timeZone`). */
 const EVENT = {
   summary: "Boiler service",
@@ -112,14 +121,14 @@ function postRequest(scenario: HouseholdScenario): Request {
   if (scenario === "draft") return { tool: { id: "call_post", name: "gmail_send_draft", input: { draftId: "r-5150" } }, permission: { resources: ["r-5150"] } };
   if (scenario === "shell")
     return { tool: { id: "call_post", name: "shell", input: { command: "ls files" } }, permission: { resources: ["ls files"], save: ["ls *"] } };
-  const input = scenario === "long" ? LONG_EMAIL : EMAIL;
+  const input = scenario === "long" ? LONG_EMAIL : scenario === "rich" ? RICH_EMAIL : EMAIL;
   return { tool: { id: "call_post", name: "gmail_send_message", input }, permission: { resources: scenario === "long" ? TEN : EMAIL.to } };
 }
 
 function conversations(now: number, scenario: HouseholdScenario): Record<keyof typeof SESSIONS, MessageInfo[]> {
   const waits = scenario !== "none" && scenario !== "one" && scenario !== "many";
   const post = postRequest(scenario);
-  const houseInput = scenario === "odd" ? { recipient: "sam", text: "?" } : EVENT;
+  const houseInput = scenario === "odd" ? { recipient: "sam", text: "?" } : scenario === "rich" ? { ...EVENT, calendarId: "allotment@example.test", timeZone: "Pacific/Kiritimati" } : EVENT;
   return {
     post: [
       user("msg_post_1", now - 9 * MIN, "Can you work out Friday’s dinner and email Jo and Priya their share?"),
@@ -128,6 +137,7 @@ function conversations(now: number, scenario: HouseholdScenario): Record<keyof t
         { id: "call_post_b", name: "gmail_read_thread", input: { threadId: "t1" }, done: true },
       ]),
       assistant("msg_post_3", now - 7 * MIN, "It’s $126 with the tip, so $42 each. Here’s the email. I’ll send it once you say so."),
+      ...(scenario === "deep" ? Array.from({ length: 60 }, (_, index) => assistant("msg_post_3_" + index, now - 7 * MIN + index * 500, "", [{ id: "call_post_deep_" + index, name: "read", input: { filePath: "receipts.md" }, done: true }])) : []),
       ...(waits ? [assistant("msg_post_4", now - 6 * MIN, "", [post.tool], true)] : [idle("msg_post_idle", now - 6 * MIN)]),
     ],
     house: [
@@ -243,4 +253,20 @@ export function installHousehold(transport: FakeTransport, now: number, scenario
     } as PermissionRequest,
   ];
   transport.forms = [TRAIN];
+  if (scenario !== "inner") return;
+  // The last message, with its call, moves to a session of its own: a subagent of Post's chat, and an extra chat of House's.
+  for (const key of ["post", "house"] as const) {
+    const from = transport.timelines.get(SESSIONS[key])!;
+    const id = INNER[key];
+    const info: SessionInfo = { ...from.info!, id, title: key + " inner", ...(key === "post" ? { parentID: SESSIONS.post } : {}) };
+    const call = from.messages.at(-1)!;
+    const started = key === "post" ? ({ ...user("msg_inner_1", now - 7 * MIN, "Send the email."), metadata: {} } as MessageInfo) : user("msg_inner_2", now - 34 * MIN, "Put it in the calendar.", "noor");
+    transport.data.sessions.push(info);
+    transport.sessions.set(id, info);
+    transport.timelines.set(id, { ...base, info, messages: [started, call], pending: [] });
+    transport.timelines.set(SESSIONS[key], { ...from, messages: from.messages.slice(0, -1).map((message) => (key === "post" && message.type === "user" ? { ...message, metadata: { trustme: { author: "sam" } } } : message)) });
+    transport.active.add(id);
+    const held = transport.permissions.find((entry) => entry.sessionID === SESSIONS[key])!;
+    held.sessionID = id;
+  }
 }

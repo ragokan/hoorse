@@ -84,15 +84,23 @@ happens after a yes, and two equal answers. One card serves the chat, above its 
   carry: the app reads the message it names. Until that is read, Yes is off and No works.
 - An email or event is drawn as one only when every field is known, of its kind, and names the people the request names.
   Anything else shows its whole input. **Add a field to one of those tools and `requests/content.ts` must learn it**; until
-  then its requests fall back to the plain view, so nothing goes unsaid.
+  then its requests fall back to the plain view, so nothing goes unsaid. Every email and event also offers its exact input.
+- The card reads an email's HTML without a browser, so it can miss what one would show. It says "the same words" only for
+  bare formatting tags; for any other HTML it lists the addresses and opens the exact input.
+- Whose Google account it names follows the plugin's rule (`trustme/opencode-plugin/src/settings/author.ts`), a subagent's
+  turn being its parent's. **Change both together.** The app reads 50 messages; when the turn began before them, or before
+  a compaction, the card says the account is not known.
+- A subagent's request shows in the chat it works for, and "Needs you" opens that chat, or the extra chat that asks.
 - `gmail_send_draft` names a draft and nothing more, so its card says to read the draft in Gmail first.
 - An answer goes out once for each request, whichever place it was pressed in. A card takes a press only after standing
-  still for 0.4 s: a request answered elsewhere leaves, and the press meant for it must not reach the one below.
+  still in the window for 0.4 s: a request answered elsewhere leaves, and the press meant for it must not reach the one
+  below. `onLayout` misses a move of what is around the card, so the card reads its own place while it shows.
 - Steps in a chat are sentences from `requests/words.ts`. A tool with none reads "Working on it"; give a new tool its words
   there.
 
 A chat has no tabs, Work card or pills: `householdChrome` (`app/layout/household-chrome.ts`) is the one switch the shared
-screens read. The model and thinking level are in the agent's Settings; its other and past chats and its files are behind
+screens read. The model and thinking level are in the agent's Settings. A chat keeps a model it once got, so saving
+another one there also moves the agent's open chats to it. Its other and past chats and its files are behind
 "Chats and files" in the header.
 
 ## OpenCode instance

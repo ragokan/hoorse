@@ -2,7 +2,7 @@
 // real press only, and what a household chat leaves out.
 import { type App, expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
-import { EMAIL_REQUEST, EVENT_REQUEST, SESSIONS, TRAIN_FORM, type HouseholdScenario } from "./household";
+import { EMAIL_REQUEST, EVENT_REQUEST, INNER, SESSIONS, TRAIN_FORM, type HouseholdScenario } from "./household";
 
 const ENTRY = "./Entry.tsx";
 const MAC = { platform: "macos" as const, width: 1200, height: 900 };
@@ -57,6 +57,106 @@ test("a press meant for a request that has left does not answer the one that too
   await app.press(YES);
   await app.waitUntil(() => replies(app).length === 1);
   expect(replies(app)).toEqual([{ requestID: "per_fx_next", decision: "once" }]);
+});
+
+test("on the Dashboard a list that shifts moves another card under the pointer: that press answers nothing", async () => {
+  using app = await open(ENTRY, at(HOME));
+  await app.waitFor(card(EVENT_REQUEST) + " >> " + YES);
+  await settle(app);
+  const before = app.layout(card(EVENT_REQUEST))!.y;
+  await app.host.send("emit", { type: "permission.replied", data: { sessionID: SESSIONS.post, requestID: EMAIL_REQUEST, reply: "once" } });
+  await app.waitFor(card(EMAIL_REQUEST), { state: "gone" });
+  expect(app.layout(card(EVENT_REQUEST))!.y).toBeLessThan(before);
+  await app.press(card(EVENT_REQUEST) + " >> " + YES);
+  await app.wait(200);
+  expect(replies(app)).toEqual([]);
+  // A new request above pushes it down again.
+  await settle(app);
+  await app.host.send("emit", { type: "permission.asked", data: { id: "per_fx_above", sessionID: SESSIONS.post, action: "shell", resources: ["ls"] } });
+  await app.waitFor(card("per_fx_above"));
+  await app.press(card(EVENT_REQUEST) + " >> " + YES);
+  await app.wait(200);
+  expect(replies(app)).toEqual([]);
+  await settle(app);
+  await app.press(card(EVENT_REQUEST) + " >> " + YES);
+  await app.waitUntil(() => replies(app).length === 1);
+  expect(replies(app)).toEqual([{ requestID: EVENT_REQUEST, decision: "once" }]);
+});
+
+test("a formatted email shows its words, its links and pictures, and opens with exactly what is sent; a reply says so", async () => {
+  using app = await open(ENTRY, at(chat("post"), "rich"));
+  await app.waitFor("id:trustme-request-formatted");
+  for (const text of ["Send this reply?", "https://pay.example.test/42", "https://track.example.test/open.png", "This answers an earlier email, which can’t be shown here. Its id is 18f2c0a77b1e."]) expect(app.texts()).toContain(text);
+  expect(textOf(app, "id:trustme-request-formatted")).toContain("Your share");
+  expect(textOf(app, "id:trustme-request-details")).toContain("replyToMessageId: 18f2c0a77b1e");
+});
+
+test("a plain email and an event offer exactly what is sent, and another calendar and clock are named", async () => {
+  using app = await open(ENTRY, at(chat("post"), "rich"));
+  await app.waitFor("id:trustme-agent-row-house");
+  await app.press("id:trustme-agent-row-house");
+  await app.waitFor("id:trustme-request-event");
+  expect(app.texts()).toContain("If you say yes, it goes in the calendar allotment@example.test, using Sam’s Google account, with Sam as a guest.");
+  expect(textOf(app, "id:trustme-agent-preview-house")).toMatch(/, Kiritimati time\?$/);
+  await app.press("id:trustme-request-details-toggle");
+  await app.waitFor("id:trustme-request-details");
+  expect(textOf(app, "id:trustme-request-details")).toContain("calendarId: allotment@example.test");
+  using plain = await open(ENTRY, at(chat("post")));
+  await plain.waitFor("id:trustme-request-email");
+  expect(plain.shows("id:trustme-request-details")).toBe(false);
+  await plain.press("id:trustme-request-details-toggle");
+  await plain.waitFor("id:trustme-request-details");
+});
+
+test("a subagent's and an extra chat's request open from their helper, and a subagent's names its parent's person", async () => {
+  using app = await open(ENTRY, at(HOME, "inner"));
+  await app.waitFor(card(EMAIL_REQUEST) + " >> id:trustme-request-then");
+  expect(textOf(app, card(EMAIL_REQUEST) + " >> id:trustme-request-then")).toBe("If you say yes, Post sends it from Sam’s address to Jo and Priya.");
+  await app.press("id:trustme-agent-row-house");
+  await app.waitFor("id:session-screen >> " + card(EVENT_REQUEST));
+  expect((JSON.parse(app.storage()["@hoorse:app/last-route"]!) as { sessionId?: string }).sessionId).toBe(INNER.house);
+  await app.press("id:trustme-sidebar-dashboard");
+  await app.waitFor("id:trustme-waiting-open-post");
+  await app.press("id:trustme-waiting-open-post");
+  await app.waitFor("id:session-screen >> " + card(EMAIL_REQUEST));
+  // A subagent asks in the chat it works for, with no side panel beside it.
+  expect(app.count(card(EMAIL_REQUEST))).toBe(1);
+  expect((JSON.parse(app.storage()["@hoorse:app/last-route"]!) as { sessionId?: string }).sessionId).toBe(SESSIONS.post);
+});
+
+test("a turn longer than the app reads: the account is said not to be known", async () => {
+  using app = await open(ENTRY, at(chat("post"), "deep"));
+  await app.waitFor("id:trustme-request-then");
+  expect(textOf(app, "id:trustme-request-then")).toBe("If you say yes, Post sends it from the address of a Google account that isn’t known here to Jo and Priya.");
+  expect(app.texts()).toContain("A Google account that isn’t known here");
+});
+
+test("on a phone a long request has one scroll, and its buttons come into view at its end", async () => {
+  // The test driver's scroll takes seconds per screen, so each height has an email a little taller than its dock.
+  for (const [height, scenario] of [[852, "rich"], [640, "default"]] as const) {
+    using app = await open(ENTRY, at(chat("post"), scenario, { ...PHONE, height }));
+    await app.waitFor("id:trustme-request-then");
+    await app.wait(300);
+    const over = app.layout(card(EMAIL_REQUEST))!.height - app.layout("id:session-requests")!.height;
+    expect(over).toBeGreaterThan(0);
+    await app.scroll("id:session-requests", over + 40);
+    await app.wait(300);
+    const dock = app.layout("id:session-requests")!;
+    const yes = app.layout(YES)!;
+    expect(yes.y).toBeGreaterThanOrEqual(dock.y);
+    expect(yes.y + yes.height).toBeLessThanOrEqual(dock.y + dock.height + 1);
+    expect(yes.y + yes.height).toBeLessThanOrEqual(app.layout("id:message-input")!.y);
+    await settle(app);
+    await app.press(YES);
+    await app.waitUntil(() => replies(app).length === 1);
+  }
+});
+
+test("a question can go without an answer, in those words", async () => {
+  using app = await open(ENTRY, at(chat("trips")));
+  await app.waitFor("id:trustme-question-skip");
+  expect(app.texts()).toContain("Don’t answer");
+  expect(app.texts().join()).not.toContain("Skip");
 });
 
 test("a request answered on another device leaves, and nothing is sent", async () => {
@@ -171,6 +271,7 @@ test("a household chat has no tabs, pills or tool names; attach, the field and S
     const middle = (id: string) => app.layout(id)!.y + app.layout(id)!.height / 2;
     const stop = app.layout("id:message-input-stop-button")!;
     expect(Math.abs(middle("id:message-input") - (stop.y + stop.height / 2))).toBeLessThan(4);
+    expect(app.accessibility("id:message-input-stop-button")?.label).toBe("Stop helper");
     expect(app.accessibility("id:trustme-chat-more")?.label).toContain("Chats and files");
     expect(app.accessibility("id:trustme-chat-settings")?.label).toContain("ettings");
   }

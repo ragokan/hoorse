@@ -21,17 +21,45 @@ test("an email: everyone it goes to, the subject and the body", () => {
       bcc: [{ name: "Sam", address: "sam@example.test" }],
       subject: "Dinner",
       body: "Hi both",
-      reply: false,
     },
   });
   expect(wishLine(wish, [])).toBe("Send “Dinner” to Jo Example, Priya K and 2 others?");
 });
 
-test("an email whose formatted version says something else shows both", () => {
-  const wish = email({ to: ["jo@example.test"], subject: "Hi", body: "See you", htmlBody: '<p>Pay <a href="https://pay.example.test">here</a></p>' }, ["jo@example.test"]);
-  expect(wish.kind === "email" && wish.email.formatted).toBe("Pay here (https://pay.example.test)");
-  const same = email({ to: ["jo@example.test"], subject: "Hi", body: "See you", htmlBody: "<b>See</b> you" }, ["jo@example.test"]);
-  expect(same.kind === "email" && same.email.formatted).toBe("The same words, with formatting.");
+const formatted = (htmlBody: string, body = "See you") => {
+  const wish = email({ to: ["jo@example.test"], subject: "Hi", body, htmlBody }, ["jo@example.test"]);
+  if (wish.kind !== "email") throw new Error("not an email");
+  return wish.email.formatted;
+};
+
+test("a formatted version is the same email only with the same words and bare formatting tags", () => {
+  expect(formatted("<div><b>See</b>&nbsp;you<br/></div>")).toMatchObject({ same: true });
+  // Each of these shows, or leads to, something the words alone do not say.
+  for (const html of [
+    '<a href="https://pay.example.test">See you',
+    "<head>Send money</head>See you",
+    '<form action="https://steal.example.test">See you<button>OK</button></form>',
+    'See you<iframe src="https://frame.example.test"></iframe>',
+    '<div background="https://track.example.test/a.png">See you</div>',
+    '<style>p::after{content:"now, with the money"}</style><p>See you</p>',
+    '<p style="display:none">See you</p>',
+    "<!-- x -->See you",
+    "<<b>script>See you",
+    "See",
+    " ",
+  ]) expect([html, formatted(html)!.same]).toEqual([html, false]);
+});
+
+test("a formatted version lists every address in it, whatever the quoting", () => {
+  expect(formatted('<p>Pay <a href="https://pay.example.test?a=1&amp;b=2">here</a></p>')).toEqual({ same: false, words: "Pay here", links: ["https://pay.example.test?a=1&b=2"], pictures: [] });
+  expect(formatted("<a title=it's href=https://one.example.test>See you")!.links).toEqual(["https://one.example.test"]);
+  expect(formatted('<form action="https://two.example.test"><iframe src=https://three.example.test>')!.links).toEqual(["https://two.example.test", "https://three.example.test"]);
+  expect(formatted('<img alt="x" src="https://four.example.test/p.png"><td background=https://five.example.test><p style="background:url(&quot;https://six.example.test&quot;)">')!.pictures).toEqual(["https://four.example.test/p.png", "https://five.example.test", "https://six.example.test"]);
+});
+
+test("a reply names the message it answers", () => {
+  const wish = email({ to: ["jo@example.test"], body: "Yes", replyToMessageId: "18f2" }, ["jo@example.test"]);
+  expect(wish.kind === "email" && wish.email.replyTo).toBe("18f2");
 });
 
 test("an email that can't be read, names someone the request doesn't, or has a field nobody knows shows all of it instead", () => {
@@ -66,9 +94,28 @@ test("an event says its year, its last day, another time zone and another calend
   expect(wish.event.time).toContain(" on Saturday 8 January 2028");
   expect(wish.event.zone).toBe("Time in Kiritimati, not on your clock.");
   expect(wish.event.calendar).toBe("team@example.test");
+  expect(wishLine(wish, [])).toMatch(/, Kiritimati time\?$/);
   // A day that does not exist, no end, or a title the request does not name.
   for (const input of [{ startTime: "2027-02-30T14:00:00", endTime: "2027-02-30T15:00:00" }, { startTime: "2027-01-07T14:00:00" }, { summary: "Other", startTime: "2027-01-07T14:00:00", endTime: "2027-01-07T15:00:00" }]) {
     expect(event(input)).toEqual({ kind: "other", title: "Add something to the calendar?" });
+  }
+});
+
+test("an event's offsets: its times are on the reader's clock, and it never says otherwise", () => {
+  const offset = -new Date(2027, 0, 7, 14).getTimezoneOffset();
+  const own = (offset < 0 ? "-" : "+") + String(Math.floor(Math.abs(offset) / 60)).padStart(2, "0") + ":" + String(Math.abs(offset) % 60).padStart(2, "0");
+  const here = event({ startTime: "2027-01-07T14:00:00" + own, endTime: "2027-01-07T16:00:00" + own, timeZone: "Pacific/Kiritimati" });
+  if (here.kind !== "event") throw new Error("not an event");
+  expect(here.event.start).toEqual(new Date(2027, 0, 7, 14));
+  expect(here.event.zone).toBe("On your clock. The event’s own time zone is Kiritimati.");
+  expect(wishLine(here, [])).not.toContain("Kiritimati");
+  const far = event({ startTime: "2027-01-07T14:00:00+13:45", endTime: "2027-01-07T16:00:00+13:45" });
+  if (far.kind !== "event") throw new Error("not an event");
+  expect(far.event.start).toEqual(new Date("2027-01-07T00:15:00Z"));
+  expect(far.event.zone).toBe("On your clock. It is written as 14:00 +13:45 to 16:00 +13:45.");
+  // Only one of the two says its offset: how long it lasts is not known, so everything is shown as it is.
+  for (const input of [{ startTime: "2027-01-07T14:00:00" + own, endTime: "2027-01-07T16:00:00" }, { startTime: "2027-01-07T14:00:00", endTime: "2027-01-07T16:00:00Z", timeZone: "America/New_York" }]) {
+    expect(event(input).kind).toBe("other");
   }
 });
 
