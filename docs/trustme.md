@@ -18,7 +18,9 @@ Trustme's app code lives in `packages/app/src/trustme/` and is reached only thro
 Shared code reads `trustme?.…` once, where a module loads (theme presets, the desktop profile, deep link schemes,
 local daemon discovery); never in a render or an event path. Keep Trustme's values in `index.ts`, so Hoorse's bundle
 holds none of them. A test of Trustme's own code imports `src/trustme/index.ts` directly, since test runs resolve the
-stub.
+stub. `src/ui/tokens.ts` imports `index.ts`, so nothing `index.ts` imports statically may import `src/ui`: load such a
+module with `import()`, or the app crashes at start with "Cannot access … before initialization". Only a built Trustme
+shows it, so run `trustme/web/web.test.ts` after a change there.
 
 `packages/app/scripts/check-release-bundle.mjs` (CI's release bundle job) builds both: Hoorse's bundle fails with any
 `src/trustme/` module but the stub, or with the marker string `index.ts` holds, and Trustme's bundle fails without
@@ -59,8 +61,11 @@ Command Center (`ResultMarkSlot`, which draws its children in Hoorse).
 | Idle, and Unknown (host away) | lying down, eyes closed              |
 | Done                          | outline only                         |
 
-- `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard can't show two faces for
-  one agent. The shape carries it, and the label names it with `agentStateLabel`.
+- Every screen reads agents from one store, `trustmeAgents(host)` (`agents/store.ts`), the only reader of
+  `trustme.agents.list`. `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard
+  can't show two faces for one agent. The shape carries it, and the label names it with `agentStateLabel`.
+- "Needs you" is the daemon's count per agent, `activity.needsYou`: the Dashboard's badge adds them up and an agent's row
+  shows its own, at least one while the live chat asks, failed or hit a usage limit. Counting the Inbox's items instead would make them differ.
 - A place with no state (the picture picker, Archived agents) shows Idle. Done would show too little of the colour being picked.
 - The body is the colour picked in the agent's settings. The daemon still draws the old glyph tile from it as the
   OpenCode project icon; the app knows that PNG by its header (`DRAWN_TILE`) and shows the face. A picture someone
@@ -80,7 +85,9 @@ isolation of opencode-improved's `openCodeEnvironment` (its own HOME, four XDG r
 from a URL, both from Trustme's own Hoorse checkout: opencode-improved (`packages/oc-plugin`) and `trustme/opencode-plugin`.
 The host's live checkout, the one its coding OpenCode loads, can move to another commit or OpenCode version without
 changing what Trustme loads; a Trustme update moves both plugins together. `experimental.subagent_depth: 1` keeps one
-level of subagents.
+level of subagents. Put a new model or setting in that generator: `bootstrap.ts` writes the whole file from it, and an
+entry added to the live config by hand is gone after the next run. Provider keys are safe, since the generator reads them
+from `<root>/providers.json`.
 
 Only one OpenCode on a host may own the Claude pool ([accounts](accounts.md)). The instance sets
 `OPENCODE_IMPROVED_CC_PROXY_OWNER=0` and gives opencode-improved a cc-proxy root of its own whose `config.json` names
@@ -89,7 +96,8 @@ that root's `secrets/` at install; the generator never copies secrets.
 
 `trustme/opencode-plugin` is the one Trustme plugin. It adds the `trustme` Agent and makes it the default, keeps
 Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen as the only models of OpenCode's `google` provider (named "Gemini AI"
-in the instance config; 2.5.1 has no provider whitelist, so the plugin removes the others) and hides other providers' image models. A picture an agent asks
+in the instance config; 2.5.1 has no provider whitelist, so the plugin removes the others) and hides other providers' image models. OpenCode
+applies a model the config declares (`providers.<id>.models`) after the plugin, so that list doesn't hold one back. A picture an agent asks
 for without a path goes to the agent's `images/` folder: OpenCode would put it in its temp folder, which the agent can
 only read after asking the household for outside access, and which temp cleanup empties. The plugin
 imports only types, so OpenCode loads it from Trustme's checkout with no install. A test keeps it out of
@@ -97,7 +105,9 @@ imports only types, so OpenCode loads it from Trustme's checkout with no install
 
 Settings sets what the household pays for without anyone reading it back. A provider key from Settings → Providers goes to
 `<root>/providers.json` and to the instance's `opencode.json` (`providers.<id>.settings.apiKey`), which OpenCode reloads
-on change; no reply carries a key, and a provider's Test is a free call. Each person connects their own Google account
+on change; none of Trustme's replies carries a key, and a provider's Test is a free call. OpenCode's own `model.list` and
+`provider.list` replies do carry it: never print one. The app and members read opencode-improved's `catalog.*` instead,
+which leaves the settings out. Each person connects their own Google account
 for the plugin's Gmail and Calendar tools: the daemon starts the OAuth flow with the host's client
 (`<root>/google/client.json`, also used by `trustme/instance/google.ts`) and takes Google's answer at the client's
 redirect address on the tunnel host, from the same person's browser.
@@ -247,11 +257,13 @@ internet, and connects to exactly that address, for every redirect too, so a nam
 the home network. Its HTML-to-Markdown is Bun's `HTMLRewriter`. `generate_image` takes no web
 addresses, since OpenCode downloads those on the host and follows their redirects unchecked; the agent downloads the
 picture in its computer and passes the file. A tool the plugin doesn't list is refused, so a new tool stays off until
-someone checks where it reaches. OpenCode puts a plugin's tool in code mode unless it sets `codemode: false`, so
-`src/settings/index.ts` sets it for every tool it registers; `files.harness.test.ts` checks what the model is offered,
-since the fake model can call a tool it was never given. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
+someone checks where it reaches. OpenCode puts a plugin's tool in code mode unless it sets `codemode: false`, and agents
+don't have that, so `src/settings/index.ts` sets it for every tool it registers. Test a new tool by the tools in the
+model's request (`model.requests[].body`), as `files.harness.test.ts` does: the fake model can call one it was never
+offered, and two dozen were unreachable once while every test passed. `automation` and code mode (`execute`) aren't listed, so an agent can't schedule
 anything or run a script on the host; people make schedules in the app. `sandbox.harness.test.ts` holds this against a
-real OpenCode.
+real OpenCode. Its first test needs a real smolvm, so the gate skips it: before a Trustme release, run it with
+`TRUSTME_SMOLVM=<path>` on a Mac that has one. In 0.1.8 it alone found that `webfetch` failed on every public page.
 
 ## Memory
 
@@ -531,8 +543,10 @@ none live in this repository. The early deploy's UI is Hoorse's own projects-as-
 builder Agent screens are separate tracks.
 
 In a browser a GenUI widget card loads the daemon's sealed `/genui/frame` by URL, on the page's own origin. A page
-given as HTML would inherit the shell's `script-src 'self'` and lose NSH's bridge when the frame writes the widget in
-([MEMORY.md](../MEMORY.md)). The card names that origin through `allowOrigin`; the frame's messages reach the player's
+given as HTML would inherit the shell's `script-src 'self'` and lose NSH's bridge: when the frame writes the widget in with
+`document.write`, the web player takes that for a new load, opens a new bridge port and closes the old one, and the
+page's `window.nsh.postMessage` reaches nothing. On the Mac and phones the bridge survives it, so there the page is given
+as HTML. The card names that origin through `allowOrigin`; the frame's messages reach the player's
 page tagged with the card's own tag. The web frames tests load the frame from `trustme/daemon/genui/dev-frame-server.ts`
 instead, as NSH's dev server has no `/genui/frame`.
 
@@ -548,6 +562,8 @@ widget frames alone. Hoorse carries it because both builds and the tests share o
 `scripts/package-mobile.sh {android,ios-device,ios-simulator} --trustme` take `--beta-build N` to follow the beta train;
 without it they carry Hoorse's version and build. Mac and iOS icons are the Icon Composer documents under
 `assets/images/trustme/` ([icon rules](../UPDATE.md#hoorse-beta)); Android's adaptive and monochrome icons come from the manifest.
+The Mac and phone apps have the household's server built in, as the only host row for it: `HostRegistry` loads that row first and
+drops any other saved one with its server id, password included.
 
 Trustme's Android notification icon and colour are in `ext/hoorse-push`: `android/build-res.sh` builds
 `android/libs/hoorse-push-res.aar` (Hoorse's) and `android/libs/trustme-push-res.aar`, both defining drawable
@@ -555,7 +571,7 @@ Trustme's Android notification icon and colour are in `ext/hoorse-push`: `androi
 AAR; the Trustme channel manifest (`scripts/channel.mjs`) lists its own first in `android.libraries`, and an app's library
 wins over a crate's for a resource of one name, so Trustme's APK gets Trustme's. There are no manifest placeholders: the
 shared test host that `nsh test --target android` installs reads no app's `nsh.json` and leaves them empty, which `aapt2`
-rejects. `HoorsePush.java` reads those manifest meta-data resource ids for both FCM's background display and its foreground
+rejects, and NSH has neither a default for a placeholder nor `tools:replace`. `HoorsePush.java` reads those manifest meta-data resource ids for both FCM's background display and its foreground
 builder, so no channel colour is hardcoded; `android/build-glue.sh` rebuilds the jar. `scripts/channel.test.mjs` checks
 the AAR contents, the colour values and the wiring. The Android package script compares the installed package's signing certificate
 before any Trustme install-over and never uninstalls; iOS device builds are never installed by the script.
