@@ -31,7 +31,7 @@ async function submitLinked(
   options?: { signal: AbortSignal; admitFirst?: QueueFirst },
 ): Promise<unknown> {
   // The skill catalog is read only for a message with a `$word` to check.
-  const skills = needsSkillCatalog(submission.text) ? await host.listSkills(directory ?? "", options?.signal) : [];
+  const skills = needsSkillCatalog(submission.text) ? await host.api.listSkills(directory ?? "", options?.signal) : [];
   const route = routeNativeSubmission(submission.text, skills);
   const sessionID = submission.sessionID;
   if (options?.admitFirst) {

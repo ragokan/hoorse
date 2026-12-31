@@ -12,12 +12,12 @@ export interface SkillEntry {
 
 /** The `/` list's native rows (`command.list`). */
 export async function listCommandEntries(host: HostStore, directory: string, signal?: AbortSignal): Promise<CommandEntry[]> {
-  const commands = await host.listCommands(directory, signal);
+  const commands = await host.api.listCommands(directory, signal);
   return commands.map((entry) => ({ name: entry.name, description: entry.description }));
 }
 
 /** The `$` list's rows (`skill.list`). */
 export async function listSkillEntries(host: HostStore, directory: string, signal?: AbortSignal): Promise<SkillEntry[]> {
-  const skills = await host.listSkills(directory, signal);
+  const skills = await host.api.listSkills(directory, signal);
   return skills.map((skill) => ({ id: skill.id, name: skill.name, ...(skill.description !== undefined ? { description: skill.description } : {}) }));
 }

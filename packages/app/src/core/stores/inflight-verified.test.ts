@@ -7,7 +7,7 @@
 // delta-as-came form.
 import { isMessagePage, pageShows, readyFixtureCore, startStreamingStep, STREAMING_REPLY, streamingAt, until } from "../fixtures/test-helpers";
 import { expect, test } from "nsh/test";
-import { fixtureIds, type FakeTransport } from "../fixtures";
+import { fixtureIds } from "../fixtures";
 import type { AssistantContent, AssistantMessage, MessageInfo } from "../types";
 import type { SessionTimeline } from "./session-timeline";
 import { inflightScan } from "./inflight-text";

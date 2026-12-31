@@ -4,7 +4,7 @@ import { compareText } from "./collate";
 import { FallbackSegmenter, installIntlFallbacks } from "./intl";
 import { MAX_OPENCODE_RESPONSE_BYTES } from "@hoorse/protocol/opencode/tool-attachment";
 import { OpenCodeApi, errorMessage, type KeptAnswer } from "./api";
-import { FakeTransport, buildFixture, createFixtureCore, fixtureIds, fixtureTransport } from "./fixtures";
+import { FakeTransport, buildFixture, createFixtureCore, fixtureIds } from "./fixtures";
 import { loadStoredOriginal } from "./media";
 import { formatTimeOfDay, formatUpdatedAt } from "./time";
 import { BETA_DATA_DIR_NAME, channelOfDataDir } from "./native/app-channel";

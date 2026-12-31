@@ -10,7 +10,6 @@ import type {
   Agent,
   AgentAttachment,
   CatalogModel,
-  CatalogProject,
   CommandInfo,
   FsEntry,
   InboxDelivery,

@@ -32,13 +32,11 @@ import {
 import type {
   AgentAttachment,
   CatalogProject,
-  CommandInfo,
   FormAnswer,
   FsEntry,
   InboxDelivery,
   PermissionRule,
   SkillAttachment,
-  SkillInfo,
   FormInfo,
   InboxItem,
   MessageInfo,
@@ -1841,11 +1839,6 @@ export class HostStore {
     return perSession(this.jobReads, sessionID, () => new SessionBackgroundJobs(this, sessionID));
   }
 
-  /** Reads a session's jobs again (the app's `refreshBackgroundJobs`; Retry). */
-  refreshBackgroundJobs(sessionID: string): Promise<void> {
-    return this.jobReads.get(sessionID)?.refresh() ?? Promise.resolve();
-  }
-
   /**
    * The children a parent's running subagent jobs launched: a child counts as working while
    * its job runs. Tracked over `backgroundJobs(parentID)`, which the caller retains; empty
@@ -2881,11 +2874,6 @@ export class HostStore {
    */
   private readonly created: CreatedSessions<SessionInfo> = createdSessions();
 
-  /** Whether a not-found read for this session is still inside its just-created grace window. */
-  createdRecently(sessionID: string): boolean {
-    return this.created.recent(sessionID);
-  }
-
   /**
    * A session-scoped read that repeats while a just-created session answers not found
    * (opencode/index.ts `readCreatedSession`): believed again once the window passes.
@@ -3007,10 +2995,6 @@ export class HostStore {
     });
     if (item && typeof item === "object" && "id" in item) this.timelines.get(sessionID)?.timeline.admit(item);
     return item;
-  }
-
-  abort(sessionID: string) {
-    return this.api.interrupt(sessionID);
   }
 
   /**
@@ -3706,16 +3690,6 @@ export class HostStore {
   }
 
   // ---- composer: commands, skills, files, queued prompts, permissions ----
-
-  /** The folder's slash commands (`command.list`). */
-  listCommands(directory: string, signal?: AbortSignal): Promise<CommandInfo[]> {
-    return this.api.listCommands(directory, signal);
-  }
-
-  /** The folder's skills (`skill.list`). */
-  listSkills(directory: string, signal?: AbortSignal): Promise<SkillInfo[]> {
-    return this.api.listSkills(directory, signal);
-  }
 
   /**
     * The folder's commands and skills for a view that reads them now (agent-commands `AgentCommandsProvider`'s query,

@@ -386,7 +386,6 @@ describe("created session", () => {
     const { core, host, fake } = await readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
     const session = await host.createSession({ directory: "/Users/me/code/fixture-app" });
     expect(host.session(session.id)?.id).toBe(session.id);
-    expect(host.createdRecently(session.id)).toBe(true);
 
     // The lagging host answers the next two session reads with a 404, then catches up.
     let misses = 2;

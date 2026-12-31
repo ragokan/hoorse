@@ -4,7 +4,6 @@ import { createTailStore, sweepTails, TAIL_AGE_MS, TAIL_CHARS, TAIL_ENTRIES, TAI
 import { memoryTailStorage, deviceTailStorage, PHONE_TAIL_CHARS } from "./tail-storage";
 import { createFixtureCore, fixtureIds, fixtureTransport, FakeLink } from "../fixtures";
 import { testProject, testSession, until } from "../fixtures/test-helpers";
-import { createCore } from "../core";
 import { HostStore } from "../stores/host-store";
 import type { HostEntry } from "../hosts/registry";
 import { boundReplica, createReplicaStore, REPLICA_CATALOG, REPLICA_CHARS, replicaDataKey, sweepReplicas, type CachedReplica } from "./replica-store";

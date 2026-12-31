@@ -76,7 +76,7 @@ describe("background jobs", () => {
     fake.frame({ type: "reset", reason: "restart" });
     await until(() => listReads() > reads, "the re-read");
     await until(() => jobs.state().phase === "ready", "the re-read list");
-    await host.refreshBackgroundJobs(id);
+    await jobs.refresh();
     release();
   });
 
