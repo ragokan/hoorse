@@ -400,6 +400,7 @@ An agent can draw a checklist, and a tick on it is everyone's who sees the agent
   reads of a chat that has ticks; every other read passes through untouched.
 - `trustme.genui.ticked` carries the agent's folder as its location, which holds it to the people who see that agent.
 - A person who can't see the agent gets the same answer as for a chat that doesn't exist.
+- A file that is empty or cut off counts as no ticks, so its chat still opens. One chat keeps at most 256 KB of them.
 - The file goes with its chat. Restoring a deleted agent by hand brings its lists back unticked.
 
 ## Showing pictures

@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { type GenuiTickInput, withGenuiTick } from "../../../packages/protocol/src/trustme/genui";
 import { isSessionId } from "../../../packages/server/src/opencode/scope";
 import { type Json, readJson, record, writeJson } from "../agent-settings-files";
+import { AgentError } from "../agents";
 
 export const GENUI_TICKED_EVENT = "trustme.genui.ticked";
+/** The most one chat keeps: thousands of ticks. Every read of its messages reads the file. */
+const MAX_BYTES = 256 * 1024;
 const MESSAGE_READ = /^\/api\/session\/(ses_[A-Za-z0-9]+)\/message(?:\/[^/]+)?$/;
 
 const within = (value: unknown, max: number): value is string =>
@@ -27,12 +30,21 @@ export class Ticks {
     return join(this.root, "daemon", "ticks", `${sessionID}.json`);
   }
 
+  /** A file that is empty or cut off has no ticks: they must never keep a chat from opening. */
+  private read(sessionID: string): Json {
+    try {
+      return readJson(this.file(sessionID));
+    } catch {
+      return {};
+    }
+  }
+
   save({ sessionId, partId, key, checked }: GenuiTickInput) {
-    const saved = readJson(this.file(sessionId));
-    writeJson(this.file(sessionId), {
-      ...saved,
-      [partId]: { ...record(saved[partId]), [key]: checked },
-    });
+    const saved = this.read(sessionId);
+    const next = { ...saved, [partId]: { ...record(saved[partId]), [key]: checked } };
+    if (Buffer.byteLength(JSON.stringify(next, null, 2)) >= MAX_BYTES)
+      throw new AgentError("This chat has too many ticks to keep another one.");
+    writeJson(this.file(sessionId), next);
   }
 
   forget(sessionID: string) {
@@ -47,7 +59,7 @@ export class Ticks {
 
   /** OpenCode's answer to a message read (`{ data: message | message[] }`) with the chat's ticks. */
   addTo(sessionID: string, body: unknown): unknown {
-    const saved = readJson(this.file(sessionID));
+    const saved = this.read(sessionID);
     const ticked = (message: unknown) => {
       const row = record(message);
       if (!row || !Array.isArray(row.content)) return message;

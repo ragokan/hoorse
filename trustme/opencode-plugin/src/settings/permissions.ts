@@ -42,7 +42,10 @@ export function holdToSettings(
  * after its hooks are gone, so from then on nothing they ask for is allowed: not a call that comes later, and not one
  * whose answer was on its way.
  */
-export function refuseOnceUnloaded(ctx: Plugin.Context): { ctx: Plugin.Context; unload(): void } {
+export function refuseOnceUnloaded(ctx: Plugin.Context): {
+  ctx: Plugin.Context;
+  unload: () => void;
+} {
   let unloaded = false;
   const check = () => {
     if (unloaded) throw new Error(UNLOADED);
