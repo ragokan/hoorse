@@ -15,6 +15,7 @@ import { trustmeSettingsNav } from "../settings/nav";
 import { registerTrustmeSettings } from "../settings/register";
 import { registerDrawerBack } from "../web/drawer-back";
 import { registerPageColor } from "../web/page-color";
+import { takeAgentModel } from "./settings/chat-model";
 import { registerShareOverlay } from "./share";
 import { TrustmeSidebar } from "./sidebar";
 import { trustmeAgents } from "./store";
@@ -31,6 +32,7 @@ export function registerTrustme(core: Core): () => void {
   currentCore = core;
   householdChrome.set({
     ...TRUSTME_CHROME,
+    chatRestored: takeAgentModel,
     composerPlaceholder: (hostId, directory) => {
       const name = agentTitle(hostId, directory);
       return name ? "Message " + name : TRUSTME_CHROME.composerPlaceholder(hostId, directory);

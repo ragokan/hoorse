@@ -84,6 +84,17 @@ test("saving another thinking level moves the helper's chats to it, and only tho
   expect(Object.keys(moved(half)).sort()).toEqual(Object.keys(chats).sort());
 });
 
+test("a chat still on another model can be moved with nothing else to save", async () => {
+  using app = await open(ENTRY, at("stray"));
+  await app.waitFor("id:trustme-settings-strays");
+  expect(app.enabled("id:trustme-settings-save")).toBe(true);
+  await app.press("id:trustme-settings-save");
+  await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
+  // Only that chat moves, and the settings are not written again.
+  expect(JSON.parse(app.storage()[CALLS_KEY + "-models"]!)).toEqual({ [fixtureIds.needsPermission]: { providerID: "claude-agent", id: "claude-sonnet-5-6", variant: "high" } });
+  expect(lastCall(app, "trustme.agent.update")).toBeUndefined();
+});
+
 test("the owner shares per person at once and archives after confirming", async () => {
   const app = await open(ENTRY, at("owner"));
   await app.waitFor("id:trustme-settings-dialog");
