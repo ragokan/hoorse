@@ -28,6 +28,11 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+async function until(done: () => boolean) {
+  for (const end = Date.now() + 30_000; !done(); await Bun.sleep(20))
+    if (Date.now() > end) throw new Error("It never came to that");
+}
+
 function put(file: string, text: string, mode = 0o600) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text, { mode });
@@ -81,10 +86,11 @@ function host(broken: { plugin?: true; config?: true } = {}) {
   const next = commit(
     "next",
     broken.plugin ? 'throw new Error("broken");\n' : "export {};\n",
-    `import { appendFileSync, writeFileSync } from "node:fs";
+    `import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 const up = Bun.spawnSync(["launchctl", "print", "gui/0/${OPENCODE}"]).exitCode === 0;
 appendFileSync(${JSON.stringify(log)}, up ? "launcher, with OpenCode running\\n" : "config\\n");
 if (up) process.exit(3);
+while (existsSync(${JSON.stringify(join(home, "hold-bootstrap"))})) await Bun.sleep(20);
 writeFileSync(${JSON.stringify(configFile)}, JSON.stringify({ from: "next", apiKey: "secret" }, null, 1));
 ${broken.config ? "process.exit(1);" : ""}
 process.exit(Bun.spawnSync(["launchctl", "bootstrap", "gui/0", ${JSON.stringify(agent)}]).exitCode);
@@ -134,16 +140,43 @@ esac\n`,
   );
   put(
     join(home, ".cache/hoorse/tools/bun-9.9.9/bun"),
-    `#!/bin/sh\ncase "$1" in install|run) exit 0 ;; esac\nexec ${process.execPath} "$@"\n`,
+    `#!/bin/sh
+case "$1" in
+  install)
+    : >${home}/installing
+    while [ -e ${home}/hold-install ]; do /bin/sleep 0.05; done
+    [ ! -e ${home}/no-install ]; exit ;;
+  run) exit 0 ;;
+esac
+exec ${process.execPath} "$@"\n`,
     0o755,
   );
   for (const label of [OPENCODE, DAEMON]) put(join(state, "running", label), "1");
 
-  const update = (mode: string, ...more: string[]) => {
+  /** The build's folder names its commit and has the sums of its files. */
+  const pack = () => {
+    put(join(home, "new/commit"), next);
+    const sums = "find . -type f ! -name SHA256SUMS -print0 | xargs -0 shasum -a 256 >SHA256SUMS";
+    if (run(["sh", "-c", sums], { cwd: join(home, "new"), env }).code !== 0) throw new Error(sums);
+  };
+  pack();
+
+  const command = (mode: string, more: string[]) => {
     const files = ["--web", join(home, "new/web"), "--daemon", join(home, "new/daemon")];
     const file = join(import.meta.dir, "update.sh");
-    const result = run(["zsh", "-f", file, mode, "--commit", next, ...files, ...more], { env });
+    return ["zsh", "-f", file, mode, "--commit", next, ...files, ...more];
+  };
+  const update = (mode: string, ...more: string[]) => {
+    const result = run(command(mode, more), { env });
     return { code: result.code, out: result.stdout + result.stderr };
+  };
+  const start = (mode: string) => {
+    const child = Bun.spawn(command(mode, []), { env, stdout: "pipe", stderr: "ignore" });
+    return {
+      exited: child.exited,
+      kill: (signal: NodeJS.Signals) => child.kill(signal),
+      closeOutput: () => void child.stdout.cancel(),
+    };
   };
   return {
     home,
@@ -151,7 +184,10 @@ esac\n`,
     old,
     next,
     git,
+    pack,
     update,
+    start,
+    log: () => readFileSync(join(root, "backups", `${next.slice(0, 9)}.log`), "utf8"),
     head: () => git("rev-parse", "HEAD"),
     events: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
     /** What the host runs: its config, daemon and web shell. */
@@ -193,6 +229,7 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
     const failing = host({ config: true });
     const daemon = host();
     put(join(daemon.home, "new/daemon"), "broken daemon", 0o755);
+    daemon.pack();
     for (const h of [failing, daemon]) {
       const result = h.update("go");
       expect([result.code, result.out]).toEqual([1, expect.stringContaining("ROLLED BACK")]);
@@ -218,9 +255,10 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
 
   test("check and rehearse change nothing, and a commit can come in a bundle", () => {
     const h = host();
-    const bundle = join(h.home, "next.bundle");
+    const bundle = join(h.home, "new/next.bundle");
     h.git("branch", "release", h.next);
     h.git("bundle", "create", "-q", bundle, "release", `^${h.old}`);
+    h.pack();
     h.git("branch", "-D", "release", "main");
     h.git("reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all");
     h.git("gc", "-q", "--prune=now");
@@ -240,6 +278,7 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
   test("a daemon signed by someone else, a changed checkout or a wrong option is refused", () => {
     const h = host();
     put(join(h.home, "new/daemon"), "unsigned", 0o755);
+    h.pack();
     expect(h.update("go")).toEqual({ code: 3, out: expect.stringContaining("isn't signed") });
     const changed = host();
     cpSync(join(changed.home, "new/web"), join(changed.root, "hoorse/extra"), { recursive: true });
@@ -252,5 +291,87 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
       code: 3,
       out: expect.stringContaining("no backup"),
     });
+  });
+
+  test("a dropped connection doesn't stop go, and an interruption goes back by itself", async () => {
+    for (const signal of ["SIGHUP", "SIGTERM"] as const) {
+      const h = host();
+      put(join(h.home, "hold-bootstrap"), "");
+      const { exited, kill, closeOutput } = h.start("go");
+      await until(() => h.events().includes("config"));
+      if (signal === "SIGHUP") closeOutput();
+      kill(signal);
+      rmSync(join(h.home, "hold-bootstrap"));
+      expect(await exited).toBe(signal === "SIGHUP" ? 0 : 1);
+      expect(h.now()).toEqual(signal === "SIGHUP" ? NEXT : OLD);
+      expect(h.head()).toBe(signal === "SIGHUP" ? h.next : h.old);
+      expect(h.events().at(-1)).toContain("start:");
+      expect(h.log()).toContain(signal === "SIGHUP" ? "RESULT: OK" : "ROLLED BACK");
+    }
+    // Before anything was restarted, an interruption leaves the host as it was.
+    const early = host();
+    put(join(early.home, "hold-install"), "");
+    const { exited, kill } = early.start("go");
+    await until(() => existsSync(join(early.home, "installing")));
+    kill("SIGTERM");
+    rmSync(join(early.home, "hold-install"));
+    expect(await exited).toBe(3);
+    expect([early.head(), early.now(), early.events()]).toEqual([early.old, OLD, []]);
+  });
+
+  test("a rollback whose install fails still starts OpenCode and the old daemon, and says so", () => {
+    const h = host();
+    expect(h.update("go").code).toBe(0);
+    put(join(h.home, "no-install"), "");
+    const back = h.update("rollback");
+    expect([back.code, back.out]).toEqual([1, expect.stringContaining("bun install failed")]);
+    expect(back.out).toContain("ROLLBACK FAILED in part");
+    expect(back.out).toContain("OpenCode up");
+    expect(h.now()).toEqual(OLD);
+    expect(h.events().at(-1)).toBe("start: checkout old, config old");
+  });
+
+  test("when the old checkout doesn't come back either, go names the backup and fails", () => {
+    const h = host();
+    put(join(h.home, "no-install"), "");
+    const gone = h.update("go");
+    const backup = join(h.root, "backups", h.next.slice(0, 9));
+    expect([gone.code, gone.out]).toEqual([
+      1,
+      expect.stringContaining(`what was there is in ${backup}`),
+    ]);
+    expect(gone.out).toContain("the old checkout didn't come back");
+    expect(existsSync(join(backup, "complete"))).toBe(true);
+    expect(h.events()).toEqual([]);
+  });
+
+  test("a backup that was cut off blocks nothing", () => {
+    const h = host();
+    put(join(h.root, "backups", h.next.slice(0, 9), "commit"), h.old);
+    expect(h.update("rollback").code).toBe(3);
+    expect(h.update("go").code).toBe(0);
+    expect(h.now()).toEqual(NEXT);
+    expect(h.update("go")).toEqual({ code: 3, out: expect.stringContaining("tried before") });
+  });
+
+  test("files of another build, or changed ones, are refused", () => {
+    const other = host();
+    put(join(other.home, "new/commit"), other.old);
+    expect(other.update("check")).toEqual({
+      code: 1,
+      out: expect.stringContaining("doesn't name"),
+    });
+    const changed = host();
+    put(join(changed.home, "new/web/sw.js"), "another");
+    const extra = host();
+    put(join(extra.home, "new/web/extra.js"), "extra");
+    for (const h of [changed, extra])
+      expect(h.update("go")).toEqual({ code: 3, out: expect.stringContaining("SHA256SUMS") });
+    const bundled = host();
+    const bundle = join(bundled.home, "new/old.bundle");
+    bundled.git("branch", "-f", "main", "main~1");
+    bundled.git("bundle", "create", "-q", bundle, "main");
+    bundled.pack();
+    expect(bundled.update("check", "--bundle", bundle).out).toContain("doesn't hold");
   });
 });

@@ -7,9 +7,11 @@
 #   update.sh go       --commit SHA --web DIR --daemon FILE [--bundle FILE] [--hostname HOST]
 #   update.sh rollback --commit SHA                                           back to what `go` replaced
 #
-# `go` backs up first, and goes back by itself when OpenCode or the daemon doesn't come up. OpenCode is stopped before
-# its config changes, in both directions: it rereads opencode.json by itself, and an older plugin leaves it to the old
-# config to ask before mail is sent.
+# The built files come in one folder: the daemon, the web shell and the bundle, with the build's `commit` and a
+# SHA256SUMS of every file. `go` backs up first, and goes back by itself when OpenCode or the daemon doesn't come up, or
+# on Ctrl-C. A dropped SSH connection stops neither `go` nor `rollback`: both keep a log in <root>/backups. OpenCode is
+# stopped before its config changes, in both directions: it rereads opencode.json by itself, and an older plugin leaves
+# it to the old config to ask before mail is sent.
 #
 # Exit codes: 0 ok, 1 failed or blocked, 2 usage, 3 stopped with nothing changed.
 set -u -o pipefail; umask 077
@@ -26,7 +28,7 @@ NEW=${opt[commit]:-}; [[ $NEW =~ '^[0-9a-f]{40}$' ]] || usage
 [[ $MODE == rollback || ( -n ${opt[web]:-} && -n ${opt[daemon]:-} ) ]] || usage
 
 ROOT=${opt[root]:A}; CO=$ROOT/hoorse; BIN=$ROOT/bin/trustme-daemon; BK=$ROOT/backups/${NEW[1,9]}
-BUNDLE=${opt[bundle]:+${opt[bundle]:A}}
+BUNDLE=${opt[bundle]:+${opt[bundle]:A}}; FILES=${opt[daemon]:+${opt[daemon]:A:h}}
 DAEMON=com.ragokan.trustme-daemon; OPENCODE=com.ragokan.trustme-opencode; DOMAIN=gui/$UID
 AGENT=$HOME/Library/LaunchAgents/$OPENCODE.plist
 # What bootstrap.ts writes, under the root.
@@ -43,8 +45,34 @@ idle() { (cd $CO && $(bun_of $CO) trustme/install/precheck.ts --root $ROOT --wai
 configure() { (cd $CO && $(bun_of $CO) trustme/install/bootstrap.ts --root $ROOT); }
 clean() { [[ -z $(git --no-optional-locks -C $1 status --porcelain) ]]; }
 
+# Prints to the log and the terminal through a tee that outlives the terminal.
+log() {
+  local pipe=$(mktemp -u $ROOT/backups/pipe.XXXXXX) file=$ROOT/backups/${NEW[1,9]}.log
+  trap '' HUP
+  mkfifo $pipe || exit 1
+  (trap '' INT TERM PIPE; exec tee -a $file <$pipe) &
+  tee=$!
+  exec >$pipe 2>&1
+  rm -f $pipe
+  zshexit() { exec >&- 2>&-; wait $tee; }
+  say "$MODE $NEW, log $file"
+}
+
+# The files are one build of this commit: nothing in a binary or the web shell names it.
+built() {
+  local file
+  [[ -f $FILES/commit && $(<$FILES/commit) == $NEW ]] || { say "BLOCK: $FILES/commit doesn't name this commit"; return 1; }
+  for file in ${opt[web]:A} $BUNDLE; do
+    [[ $file == $FILES/* ]] || { say "BLOCK: $file isn't in $FILES"; return 1; }
+  done
+  (cd $FILES && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 &&
+    diff <(find . -type f ! -name SHA256SUMS | sort) <(cut -c 67- SHA256SUMS | sort) >/dev/null) ||
+    { say "BLOCK: the files in $FILES don't match SHA256SUMS"; return 1; }
+}
+
 check() {
   local bad=0
+  built || bad=1
   [[ -f ${opt[web]}/index.html && -f ${opt[web]}/sw.js ]] || { say "BLOCK: no web shell in ${opt[web]}"; bad=1; }
   # macOS keeps the daemon's privacy grants only for the same signer.
   codesign --verify --strict ${opt[daemon]} 2>/dev/null && [[ -n $(signer $BIN) && $(signer ${opt[daemon]}) == $(signer $BIN) ]] ||
@@ -52,6 +80,7 @@ check() {
   clean $CO || { say "BLOCK: $CO has local changes"; bad=1; }
   if [[ -n $BUNDLE ]]; then
     git -C $CO bundle verify $BUNDLE >/dev/null 2>&1 || { say "BLOCK: $BUNDLE doesn't fit this checkout"; bad=1; }
+    [[ $(git bundle list-heads $BUNDLE 2>/dev/null) == *$NEW* ]] || { say "BLOCK: $BUNDLE doesn't hold $NEW"; bad=1; }
   else
     git -C $CO cat-file -e "$NEW^{commit}" 2>/dev/null || { say "BLOCK: $NEW isn't in the checkout; pass --bundle"; bad=1; }
   fi
@@ -59,6 +88,7 @@ check() {
   return $bad
 }
 
+loads() { (cd $1 && $(bun_of $1) -e "await import('$1/$2/src/index.ts')") || { say "$2 doesn't load"; return 1; }; }
 # <commit> <checkout>: with its dependencies and validators; both plugins must load.
 move() {
   local c=$2 bun entry
@@ -71,7 +101,7 @@ move() {
     { say "bun install failed"; return 1; }
   (cd $c/packages/oc-plugin && $bun run aot >/dev/null) || { say "the validators didn't build"; return 1; }
   for entry in packages/oc-plugin trustme/opencode-plugin; do
-    (cd $c && $bun -e "await import('$c/$entry/src/index.ts')") || { say "$entry doesn't load"; return 1; }
+    loads $c $entry || return 1
   done
   clean $c || { say "$c has local changes"; return 1; }
 }
@@ -122,11 +152,37 @@ place_web() {
 forward() {
   stop_opencode && configure && opencode_up && place_daemon ${opt[daemon]}
 }
-# The old config goes back first: with either plugin it asks for at least as much.
+# The old config goes back first: with either plugin it asks for at least as much. A step that fails stops none of the
+# later ones: they bring OpenCode, the daemon and the web shell up again.
 back() {
-  stop_opencode && save_instance $BK/instance $ROOT && cp -p $BK/agent.plist $AGENT && move $(<$BK/commit) $CO &&
-    launchctl bootstrap $DOMAIN $AGENT && opencode_up && place_daemon $BK/trustme-daemon && place_web $BK/web &&
-    say "ROLLED BACK to $(<$BK/commit)" || { say "ROLLBACK FAILED: what was there is in $BK"; return 1; }
+  local bad=0
+  trap '' INT TERM
+  stop_opencode || bad=1
+  save_instance $BK/instance $ROOT && cp -p $BK/agent.plist $AGENT || { say "the old config didn't come back"; bad=1; }
+  move $(<$BK/commit) $CO || bad=1
+  if loads $CO trustme/opencode-plugin; then
+    launchctl bootstrap $DOMAIN $AGENT || launchctl kickstart -k $DOMAIN/$OPENCODE
+    opencode_up || bad=1
+  else
+    say "OpenCode stays stopped: without Trustme's plugin an agent's commands would run on this host"; bad=1
+  fi
+  place_daemon $BK/trustme-daemon || bad=1
+  place_web $BK/web || { say "the old web shell didn't come back"; bad=1; }
+  (( bad == 0 )) && say "ROLLED BACK to $(<$BK/commit)" || { say "ROLLBACK FAILED in part, see above: what was there is in $BK"; return 1; }
+}
+give_up() { # before anything was restarted
+  trap '' INT TERM
+  move $(<$BK/commit) $CO && { [[ ! -e $BK/instance/$LAUNCHER ]] || cp -p $BK/instance/$LAUNCHER $ROOT/$LAUNCHER } ||
+    { say "RESULT: FAILED: $1, and the old checkout didn't come back. Nothing was restarted; what was there is in $BK"; exit 1; }
+  rm -rf $BK; stop "$1; nothing was restarted"
+}
+interrupted() {
+  trap '' INT TERM
+  case $stage in
+  before) rm -rf $BK; stop "interrupted: nothing changed" ;;
+  checkout) give_up interrupted ;;
+  live) say interrupted; back; say "RESULT: FAILED"; exit 1 ;;
+  esac
 }
 
 case $MODE in
@@ -138,24 +194,25 @@ rehearse)
   (( result == 0 )) && say "RESULT: rehearsal OK, nothing live changed" || { say "RESULT: rehearsal failed, nothing live changed"; exit 1; } ;;
 rollback)
   [[ -f $BK/complete ]] || stop "no backup in $BK"
-  back || exit 1 ;;
+  log; back || exit 1 ;;
 go)
+  [[ ! -e $BK/complete ]] || stop "$BK exists: this commit was tried before"
+  mkdir -p $ROOT/backups; log
   check || stop "nothing changed"
-  [[ ! -e $BK ]] || stop "$BK exists: this commit was tried before"
+  stage=before; trap interrupted INT TERM
+  rm -rf $BK # a backup that was cut off
   idle || stop "Trustme is busy: nothing changed"
   backup || { rm -rf $BK; stop "the backup failed: nothing changed"; }
-  give_up() {
-    move $(<$BK/commit) $CO && { [[ ! -e $BK/instance/$LAUNCHER ]] || cp -p $BK/instance/$LAUNCHER $ROOT/$LAUNCHER } && rm -rf $BK
-    stop "$1; nothing was restarted"
-  }
+  stage=checkout
   move $NEW $CO || give_up "the new checkout doesn't work"
   # While OpenCode runs, this only puts the new Claude launcher in place, which can take a build.
   configure >/dev/null
   # A turn may have started since.
   for i in {1..10}; do idle && break; (( i < 10 )) || give_up "Trustme stayed busy"; done
-  started=$SECONDS
+  started=$SECONDS; stage=live
   forward || { back; say "RESULT: FAILED"; exit 1; }
   place_web ${opt[web]} && say "web shell updated" || say "WARN: the web shell was not updated"
+  trap - INT TERM
   say "opencode.json changed (keys left out):"
   diff $BK/instance/opencode/config/opencode/opencode.json $ROOT/opencode/config/opencode/opencode.json | grep '^[<>]' | grep -vi key
   if [[ -n ${opt[hostname]:-} ]]; then (cd $CO && $(bun_of $CO) trustme/install/checks.ts --root $ROOT --hostname ${opt[hostname]}); fi

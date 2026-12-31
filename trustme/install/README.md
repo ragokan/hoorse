@@ -22,10 +22,11 @@ zsh update.sh rollback --commit SHA [--root DIR]
 ```
 
 Moves a running host to another commit: the checkout with both plugins, the instance's config, the compiled daemon and
-the web shell. Copy it to the host beside the built files and run it from there, because `go` moves the checkout it
-comes from. `--daemon` is a `trustme` program signed by the same identity as the installed one
+the web shell. Copy it to the host and run it from there, because `go` moves the checkout it comes from. `--daemon` is a
+`trustme` program signed by the same identity as the installed one
 ([Compiled daemon](../../docs/trustme.md#compiled-daemon)), `--web` is the built web shell, and `--bundle` is a git
-bundle with the commit for a host that can't fetch it.
+bundle with the commit for a host that can't fetch it. They sit in one folder with a `commit` file, which names the
+commit they were built from, and a `SHA256SUMS` of every file there; `check` refuses anything else.
 
 - `check` reads only. `rehearse` also moves a throwaway copy of the checkout, installs its dependencies and loads both
   plugins. Run both before `go`.
@@ -33,11 +34,14 @@ bundle with the commit for a host that can't fetch it.
   checkout and puts the new Claude launcher in place. Then it stops OpenCode, runs `bootstrap.ts`, which writes the
   config and starts it, and replaces the daemon and the web shell. It prints what changed in `opencode.json` and, with
   `--hostname`, runs `checks.ts`.
-- When OpenCode or the daemon doesn't come up, `go` goes back by itself. `rollback` does the same later.
+- When OpenCode or the daemon doesn't come up, or on Ctrl-C, `go` goes back by itself. `rollback` does the same later. A
+  step that fails on the way back stops none of the others, so OpenCode and the old daemon start again; it then exits 1
+  and names the backup.
+- A dropped SSH connection stops neither. Both write to `<root>/backups/<commit>.log`; read the result there.
 
 **The config and the plugin move together, in both directions.** Never write one release's config beside another's
-plugin: from 0.1.11 the plugin asks before an agent sends mail, and the config no longer does. By hand, that is
-`launchctl bootout gui/$(id -u)/com.ragokan.trustme-opencode`, then the checkout, then `bootstrap.ts`. To go back, stop
+plugin: before 0.1.11 the config's rules ask before an agent sends mail, and from 0.1.11 its policies and the plugin do.
+By hand, that is `launchctl bootout gui/$(id -u)/com.ragokan.trustme-opencode`, then the checkout, then `bootstrap.ts`. To go back, stop
 it, put back `opencode.json`, `service.json`, `cc-proxy/config.json` and both copies of the launchd plist, move the
 checkout, and `launchctl bootstrap` the plist.
 
@@ -134,10 +138,12 @@ to `--wait` seconds (default 30) for those calls to end; turns it only counts. E
 ## sign-android.sh
 
 ```
-zsh trustme/install/sign-android.sh <unsigned.apk> <out.apk> <keystore> <key-alias> <password-file> <build-tools-dir>
+zsh trustme/install/sign-android.sh <unsigned.apk> <out.apk> <keystore> <key-alias> <password-file> <build-tools-dir> <cert-sha256>
 ```
 
-Aligns and signs a Trustme APK (v2 and v3), verifies it and prints the signer's certificate. The APK builds unsigned on
+Aligns and signs a Trustme APK (v2 and v3), verifies it and prints the signer's certificate. `<cert-sha256>` is
+the certificate of the installed app (`apksigner verify --print-certs` on it): an APK signed by any other is deleted and
+the script fails, because Android would refuse it as an update. The APK builds unsigned on
 a build host, and this runs where the key is.
 
 ## computers.ts
