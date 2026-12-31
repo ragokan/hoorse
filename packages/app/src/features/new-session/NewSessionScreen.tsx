@@ -1,4 +1,4 @@
-// The New session screen: the heading, optional title and composer, with Host, Project and MCP on the composer's header row. Create sends
+// The New session screen: the heading and the composer, with the optional title and Host, Project and MCP on the composer's header rows. Create sends
 // the first prompt, then the route moves to the created session; the session is created with the
 // agent, model and folder. The compact form docks at the bottom; fullscreen keeps the same Input mounted.
 import { cleanup, computed, effect, Keyboard, resource, Scroll, signal, untracked, View } from "nsh";
@@ -407,7 +407,6 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                 <View class="mb-4" style={{ paddingHorizontal: composerTextInset() }}>
                   <UiText size="2xl" testID="new-workspace-title">New session</UiText>
                 </View>
-                <If when={centered()}>{title()}</If>
                 <If when={inspectionError()}>
                   {(error) => (
                     <Alert variant="error" size="sm" title="Could not inspect this project" description={error()} testID="new-session-project-error">
@@ -426,7 +425,6 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                   )}
                 </If>
               </Scroll>
-              <If when={!centered()}>{title()}</If>
             </If>
             <View
               class={fullscreen() ? "min-h-0 flex-1" : cx("w-full min-h-0 items-center", centered() ? "shrink-0" : "shrink")}
@@ -447,7 +445,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                   attachmentBusy={attachments.busy()}
                   pendingAttachments={attachments.pending()}
                   onPaste={attachments.paste}
-                  header={setup}
+                  header={[title, setup]}
                   minLines={3}
                   labelSize="content"
                   controls={<AgentControls model={controls.model} labelSize="content" />}

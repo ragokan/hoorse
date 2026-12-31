@@ -63,13 +63,11 @@ for (const size of [PHONE, IPAD, { ...IPAD, width: 1194, height: 834 }, { ...IPA
       const form = box(app, "new-workspace-form");
       expect(heading.y - form.y).toBeLessThan(16);
       expect(app.shows("id:compact-header")).toBe(true);
-      // Host and Project share the composer's header row, each a 44 pt target.
+      // Host and Project share a header row of the composer under the title's, each a 44 pt target.
       expect([host.height, project.height]).toEqual([44, 44]);
       expect(project.y).toBe(host.y);
       expect(project.x).toBeGreaterThanOrEqual(host.x + host.width);
-      expect(host.y - surface.y).toBe(1);
-      expect(title.height).toBe(44);
-      expect(surface.y - (title.y + title.height)).toBe(12);
+      expect([title.y - surface.y, title.height, host.y - surface.y]).toEqual([1, 44, 46]);
       // The mockup's `.pcmp`: the composer 4 above the home bar (the safe area), 8 in from each side.
       expect(size.height - (surface.y + surface.height)).toBe(size.safeArea.bottom + 4);
       expect([surface.x, surface.width]).toEqual([8, size.width - 16]);

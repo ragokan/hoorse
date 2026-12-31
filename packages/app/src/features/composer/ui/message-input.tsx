@@ -11,7 +11,7 @@ import { BareInput, cx, composerTextWeightClass, DiscButton, editingTextEntry, f
 import { namesPastedFiles } from "../attachments";
 import type { CompletionsState } from "../completions";
 import type { ComposerDraft } from "../draft";
-import { COMPOSER_HEADER_HEIGHT, composerToolbarGeometry, resolveMaxInputHeight, toolbarOverhang, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
+import { COMPOSER_HEADER_ROW, composerToolbarGeometry, resolveMaxInputHeight, toolbarOverhang, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
 import { resolveSendTooltipLabel, resolveSubmitAccessibilityHint, resolveSubmitAccessibilityLabel } from "../logic/labels";
 import { ComposerRecall } from "../logic/recall";
 import {
@@ -68,8 +68,8 @@ export interface MessageInputProps {
   pendingAttachments?: readonly PendingAttachment[];
   attachmentBusy?: boolean;
   onPaste?: (event: PasteEvent, source: "native" | "desktop") => void;
-  /** A row over the text, under a hairline (New session's Host, Project and MCP); fullscreen leaves it out. */
-  header?: () => JSX.Element;
+  /** Rows over the text, a hairline under each (New session's title, then Host, Project and MCP); fullscreen leaves them out. */
+  header?: readonly (() => JSX.Element)[];
   /** The empty editor's height in lines, where there is room for it (default: 1.5 on phones, 2 elsewhere). */
   minLines?: number;
   /** The toolbar's left content (the agent controls). */
@@ -340,7 +340,7 @@ export function MessageInput(props: MessageInputProps) {
   const linesHeight = (lines: number) => lines * lineHeightOf(fontSizes().content, "content");
   const crampedHeight = () => linesHeight(isCompact() ? 1.5 : 2);
   const minHeight = () => (props.minLines ? linesHeight(props.minLines) : crampedHeight());
-  const headerHeight = () => (props.header ? COMPOSER_HEADER_HEIGHT[touchComposerControls() ? "touch" : "pointer"] : 0);
+  const headerHeight = () => (props.header?.length ?? 0) * COMPOSER_HEADER_ROW[touchComposerControls() ? "touch" : "pointer"];
   const attachmentHeight = signal(0);
   // The placeholder's height the editor must hold. Its box is laid out exact (NSH rounds a text's edges to device
   // pixels and no longer its height up: two 19.2 pt lines are a 38 pt box at scale 1, and the point-ceil of that is 38,
@@ -414,18 +414,17 @@ export function MessageInput(props: MessageInputProps) {
       >
         <If when={!fullscreen() && !!props.header}>
           <View
-            class="shrink-0 flex-row items-center border-b border-border"
-            style={{
-              // Out to the surface's edges; its outer controls' 8 pt padding ends on the text rail.
-              marginTop: -geometry().top,
-              marginHorizontal: -geometry().horizontal,
-              marginBottom: geometry().top,
-              paddingHorizontal: geometry().horizontal - 8,
-              height: headerHeight(),
-            }}
+            class="shrink-0"
+            // Out to the surface's edges.
+            style={{ marginTop: -geometry().top, marginHorizontal: -geometry().horizontal, marginBottom: geometry().top, height: headerHeight() }}
             testID="message-input-header"
           >
-            {props.header!()}
+            {props.header!.map((row) => (
+              // Its outer controls' 8 pt padding ends on the text rail.
+              <View class="flex-1 flex-row items-center border-b border-border" style={{ paddingHorizontal: geometry().horizontal - 8 }}>
+                {row()}
+              </View>
+            ))}
           </View>
         </If>
         <If when={!fullscreen() && hasAttachments()}>

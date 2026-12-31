@@ -4,7 +4,7 @@ What each version changed, newest first.
 
 ## 0.1.11 (unreleased)
 
-- **New session, tidied up:** the host, the project and its MCP servers sit on one row at the top of the message box instead of in separate boxes above it, and the title is a field of its own. The empty message box is a line taller.
+- **New session is one box:** the title, then the host, the project and its MCP servers sit on rows at the top of the message box instead of in separate boxes above it. The empty message box is a line taller.
 - **Fainter lines:** the outlines of cards, menus and the message box, and the lines between areas, are about half as strong in every theme. Corners are the same.
 - **Usage in the sidebar** has no box any more: each plan shows its icon and percentage over a thin bar, lined up with the icons below. A plan you haven't used is grey.
 - **"Hoorse ran into a problem"** no longer appears when an agent starts thinking while one of its tools is still running, or as you scroll a chat that is being written.
