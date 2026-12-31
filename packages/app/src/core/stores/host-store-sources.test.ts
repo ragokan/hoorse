@@ -2,7 +2,8 @@
 // delegated child's question reads Working, a root's Needs You), pool usage limits, background
 // shells, Mark as done, and folder identities (missing folders hide quiet rows; another spelling
 // stays its own folder).
-import { findNode, readyFixtureCore, testSession, until } from "../fixtures/test-helpers";
+import { effect } from "nsh";
+import { findNode, readyFixtureCore, sleep, testSession, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
 import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS, disposeFixtureCores } from "../fixtures";
 import { buildSidebarFolders, buildSidebarProjects, createSidebarModel, nodeBucket, sessionTree } from "./sidebar";
@@ -323,6 +324,40 @@ describe("one host's statuses", () => {
     expect(activity()).toBe(null);
     await host.deleteSession(parent);
     expect(activity()).toBe("attention");
+  });
+});
+
+describe("a session's cost", () => {
+  const usage = (cost: number) => ({ sessionID: fixtureIds.working, cost, tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } } });
+
+  test("follows usage events without waking anything that reads the sessions, and a read of the record", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const model = createSidebarModel(core);
+    const costs: (number | undefined)[] = [];
+    let sidebar = 0;
+    effect(() => void costs.push(host.sessionCost(fixtureIds.working)));
+    effect(() => {
+      host.sessions();
+      model.statusGroups();
+      host.settledActivities();
+      sidebar++;
+    });
+    const timeline = host.openSession(fixtureIds.working);
+    await until(() => timeline.state() === "ready", "the chat");
+    let stream = 0;
+    effect(() => void (timeline.stream(), stream++));
+    await sleep(100);
+    const before = { sidebar, stream };
+    fake.emit("session.usage.updated", usage(1.5));
+    fake.emit("session.usage.updated", usage(2.25));
+    expect(costs.slice(-2)).toEqual([1.5, 2.25]);
+    expect({ sidebar, stream }).toEqual(before);
+
+    host.queueRefresh(fixtureIds.working);
+    await until(() => sidebar > before.sidebar, "the record's read");
+    expect(host.sessionCost(fixtureIds.working)).toBe(2.25);
+    timeline.release();
   });
 });
 

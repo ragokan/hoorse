@@ -1205,6 +1205,15 @@ export class HostStore {
     return this.sessionsSignal().get(id);
   }
 
+  /** Moves when a usage event changes a record's cost and tokens in place. */
+  private readonly usageRevision = signal(0);
+
+  /** What a session has cost so far (tracked): `session(id).cost` alone misses the steps of a running turn. */
+  sessionCost(id: string): number | undefined {
+    this.usageRevision();
+    return this.session(id)?.cost;
+  }
+
   /** busy / retry / idle like the app (`nativeStatus`); undefined while disconnected or unknown. */
   sessionStatus(id: string): SessionStatus | undefined {
     if (!this.connected() || this.phaseSignal() === "disconnected") return undefined;
@@ -2586,6 +2595,15 @@ export class HostStore {
         const map = new Map(this.sessionsSignal());
         if (map.delete(id)) this.setCatalog(map, [id]);
         this.forgetSessions([id]);
+        return;
+      }
+      case "session.usage.updated": {
+        const info = id && this.session(id);
+        if (!info) return;
+        // In place: a new record at every step would rebuild the sidebar for numbers it does not show.
+        Object.assign(info, { cost: data.cost, tokens: data.tokens });
+        this.replicaStale = true;
+        this.usageRevision.update((revision) => revision + 1);
         return;
       }
       case "session.execution.started":

@@ -298,8 +298,10 @@ describe("controls.test", () => {
     const window = { sessionID: "ses_fx_idle", measured: 43_200, limit: 432_000, compactionTrigger: 367_200 };
     const app = await open(ENTRY, { ...WINDOW, storage: { [CONTEXT]: JSON.stringify(window) } });
     await app.waitFor("label:Context window 10% used");
-    await app.host.send("dev.composer-step-ended", { sessionID: "ses_fx_idle", tokens: { input: 200, output: 50, reasoning: 0, cache: { read: 99_800, write: 16_000 } } });
+    await app.host.send("dev.composer-step-ended", { sessionID: "ses_fx_idle", tokens: { input: 200, output: 50, reasoning: 0, cache: { read: 99_800, write: 16_000 } }, cost: 1.5 });
     await app.waitFor("label:Context window 27% used");
+    await app.hover("id:context-window-meter");
+    await app.waitUntil(() => app.texts().includes("Session cost $1.50"));
     expect(find(app, "GET", USAGE)).toHaveLength(1);
     await app.host.send("dev.composer-turn-ended", { sessionID: "ses_fx_idle", window: { measured: 216_000, limit: 432_000, compactionTrigger: 367_200 } });
     await app.waitFor("label:Context window 50% used");

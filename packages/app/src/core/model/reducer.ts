@@ -49,7 +49,6 @@ export const INFO_EVENTS = new Set([
   "session.renamed",
   "session.metadata.updated",
   "session.archived",
-  "session.usage.updated",
   "session.agent.selected",
   "session.model.selected",
   "session.permissions",
@@ -230,8 +229,6 @@ export function applySessionEvent(state: TimelineState, event: OpenCodeEvent, se
     time: { ...tool.time, completed: created },
   });
   switch (event.type) {
-    case "session.usage.updated":
-      return withInfo(state, { cost: data.cost, tokens: data.tokens });
     case "session.agent.selected": {
       const previous = state.info?.agent;
       return note(withInfo(state, { agent: data.agent }), { type: "agent-switched", agent: data.agent, previous });

@@ -1228,6 +1228,9 @@ export class FakeTransport implements HostTransport {
       if (timeline) this.timelines.set(sessionID, { ...timeline, info: next });
     };
     switch (event.type) {
+      case "session.usage.updated":
+        patch(id!, (info) => ({ ...info, cost: data.cost, tokens: data.tokens }));
+        break;
       case "session.execution.started":
         this.active.add(id!);
         patch(id!, (info) => ({ ...info, time: { ...info.time, busy: now, updated: now } }));

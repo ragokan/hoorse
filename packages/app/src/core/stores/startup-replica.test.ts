@@ -228,7 +228,7 @@ describe("replica v3 sidebar seed", () => {
       fake.emit("session.execution.started", { sessionID: fixtureIds.idle });
       fake.emit("session.execution.succeeded", { sessionID: fixtureIds.idle });
       await sleep(600);
-      expect(host.session(fixtureIds.idle)?.cost).toBe(1.25);
+      expect(host.sessionCost(fixtureIds.idle)).toBe(1.25);
       expect(writes).toBe(synced);
       host.setVisible(false);
       await until(() => writes === synced + 1, "the hidden app's write");
@@ -236,6 +236,9 @@ describe("replica v3 sidebar seed", () => {
       host.setVisible(false);
       await sleep(100);
       expect(writes).toBe(synced + 1);
+      const relaunched = coldHost(fake, storage).host;
+      await until(() => relaunched.sessionCost(fixtureIds.idle) === 1.25, "the saved cost at the next launch");
+      relaunched.dispose();
       host.setVisible(true);
       Date.now = () => clock() + 120_000;
       await host.archiveBranch(fixtureIds.idle, () => true);

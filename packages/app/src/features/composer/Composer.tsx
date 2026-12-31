@@ -508,7 +508,7 @@ function SessionComposer(props: ComposerProps) {
             attachmentBusy={attachments.busy()}
             onPaste={attachments.paste}
             controls={<AgentControls model={controls.model} />}
-            rightContent={<ContextWindowMeter usage={contextUsage()} cost={info()?.cost} />}
+            rightContent={<ContextWindowMeter usage={contextUsage()} cost={host()?.sessionCost(sessionId)} />}
             fullscreen={fullscreen}
             setFullscreen={props.setFullscreen}
             fullscreenError={<SendError message={sendError()} />}
