@@ -4,8 +4,7 @@
 // (`session.step.ended`) moves `measured` in between, so nothing polls and a running turn's meter still grows.
 import type { Accessor } from "nsh";
 import { ApiError } from "../api";
-import { bindToHost, ExtResource, type ReadState, type Retainable } from "../ext/resource";
-import type { EventFrame } from "../transport";
+import { ExtResource, HostResources, type ReadState, type Retainable } from "../ext/resource";
 import type { OpenCodeEvent } from "../types";
 import type { HostStore } from "./host-store";
 
@@ -51,13 +50,9 @@ function stepPrompt(event: OpenCodeEvent, sessionID: string): number {
 
 export class SessionContextWindow implements Retainable {
   private readonly resource: ExtResource<ContextWindow>;
-  private consumers = 0;
-  private stops: (() => void)[] = [];
+  private readonly binding: HostResources;
 
-  constructor(
-    private readonly host: HostStore,
-    readonly sessionID: string,
-  ) {
+  constructor(host: HostStore, sessionID: string) {
     this.resource = new ExtResource<ContextWindow>("context usage", async (signal) => {
       // `topItems: 1`: the buckets are not shown, and the route offers no smaller answer.
       const reply = await host.api.native("GET", `/api/experimental/session/${sessionID}/context/usage`, { query: { topItems: "1" }, signal });
@@ -65,33 +60,24 @@ export class SessionContextWindow implements Retainable {
       if (!window) throw new ApiError("Unexpected context usage reply", 0);
       return window;
     });
+    // A resumed stream replays what it missed (a step's usage included), so only a reset reads again.
+    this.binding = new HostResources(host, [this.resource], {
+      session: sessionID,
+      followStream: true,
+      events: (event) => READ_AGAIN.has(event.type) && (event.data as { sessionID?: unknown } | undefined)?.sessionID === sessionID,
+      // A step's own usage is the newest prompt: show it now, and let the turn's end read the rest.
+      onEvent: (event) => {
+        const measured = stepPrompt(event, sessionID);
+        if (measured > 0) this.resource.patch((window) => (window && window.measured !== measured ? { ...window, measured } : window));
+      },
+    });
   }
 
   /** The read (tracked): `data` is the window, undefined before the first answer. */
   readonly state: Accessor<ReadState<ContextWindow>> = () => this.resource.state();
 
   retain(): () => void {
-    if (++this.consumers === 1) {
-      this.stops.push(this.host.events.leaseSession(this.sessionID));
-      const ownEvent = (event: OpenCodeEvent) => READ_AGAIN.has(event.type) && (event.data as { sessionID?: unknown } | undefined)?.sessionID === this.sessionID;
-      // A resumed stream replays what it missed (a step's usage included), so only a reset reads again.
-      const binding = bindToHost(this.host, [this.resource], { events: ownEvent, followStream: true });
-      this.stops.push(() => binding.release(), this.host.events.subscribe((frame) => this.onFrame(frame)), this.resource.retain());
-    }
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      if (--this.consumers > 0) return;
-      for (const stop of this.stops.splice(0)) stop();
-    };
-  }
-
-  /** A step's own usage is the newest prompt: show it now, and let the turn's end read the rest. */
-  private onFrame(frame: EventFrame) {
-    if (frame.type !== "event") return;
-    const measured = stepPrompt(frame.event, this.sessionID);
-    if (measured > 0) this.resource.patch((window) => (window && window.measured !== measured ? { ...window, measured } : window));
+    return this.binding.retain();
   }
 
   /** Reads again (a retry). */
@@ -100,8 +86,6 @@ export class SessionContextWindow implements Retainable {
   }
 
   dispose() {
-    for (const stop of this.stops.splice(0)) stop();
-    this.consumers = 0;
-    this.resource.dispose();
+    this.binding.dispose();
   }
 }

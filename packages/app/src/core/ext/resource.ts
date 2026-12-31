@@ -372,6 +372,10 @@ export interface HostBindingOptions {
   events?: ReadonlySet<string> | ((event: OpenCodeEvent) => boolean);
   /** Folders whose event tier the value needs (leased while bound). */
   folders?: () => readonly (string | null | undefined)[];
+  /** The session whose event tier the value needs (leased while bound). */
+  session?: string;
+  /** Hears every event while bound: for one that changes the value without a read. */
+  onEvent?: (event: OpenCodeEvent) => void;
   /**
    * Reconnect on the event stream's answer alone: after a
    * drop the stream says `resumed` (the value is kept) or `reset` (it is read again), so the host
@@ -402,6 +406,7 @@ export function bindToHost(host: HostStore, resources: readonly ExtResource<any>
     if (!directory || leases.has(directory)) return;
     leases.set(directory, host.events.leaseFolder(directory));
   };
+  const releaseSession = options.session ? host.events.leaseSession(options.session) : undefined;
   for (const folder of options.folders?.() ?? []) leaseFolder(folder);
   const each = (fn: (resource: ExtResource<any>) => void) => resources.forEach(fn);
   each((resource) => resource.setConnected(host.connected()));
@@ -417,6 +422,7 @@ export function bindToHost(host: HostStore, resources: readonly ExtResource<any>
   const stopFrames = host.events.subscribe((frame: EventFrame) => {
     if (frame.type === "event") {
       if (matches(frame.event)) each((resource) => resource.invalidate());
+      options.onEvent?.(frame.event);
     } else if (frame.type === "resumed") {
       each((resource) => resource.resume());
     } else if (frame.type === "reset") {
@@ -435,6 +441,7 @@ export function bindToHost(host: HostStore, resources: readonly ExtResource<any>
       released = true;
       stopStatus();
       stopFrames();
+      releaseSession?.();
       for (const release of leases.values()) release();
       leases.clear();
       each((resource) => resource.setConnected(false));
@@ -466,11 +473,20 @@ export class HostResources implements Retainable {
     return () => {
       if (released) return;
       released = true;
-      if (--this.consumers > 0) return;
-      for (const release of this.releases.splice(0)) release();
-      this.binding?.release();
-      this.binding = null;
+      if (--this.consumers === 0) this.unbind();
     };
+  }
+
+  private unbind() {
+    for (const release of this.releases.splice(0)) release();
+    this.binding?.release();
+    this.binding = null;
+  }
+
+  /** Unbinds whoever still retains, for good. */
+  dispose() {
+    this.unbind();
+    for (const resource of this.resources) resource.dispose();
   }
 
   /** Leases a folder while bound (no-op while nothing retains). */
