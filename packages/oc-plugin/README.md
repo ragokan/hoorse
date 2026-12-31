@@ -35,6 +35,8 @@ cc-proxy's switch event. `ark emit` precompiles them into `aot/`, which is gener
 Hoorse's root `prepare` runs it on every `bun install` (a no-op while the schemas and ArkType are
 unchanged), and `bun run aot` forces it. With the hoisted linker, Bun runs a workspace member's own
 `prepare` only on its first install, which left an updated checkout with validators for the old ArkType.
+RPC answers have no schema of their own: their TypeScript type is the contract (`src/runtime/rpc.ts`), except those read
+from config, accounts or the model catalog, where the schema also keeps secrets back.
 Runtime code imports the validators from `#aot/…` and `ArkErrors` from `arktype/runtime`, so the plugin
 never loads ArkType's parser. Run `bun install` after a checkout that changes a schema, before
 OpenCode loads the checkout. `arktype.config.ts` must stay identical to

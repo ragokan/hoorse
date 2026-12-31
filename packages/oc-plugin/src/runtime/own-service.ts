@@ -323,11 +323,11 @@ function transport(monitor?: RequestMonitor) {
     let result: Response;
     const finish = monitor?.started();
     try {
-      // OpenCode closes a connection 5 seconds (plus a 1 second buffer) after its last response,
-      // and Bun keeps it pooled longer. Bun sends the next request again on a new connection when
-      // a pooled one closes first, but only a GET or HEAD (github.com/oven-sh/bun/issues/45138): a
-      // POST written as that close lands fails with ECONNRESET. Every other method opens its own
-      // connection, as Hoorse's daemon does.
+      // OpenCode closes a connection a minute after its last response, and Bun can keep it pooled
+      // longer. Bun sends the next request again on a new connection when a pooled one closes first,
+      // but only a GET or HEAD (github.com/oven-sh/bun/issues/45138): a POST written as that close
+      // lands fails with ECONNRESET. Every other method opens its own connection, as Hoorse's daemon
+      // does.
       const method = (init.method ?? "GET").toUpperCase();
       result = await fetch(input, {
         ...init,

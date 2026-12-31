@@ -463,6 +463,7 @@ commands cannot open another subagent path. `experimental.subagent_depth` sets t
 since 2.6.0 the native default is 2 and General may delegate too, so a host that wants one level sets 1.
 OpenCode reads it from the last config document that has an `experimental` block, and one without the key
 puts the limit back to 2, so set it in every document that has that block.
+Feature flags in the block differ since 2.7.0: each comes from the last document that sets that key.
 Local sessions also get native `opencode.session.create` and `opencode.session.prompt` with no flag
 (`experimental.session_tools` is deprecated); they are separate from the plugin's
 [peer messages](agent-lifecycle.md#peer-messages), which keep their authorization and reply limits. Both come from
