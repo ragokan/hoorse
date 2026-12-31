@@ -130,7 +130,7 @@ test("Archived agents: the owner's archived agent restores, and the list empties
 test("Archived agents: Robin sees none of Alex's archived agents", async () => {
   const app = await open(ENTRY, at("archived", "robin"));
   await app.waitFor("id:archived-empty", { timeout: 20_000 });
-  expect(app.texts()).toContain("No archived agents");
+  expect(app.texts()).toContain("No archived helpers");
   expect(app.shows(`id:archived-restore-${slugOf(FOLDERS.notes)}`)).toBe(false);
   app.dispose();
 });

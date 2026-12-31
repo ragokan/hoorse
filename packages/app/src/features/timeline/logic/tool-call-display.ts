@@ -206,6 +206,9 @@ function buildUnknownDetailOverride(input: ToolCallDisplayInput): DetailDisplay 
 
 export function buildToolCallDisplayModel(input: ToolCallDisplayInput): ToolCallDisplayModel {
   const errorText = input.status === "failed" ? formatErrorText(input.error) : undefined;
+  // A picture keeps its own wording: it names what was drawn.
+  const words = input.detail.type === "generated_media" ? undefined : householdChrome().stepWords?.(input.name, input.status);
+  if (words) return { displayName: words, ...(errorText ? { errorText } : {}) };
   const hoorseDisplay = buildHoorseToolDisplay({
     toolName: input.name,
     detail: input.detail,

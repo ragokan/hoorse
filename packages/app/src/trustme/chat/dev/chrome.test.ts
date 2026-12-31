@@ -4,6 +4,7 @@ import { CODING_CHROME, householdChrome } from "../../../app/layout/household-ch
 import { fileActions } from "../../../features/files/components/file-actions-menu";
 import { activeTrigger } from "../../../features/composer/logic/autocomplete";
 import { messagePlaceholder } from "../../../features/composer/logic/labels";
+import { buildToolCallDisplayModel } from "../../../features/timeline/logic/tool-call-display";
 import { TRUSTME_CHROME } from "../../chrome";
 
 describe("household chrome", () => {
@@ -23,7 +24,20 @@ describe("household chrome", () => {
     householdChrome.set(CODING_CHROME);
     expect(activeTrigger("@", 1)?.kind).toBe("file");
     expect(activeTrigger("/", 1)?.kind).toBe("command");
-    expect(messagePlaceholder()).toBe("Message, @files, $skills, /commands");
+    expect(messagePlaceholder("local", undefined)).toBe("Message, @files, $skills, /commands");
+  });
+
+  test("a tool call's row: its name for Hoorse, a sentence in Trustme's chats", () => {
+    const row = () => buildToolCallDisplayModel({ name: "gmail_read_thread", status: "completed", error: null, detail: { type: "unknown", input: null, output: null } });
+    householdChrome.set(CODING_CHROME);
+    const coding = row().displayName;
+    householdChrome.set(TRUSTME_CHROME);
+    try {
+      expect(row()).toEqual({ displayName: "Read an email" });
+      expect(coding).not.toBe("Read an email");
+    } finally {
+      householdChrome.set(CODING_CHROME);
+    }
   });
 
   test("Trustme's chrome: no coding completions, and Message…", () => {
@@ -32,7 +46,7 @@ describe("household chrome", () => {
       expect(activeTrigger("@", 1)).toBeNull();
       expect(activeTrigger("/", 1)).toBeNull();
       expect(activeTrigger("$", 1)).toBeNull();
-      expect(messagePlaceholder()).toBe("Message…");
+      expect(messagePlaceholder("local", undefined)).toBe("Message…");
     } finally {
       householdChrome.set(CODING_CHROME);
     }

@@ -66,6 +66,20 @@ function start(scenario: string): void {
     { directory: FOLDERS.aurora, name: "Aurora Helper", owner: "alex", sharedWith: [], mainSessionId: fixtureIds.idle, settings: { ...base, instructions: "" } },
     { directory: FOLDERS.notes, name: "Notes Keeper", owner: "alex", sharedWith: ["sam"], settings: { ...base, instructions: "Keep notes." } },
   ];
+  // Which chats were moved to which model; "half" refuses the first of them once.
+  const moved: Record<string, unknown> = {};
+  let halted = scenario !== "half";
+  const api = core.host("local")!.api;
+  const setModel = api.setModel.bind(api);
+  api.setModel = async (sessionID, model) => {
+    if (!halted) {
+      halted = true;
+      throw new FakeCallError(503, { message: "Busy" });
+    }
+    moved[sessionID] = model;
+    await Storage.setItem(CALLS_KEY + "-models", JSON.stringify(moved));
+    return setModel(sessionID, model);
+  };
   const calls: unknown[] = [];
   let refused = false;
   const record = async (method: string, input: unknown) => {

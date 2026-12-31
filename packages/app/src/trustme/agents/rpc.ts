@@ -20,7 +20,7 @@ async function rpc<T>(api: OpenCodeApi, method: string, input: unknown, signal?:
 export async function readAgentsList(api: OpenCodeApi, signal?: AbortSignal): Promise<AgentView[]> {
   const reply = await rpc<{ agents?: unknown } | unknown>(api, "trustme.agents.list", {}, signal);
   const rows = Array.isArray(reply) ? reply : reply && typeof reply === "object" ? (reply as { agents?: unknown }).agents : undefined;
-  if (!Array.isArray(rows)) throw new Error("The Trustme daemon returned an unexpected agent list.");
+  if (!Array.isArray(rows)) throw new Error("The Trustme daemon returned an unexpected helper list.");
   const agents: AgentView[] = [];
   for (const row of rows) {
     const agent = parseAgentView(row);
@@ -45,19 +45,19 @@ export async function readPeopleList(api: OpenCodeApi, signal?: AbortSignal): Pr
 export async function shareAgent(api: OpenCodeApi, input: ShareAgentInput): Promise<AgentView> {
   const reply = await rpc<{ agent?: unknown }>(api, "trustme.agent.share", input);
   const agent = parseAgentView(reply && typeof reply === "object" ? (reply as { agent?: unknown }).agent : reply);
-  if (!agent) throw new Error("The Trustme daemon returned an unexpected agent.");
+  if (!agent) throw new Error("The Trustme daemon returned an unexpected helper.");
   return agent;
 }
 
 export async function openAgentMain(api: OpenCodeApi, directory: string): Promise<string> {
   const reply = await rpc<{ sessionId?: unknown }>(api, "trustme.agent.main", { directory });
   const sessionId = reply && typeof reply === "object" ? reply.sessionId : undefined;
-  if (typeof sessionId !== "string" || !sessionId) throw new Error("The Trustme daemon did not return the agent's conversation.");
+  if (typeof sessionId !== "string" || !sessionId) throw new Error("The Trustme daemon did not return the helper's chat.");
   return sessionId;
 }
 
 /** `trustme.agent.read`: marks the agent's main conversation read for the caller. */
 export async function markAgentRead(api: OpenCodeApi, directory: string): Promise<void> {
   const reply = await rpc<{ ok?: unknown }>(api, "trustme.agent.read", { directory });
-  if (!reply || typeof reply !== "object" || reply.ok !== true) throw new Error("The Trustme daemon did not mark the agent read.");
+  if (!reply || typeof reply !== "object" || reply.ok !== true) throw new Error("The Trustme daemon did not mark the helper read.");
 }

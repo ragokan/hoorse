@@ -2,6 +2,7 @@
 // are filtered to their folders), when each runs next, and what ran today.
 import { compareText } from "../../core/collate";
 import { describeTrigger, latestRunChild, outcomeLabels, type AutomationInfo } from "../../core/ext";
+import { formatTimeOfDay } from "../../core";
 import { sameDirectory, type AgentView } from "../agents/types";
 
 const MINUTE_MS = 60_000;
@@ -62,11 +63,22 @@ export function runSessionId(automation: AutomationInfo, agent: AgentView | unde
   return agent?.mainSessionId;
 }
 
-/** A run's result: its outcome, and the first line of its output when there is one. */
+/** A run's result: the first line of its output, after its outcome when it did not just run. */
 export function runResult(automation: AutomationInfo): string {
-  const outcome = automation.lastOutcome ? outcomeLabels[automation.lastOutcome] : "Ran";
   const line = automation.lastOutput?.split("\n", 1)[0]?.trim();
+  if (!automation.lastOutcome || automation.lastOutcome === "fired") return line || "Ran";
+  const outcome = outcomeLabels[automation.lastOutcome];
   return line ? outcome + " · " + line : outcome;
+}
+
+/** "18:00" today, "Tmrw 08:00", then "Sun 09:00" within a week, else "Jan 12". */
+export function nextRunLabel(at: number | undefined, now: number): string {
+  if (at === undefined) return "";
+  if (sameLocalDay(at, now)) return formatTimeOfDay(at);
+  if (sameLocalDay(at, now + DAY_MS)) return "Tmrw " + formatTimeOfDay(at);
+  const day = new Date(at);
+  if (at - now < 6 * DAY_MS) return day.toLocaleDateString("en", { weekday: "short" }) + " " + formatTimeOfDay(at);
+  return day.toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 
 /** "Due now", "in 5m", "in 5h" or "in 3d" for a next-run time. */

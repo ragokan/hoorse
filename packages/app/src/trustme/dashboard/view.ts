@@ -1,9 +1,9 @@
-// Which view the Dashboard route shows: the home page, the full Inbox or the Schedules screen. The views are not routes
-// (routes.ts is shared with Hoorse): openInbox() and openSchedules() pick one and open the Dashboard route.
+// Which view the Dashboard route shows: the home page or the Schedules screen. The views are not routes
+// (routes.ts is shared with Hoorse): showDashboardView picks one and opens the Dashboard route.
 import { signal } from "nsh";
 import { navigate, route } from "../../app";
 
-export type DashboardView = "home" | "inbox" | "schedules";
+export type DashboardView = "home" | "schedules";
 
 export const dashboardView = signal<DashboardView>("home");
 let requested: DashboardView | null = null;

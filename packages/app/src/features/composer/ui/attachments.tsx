@@ -3,7 +3,7 @@
 // border-accent; the remove disc 24 at -8/-8, shown on hover). An image pill opens it in src/ui's
 // Lightbox (one `{ type: "uri" }` source, no gallery).
 import { Image, Keyboard, signal, View } from "nsh";
-import { isCompact, isNative } from "../../../app";
+import { householdChrome, isCompact, isNative } from "../../../app";
 import { cx, Icon, Lightbox, Menu, MenuItem, TooltipContent, UiText } from "../../../ui";
 import type { ComposerFile } from "../logic/state";
 import { composerToolbarGeometry, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
@@ -19,7 +19,9 @@ export interface AttachmentMenuItem {
 
 export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disabled: boolean; labelSize?: ToolbarLabelSize }) {
   const open = signal(false);
-  const touch = touchComposerControls;
+  // A household chat's is a plain paperclip, touch-sized everywhere.
+  const household = () => !householdChrome().codingTools;
+  const touch = () => household() || touchComposerControls();
   const geometry = () => composerToolbarGeometry(touch(), isCompact(), props.labelSize);
   const trigger = () => {
     // Attach's own slop: its smaller disc still reaches the 44 pt touch / 28 pt pointer floor.
@@ -27,7 +29,8 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
     return (
     <View
       class={cx(
-        "group shrink-0 items-center justify-center rounded-(--radius-control) border border-border-accent hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2",
+        "group shrink-0 items-center justify-center rounded-(--radius-control) border hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2",
+        household() ? "border-transparent" : "border-border-accent",
         props.disabled && "opacity-50",
       )}
       style={{ width: geometry().attachDisc, height: geometry().attachDisc, marginRight: geometry().attachGap }}
@@ -42,7 +45,7 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
         open.set(true);
       } : undefined}
     >
-      <Icon name="plus" size={geometry().attachGlyph} color="foreground-secondary" hoverColor="foreground" />
+      <Icon name={household() ? "paperclip" : "plus"} size={household() ? 20 : geometry().attachGlyph} color="foreground-secondary" hoverColor="foreground" />
     </View>
     );
   };

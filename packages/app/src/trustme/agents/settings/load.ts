@@ -14,7 +14,7 @@ export function loadSettings(host: HostStore, directory: string) {
       const next = await readAgentSettings(host.api, directory);
       if (alive) settings.set(next);
     } catch (failure) {
-      if (alive) error.set(failure instanceof Error && failure.message ? failure.message : "Could not load the agent's settings.");
+      if (alive) error.set(failure instanceof Error && failure.message ? failure.message : "Could not load the helper's settings.");
     }
   };
   void load();

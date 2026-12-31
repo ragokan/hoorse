@@ -4,12 +4,12 @@ import type { ProviderView } from "./types";
 export const PROVIDER_COPY: Record<string, { title: string; purpose: string }> = {
   google: {
     title: "Gemini AI",
-    purpose: "Runs Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen, pay-per-use models. Agents choose one in their settings.",
+    purpose: "Runs Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen, pay-per-use models. Helpers choose one in their settings.",
   },
   aigateway: {
     title: "AI Gateway",
     purpose:
-      "Image generation: draws new pictures with MAI Image and edits them with GPT Image, for agents that have it switched on. Pay per image.",
+      "Image generation: draws new pictures with MAI Image and edits them with GPT Image, for helpers that have it switched on. Pay per image.",
   },
 };
 

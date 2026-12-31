@@ -53,7 +53,7 @@ export function SharingSection(props: { host: HostStore; settings: AgentSettings
         }
       >
         <UiText size="sm" color="foreground-muted">
-          Only you and the people you turn on can see this agent. Unsharing hides its chats from them; they come back when you share it again.
+          Only you and the people you turn on can see this helper. Unsharing hides its chats from them; they come back when you share it again.
         </UiText>
         <View class="gap-1">
           <If when={owner()}>

@@ -58,7 +58,7 @@ export function GoogleSection(props: { host: HostStore }) {
     if (!current) return;
     const ok = await confirmDialog({
       title: `Disconnect ${current.email}?`,
-      message: "Agents lose Gmail and Calendar until you connect it again.",
+      message: "Helpers lose Gmail and Calendar until you connect it again.",
       confirmLabel: "Disconnect",
       destructive: true,
     });
@@ -84,7 +84,7 @@ export function GoogleSection(props: { host: HostStore }) {
             else={
               <SettingsRow
                 label="Not connected"
-                hint={waiting() ? "Finish the sign-in in the browser, then check again." : "Lets your agents use your Gmail and Calendar. Turn each on per agent in its settings."}
+                hint={waiting() ? "Finish the sign-in in the browser, then check again." : "Lets your helpers use your Gmail and Calendar. Turn each on in a helper's settings."}
                 testID="google-none"
               >
                 <If
@@ -127,20 +127,20 @@ export function GoogleSection(props: { host: HostStore }) {
           <Alert
             variant="warning"
             size="sm"
-            description="Google stopped trusting this connection (the sign-in expired or was revoked). Agents can't use Gmail or Calendar until you sign in again."
+            description="Google stopped trusting this connection (the sign-in expired or was revoked). Helpers can't use Gmail or Calendar until you sign in again."
           />
         </If>
         <If when={error()}>
           <Alert variant="error" size="sm" description={error() ?? ""} testID="google-error" />
         </If>
       </SettingsSection>
-      <SettingsSection title="Agents that use Google" testID="google-agents">
+      <SettingsSection title="Helpers that use Google" testID="google-agents">
         <SettingsCard>
           <If
             when={usedBy().length > 0}
             else={
               <UiText size="base" color="foreground-muted" testID="google-agents-empty">
-                No agent uses Gmail or Calendar yet. Turn them on in an agent's settings.
+                No helper uses Gmail or Calendar yet. Turn them on in a helper's settings.
               </UiText>
             }
           >
