@@ -10,6 +10,7 @@
 //   → artifacts/mobile/android/genui-*.png
 import { type App, expect, open, test } from "nsh/test";
 import { alertShown } from "../../../testing/alerts";
+import { createShot } from "../../../testing/screenshot";
 
 const SCENARIO_KEY = "@hoorse:dev/genui-scenario";
 const DRAFT_KEY = "@hoorse:dev/genui-draft";
@@ -44,11 +45,9 @@ async function start(target: Target, scenario: string, selector: string): Promis
   return app;
 }
 
-async function shot(app: App, target: Target, name: string) {
-  await app.wait(600);
-  const file = target === "android" ? `mobile/android/genui-${name}.png` : `genui/${target}/${name}.png`;
-  await app.screenshot(`artifacts/${file}`);
-}
+const shot = createShot(600, (target: Target, name: string) =>
+  target === "android" ? `artifacts/mobile/android/genui-${name}.png` : `artifacts/genui/${target}/${name}.png`,
+);
 
 for (const target of ["web", "phone", "android"] as const) {
   test(`${target}: every component, scrolled`, async () => {

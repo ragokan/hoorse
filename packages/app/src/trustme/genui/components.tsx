@@ -58,45 +58,6 @@ export function inputKeyboard(inputType: string): KeyboardType | undefined {
   return inputType === "number" ? "numbers-and-punctuation" : undefined;
 }
 
-export const GENUI_COMPONENT_NAMES = [
-  "Header",
-  "Text",
-  "Caption",
-  "Divider",
-  "Diagram",
-  "Fact",
-  "Button",
-  "Select",
-  "Input",
-  "DatePicker",
-  "Checkbox",
-  "Slider",
-  "RadioGroup",
-  "CheckboxGroup",
-  "Form",
-  "Card",
-  "Col",
-  "Row",
-  "Spacer",
-  "Badge",
-  "Box",
-  "Tabs",
-  "ListView",
-  "ListViewItem",
-  "Steps",
-  "Timeline",
-  "Table",
-  "Markdown",
-  "Chart",
-  "Citation",
-  "Alert",
-  "Carousel",
-  "Icon",
-  "Progress",
-  "Gauge",
-  "Stat",
-] as const;
-
 interface RenderCtx {
   readonly spec: GenuiSpec;
   readonly title: string;

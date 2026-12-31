@@ -50,11 +50,11 @@ export interface StoredGenuiCall {
   readonly failed?: boolean | null;
 }
 
-/** Limits from INTERFACES §6: UI JSON is at most 64 KB. */
+/** UI JSON is at most 64 KB. */
 export const GENUI_MAX_JSON_BYTES = 64 * 1024;
 export const GENUI_MAX_TITLE_LENGTH = 120;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const cloneJson = <T>(value: T): T => {
@@ -426,14 +426,6 @@ export function trustmeTicks(
     out[partId] = checked;
   }
   return out;
-}
-
-export function tickInMetadata(
-  metadata: Readonly<Record<string, unknown>> | undefined,
-  partId: string,
-  key: string,
-): boolean | undefined {
-  return trustmeTicks(metadata)[partId]?.[key];
 }
 
 /** The message metadata with one tick set, keeping every other key (author, other ticks). */
