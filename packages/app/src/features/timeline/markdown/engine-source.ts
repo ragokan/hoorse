@@ -12,6 +12,7 @@
 // memo (a text read again between renders: Find counting and marking). The cache is bounded
 // by entries and by characters (a text and its source), and a text too long for a quarter of the
 // character budget is not kept.
+import { hasHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { revealHiddenCode } from "./hidden-code";
 import { fencedRanges, readableHtml } from "./reply-html";
 
@@ -72,6 +73,32 @@ function safeStreamingBoundary(text: string, from: number): number {
   return last;
 }
 
+// The last line of the text whose fence opens the arriving tail, and the marks that opened it: null outside one.
+let streamFence: { marks: string; line: number } | null = null;
+
+/**
+ * Whether the tail is a fence still open with no hidden character in it: every pass leaves such code as written, so
+ * only the lines that arrived are read, not the whole block again. Any other tail takes the chain.
+ */
+function tailIsPlainOpenFence(text: string): boolean {
+  let line = streamFence?.line ?? streamStableLen;
+  let marks = streamFence?.marks;
+  streamFence = null;
+  if (hasHiddenCharacters(text.slice(line))) return false;
+  for (let end = text.indexOf("\n", line); end >= 0; end = text.indexOf("\n", line)) {
+    const [, run, rest] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text.slice(line, end)) ?? [];
+    if (marks === undefined) {
+      // The boundary starts at an unindented line; backticks after backticks are an inline span.
+      if (!run || (run[0] === "`" && rest!.includes("`"))) return false;
+      marks = run;
+    } else if (run?.startsWith(marks) && !rest!.trim()) return false;
+    line = end + 1;
+  }
+  if (marks === undefined) return false;
+  streamFence = { marks, line };
+  return true;
+}
+
 function streamingEngineSource(text: string): string {
   if (text === streamText && streamLastSource !== null) {
     hits += 1;
@@ -81,16 +108,19 @@ function streamingEngineSource(text: string): string {
   if (!text.startsWith(streamText)) {
     streamStableLen = 0;
     streamStableSource = "";
+    streamFence = null;
   }
-  const boundary = safeStreamingBoundary(text, streamStableLen);
-  if (boundary > streamStableLen) {
-    streamStableSource += preprocess(text.slice(streamStableLen, boundary));
-    streamStableLen = boundary;
+  if (!tailIsPlainOpenFence(text)) {
+    const boundary = safeStreamingBoundary(text, streamStableLen);
+    if (boundary > streamStableLen) {
+      streamStableSource += preprocess(text.slice(streamStableLen, boundary));
+      streamStableLen = boundary;
+    }
   }
-  const source = streamStableSource + preprocess(text.slice(streamStableLen));
+  const tail = text.slice(streamStableLen);
   streamText = text;
-  streamLastSource = source;
-  return source;
+  streamLastSource = streamStableSource + (streamFence ? tail : preprocess(tail));
+  return streamLastSource;
 }
 
 /** `streaming`: the text is still arriving, so it is not kept (only the last read is remembered). */

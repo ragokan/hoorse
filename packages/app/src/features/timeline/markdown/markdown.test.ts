@@ -479,6 +479,39 @@ describe("engine-source-streaming.test", () => {
         }
       }, 300_000);
     }
+
+    // What an open fence may hold, how it may start and end, and the places it is not the fence it looks like.
+    const fences: Record<string, string> = {
+      "in a list": "Intro\n\n- item\n\n  ```ts\n  const a = <T>(x: T) => x;\n\n  <custom>\n  ```\n\n- next\n\n```ts\nconst b = 1;\n```\n\nEnd <custom>x</custom>",
+      "in a quote": "Intro\n\n> ```ts\n> const a = <T>(x: T) => x;\n> ```\n> after <custom>x</custom>\n\n```\n> ```\nstill <custom>code</custom>\n```\n\nEnd",
+      "left by the quote's end": "> ```ts\n> const a = 1;\n\nText <custom>x</custom>\n\n```ts\nb\n```\n",
+      "tildes": "Intro\n\n~~~ts\nconst a = \"~~\";\n```\n~~~~\n\n<custom>x</custom> after\n\n~~~~ts\n~~~\nstill\n~~~~\nafter <custom>y</custom>",
+      "longer marks": "Intro\n\n````md\n```ts\n<custom>x</custom>\n```\n````\n<custom>y</custom>\n\nEnd",
+      "indented and unlike closings": "Intro\n\n```\na\n    ```\nb\n``` c\n   ```  \n<custom>x</custom>\n",
+      "unclosed": "Intro <custom>x</custom>\n\n```ts\nconst a = 1;\n\nif (a < 2) <custom>b</custom>\n\n    c\n",
+      "an inline span of three marks": "Intro\n\n``` a ``` b <custom>x</custom>\n\n```a`b\n<custom>x</custom>\n\nEnd",
+      "hidden characters": `Intro\n\n\`\`\`ts\nconst a = 1;\nconst b = "x${HIDDEN}y";\nconst c = 2;\n\`\`\`\n\nprose${HIDDEN} \`code${HIDDEN}\`\n\n\`\`\`t${HIDDEN}s\na\n\`\`\`\n`,
+      "HTML code around hidden characters": `Intro\n\n\`\`\`html\n<code>a${HIDDEN}b</code>\n<pre>open\n\`\`\`\n\nThen ${HIDDEN} and </pre> after\n\n\`\`\`\n<code>\n\`\`\`\n\nx${HIDDEN}</code>\n`,
+      "in HTML": "Intro\n\n<div>\n```ts\n<custom>x</custom>\n```\n</div>\n\n```ts\n<custom>y</custom>\n```\n\n<!-- open\n\n```ts\n<custom>z</custom>\n--> <custom>w</custom>\n",
+      "Windows line ends": "Intro\r\n\r\n```ts\r\nconst a = <custom>1</custom>;\r\n```\r\n\r\nEnd <custom>x</custom>\r\n",
+    };
+    for (const [name, full] of Object.entries(fences)) {
+      test(`a fence reads as the pipeline reads it at every prefix, in any steps: ${name}`, () => {
+        for (const step of [1, 2, 3, 7, 19]) {
+          engineSource("", true);
+          for (let end = step; end < full.length + step; end += step) {
+            const prefix = full.slice(0, end);
+            expect(engineSource(prefix, true)).toBe(pipeline(prefix));
+          }
+        }
+      });
+    }
+
+    test("a fence whose language or text changes is read anew", () => {
+      const code = "\nconst a = 1;\nconst b = <T>2;\n";
+      const texts = ["ts" + code, "ts" + code + "c", "tsx" + code, "tsx" + code + `c${HIDDEN}`, "tsx" + code + "c", "" + code].map((rest) => "Intro\n\n```" + rest);
+      for (const text of [...texts, "Intro\n\n~~~ts" + code, "Intro\n\nText <custom>x</custom>" + code, ...texts]) expect(engineSource(text, true)).toBe(pipeline(text));
+    });
   });
 });
 
