@@ -71,6 +71,19 @@ For testing rules, see [testing.md](testing.md).
 - New features get a home before implementation. A feature smeared across 5 shared files is the same slop as a flat-peer namespace.
 - When placement is unclear, say so and ask instead of dropping new files at the nearest root.
 
+## Where a new feature goes
+
+| What you add                                           | Where                                                                                                                                                                                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A screen, panel tab or settings page                   | `packages/app/src/features/<name>/` with a `register…Feature` function called from `features/index.ts`, its fixtures in `dev/` and a README for what the code can't say ([app shell](../packages/app/src/app/README.md)) |
+| App state read from a host                             | `packages/app/src/core/` (the host's store)                                                                                                                                                                              |
+| A control two features share                           | `packages/app/src/ui/`                                                                                                                                                                                                   |
+| Something OpenCode can't do                            | a folder in `packages/oc-plugin/src/<area>/`, its RPC registered from `src/index.ts`; the app reaches it through the call tunnel, with no new daemon RPC ([RPC names](protocol-compatibility.md#rpc-names))              |
+| A shape the app and a host both read                   | `packages/protocol/src/`                                                                                                                                                                                                 |
+| Work only the daemon can do (files, push, the machine) | `packages/server/src/`                                                                                                                                                                                                   |
+
+Imports go one way: protocol, client, server, cli; in the app, `core/` imports no screen and `ui/` no feature. Lint and `packages/app/scripts/layers.test.mjs` hold both.
+
 ## Stores
 
 - A hand-built store keeps its listeners in `createListenerSet` (`packages/protocol/src/listener-set.ts`). Expose its stable `subscribe` directly and start and stop the source in `first` and `last`. Keyed sets, sets that replay to a new subscriber and sets that isolate a throwing listener stay hand-built.
