@@ -309,10 +309,12 @@ function installLastSessionReconcile(getCore: (() => Core | undefined) | undefin
     if (hostPresent && isSession) {
       const host = core?.host(selection.serverId);
       if (host) {
-        const byId = new Map<string, LastSessionCatalogEntry>();
-        for (const info of host.sessions()) byId.set(info.id, info);
-        for (const info of host.archivedSessions() ?? []) if (!byId.has(info.id)) byId.set(info.id, info);
-        catalog = [...byId.values()];
+        const find = (id: string | undefined) =>
+          id ? (host.session(id) ?? host.archivedSessions()?.find((info) => info.id === id)) : undefined;
+        const session = find(selection.sessionID);
+        // The remembered session and its parent are all the reconcile looks for.
+        const parent = find(session?.parentID ?? selection.parentSession?.sessionID);
+        catalog = [session, parent].filter((info) => info !== undefined);
         ready = host.phase() === "ready" || host.events.isSessionRemoved(selection.sessionID);
       }
     }
