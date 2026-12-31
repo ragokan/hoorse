@@ -8,6 +8,7 @@
 // A plain headless run draws nothing but walks the same states at emulated sizes.
 import { type App, expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -18,15 +19,7 @@ const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea:
 const BACKOFF_PATCH =
   "@@ -1,3 +1,4 @@\n export function backoff(attempt: number): number {\n-  return Math.min(30_000, 2 ** attempt * 100);\n+  const base = Math.min(30_000, 2 ** attempt * 100);\n+  return Math.round(Math.random() * base);\n }";
 
-async function shot(app: App, path: string): Promise<void> {
-  await app.wait(450);
-  try {
-    await app.screenshot(path);
-  } catch (error) {
-    // A headless run draws nothing: it still walks every state.
-    if (!/real platform|draws nothing|headless/i.test(String(error))) throw error;
-  }
-}
+const shot = createShot(450, (_app, path: string) => path);
 
 async function patchBranches(app: App): Promise<void> {
   await app.host.send("git.repo", {

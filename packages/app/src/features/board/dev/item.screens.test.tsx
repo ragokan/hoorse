@@ -2,10 +2,10 @@
 //   nsh test --target web src/features/board/dev/item.screens.test.tsx
 // Saved to artifacts/board-item/.
 import { type App, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const KEY = "@hoorse:dev/board-item";
 const AURORA = "northwind/aurora";
-let drawn = true;
 
 async function frame(config: Record<string, unknown>, width: number, height: number, ready = "id:board-item-content", settings: Record<string, unknown> = {}): Promise<App> {
   const app = await open("./ItemEntry.tsx", {
@@ -22,15 +22,7 @@ async function frame(config: Record<string, unknown>, width: number, height: num
   return app;
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot("artifacts/board-item/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/board-item/" + name + ".png");
 
 test("01 issue #691 at 1440 and 1360", async () => {
   using wide = await frame({}, 1440, 860);

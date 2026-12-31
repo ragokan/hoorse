@@ -1,8 +1,9 @@
 // Mac frames of the Changes tab at 1440 pt with the side panel open: the file list with the split diff, unified, the tree, and a folder of nested repositories with its switcher.
 //   nsh test --target macos src/features/git/dev/changes.screens.test.tsx   (frames in artifacts/git-changes/)
 // Headless runs draw nothing: there the test only walks the screens.
-import { type App, expect, open, test } from "nsh/test";
+import { expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -10,14 +11,7 @@ const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", session
 const PANEL_KEY = "@hoorse:app/side-panel";
 const CLOSED_PANEL = JSON.stringify({ version: 1, width: 780, panels: { [`local\u0000${FOLDERS.aurora}\u0000ses_fx_idle`]: { tabs: [], activeTabId: "files", previewTabId: null, open: false } } });
 
-async function shot(app: App, name: string): Promise<void> {
-  await app.wait(500);
-  try {
-    await app.screenshot(`artifacts/git-changes/${name}.png`);
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-  }
-}
+const shot = createShot(500, (_app, name: string) => `artifacts/git-changes/${name}.png`);
 
 const MAC = { platform: "macos" as const, width: 1440, height: 900, colorScheme: "dark" as const };
 

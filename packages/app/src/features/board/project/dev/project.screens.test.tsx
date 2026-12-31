@@ -2,9 +2,9 @@
 //   nsh test --target web src/features/board/project/dev/project.screens.test.tsx
 // Saved to artifacts/board-project/.
 import { type App, open, test } from "nsh/test";
+import { createShot } from "../../../../testing/screenshot";
 
 const KEY = "@hoorse:dev/board-project";
-let drawn = true;
 
 async function frame(variant: string, width: number, height: number, prefs?: object): Promise<App> {
   const app = await open("./Entry.tsx", {
@@ -20,15 +20,7 @@ async function frame(variant: string, width: number, height: number, prefs?: obj
   return app;
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot("artifacts/board-project/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/board-project/" + name + ".png");
 
 test("01 Mac 1440: Project Team", async () => {
   using app = await frame("team", 1440, 900);

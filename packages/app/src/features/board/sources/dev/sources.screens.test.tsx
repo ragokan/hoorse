@@ -2,9 +2,9 @@
 //   nsh test --target web src/features/board/sources/dev/sources.screens.test.tsx
 // Saved to artifacts/board-sources/.
 import { type App, open, test } from "nsh/test";
+import { createShot } from "../../../../testing/screenshot";
 
 const CONFIG_KEY = "@hoorse:dev/board-sources";
-let drawn = true;
 
 async function frame(
   config: object,
@@ -26,15 +26,7 @@ async function frame(
   return app;
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot("artifacts/board-sources/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/board-sources/" + name + ".png");
 
 test("01 mac sheet", async () => {
   using app = await frame({}, 1440, 900);

@@ -16,19 +16,10 @@
 import { type App, expect, open, test } from "nsh/test";
 import { THEME_OPTIONS } from "../../../ui/tokens";
 import { APP_SETTINGS_KEY } from "../../../ui/appearance/settings";
+import { createShot } from "../../../testing/screenshot";
 
-let drawn = true;
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  await app.wait(300);
-  try {
-    await app.screenshot("artifacts/file-views/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(300, (_app, name: string) => "artifacts/file-views/" + name + ".png");
 
 /** One frame of the fixture page; with hover, a second frame with the file view's copy button shown. */
 async function frame(app: App, name: string, hover: boolean) {

@@ -5,6 +5,7 @@
 // Saved to artifacts/files-delete/.
 import { type App, open, test } from "nsh/test";
 import { rowOf } from "./rows";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -20,10 +21,7 @@ async function openFiles(options: typeof WINDOW | (Omit<typeof WINDOW, "width" |
   return app;
 }
 
-async function shot(app: App, name: string) {
-  await app.wait(400);
-  await app.screenshot("artifacts/files-delete/" + name + ".png");
-}
+const shot = createShot(400, (_app, name: string) => "artifacts/files-delete/" + name + ".png");
 
 async function closeMenu(app: App) {
   await app.keyboard.press("escape");

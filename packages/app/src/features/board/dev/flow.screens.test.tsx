@@ -2,10 +2,10 @@
 //   nsh test --target web src/features/board/dev/flow.screens.test.tsx
 // Saved to artifacts/board-flow/.
 import { type App, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const REF = "northwind/aurora#387";
-let drawn = true;
 
 function at(route: object, width: number, height: number, compact = false) {
   // No `platform` for the phone width on the web target: the compact layout follows the width.
@@ -18,15 +18,7 @@ function at(route: object, width: number, height: number, compact = false) {
   };
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot("artifacts/board-flow/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/board-flow/" + name + ".png");
 
 async function start(app: App): Promise<void> {
   await app.waitFor("id:board-item-more", { timeout: 20_000 });
