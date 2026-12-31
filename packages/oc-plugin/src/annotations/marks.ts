@@ -58,7 +58,8 @@ function openStore(client: OwnServiceClient) {
     const store = openMarksStore(database);
     state.published = store.revision();
     pluginService().add(store.close);
-    const poll = setInterval(() => void publish(store), 250);
+    // Only for marks another OpenCode process wrote: this one publishes its own at once.
+    const poll = setInterval(() => void publish(store), 1000);
     poll.unref();
     pluginService().add(() => clearInterval(poll));
     await publishMarksSource(database).catch((error: unknown) =>
