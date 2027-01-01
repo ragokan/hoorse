@@ -402,6 +402,12 @@ bun test --isolate ./test-utils/opencode.test.ts
 
 Do not change the tested version to work around a failing test.
 
+### Stand-in programs
+
+macOS checks a newly written script or binary the first time it runs: 70-170 ms each, one at a time on the whole
+Mac. A suite that writes its stand-ins anew for every case spends most of its time there. Write each once and
+hard-link it into the case's folder ([update-host.ts](../trustme/install/test/update-host.ts)).
+
 ### Fake model
 
 `startFakeModel()` from [test-utils/opencode-model.ts](../test-utils/opencode-model.ts) serves

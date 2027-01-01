@@ -308,8 +308,8 @@ const SERVER_UNITS = [
   "bun run test:unit --only-failures --parallel=3",
   ...Object.keys(SERVER_UNRUN).map((file) => `--path-ignore-patterns=${file}`),
 ].join(" ");
-// Its longest file takes 78 s of the 270 they add up to, mostly waiting.
-const HARNESS = `${UNIT} --parallel=6 ./test-utils/opencode-binary.test.ts ./test-utils/opencode-isolation.test.ts ./test-utils/opencode.test.ts ./test-utils/opencode-websearch.test.ts ./trustme`;
+// The files mostly wait, so a long one decides the job's time: split it by subject.
+const HARNESS = `${UNIT} --parallel=6 ./test-utils/opencode-binary.test.ts ./test-utils/opencode-isolation.test.ts ./test-utils/opencode-orphans.test.ts ./test-utils/opencode-teardown.test.ts ./test-utils/opencode-version-probe.test.ts ./test-utils/opencode.test.ts ./test-utils/opencode-websearch.test.ts ./trustme`;
 // The daemon files mostly wait on real services (0.8 cores at three at a time), so eight at a time.
 const DAEMON_E2E = `${UNIT} --parallel=8 ${DAEMON_E2E_FILES.join(" ")}`;
 /** Plugin test files that start OpenCode services, beside its *.e2e.test.ts files: plugin-e2e runs them. */
