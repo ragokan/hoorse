@@ -371,6 +371,126 @@ describe("first reads and the event stream", () => {
       host.dispose();
     }
   });
+
+  /** Reconnects more than ten minutes after the last full read, which brings a quiet one. */
+  async function resumeLate({ fake, link }: Pick<ReturnType<typeof connect>, "fake" | "link">) {
+    const clock = Date.now;
+    Date.now = () => clock() + FULL_READ_AGE_MS + 1000;
+    try {
+      await resume({ fake, link }, drop({ fake, link }));
+    } finally {
+      Date.now = clock;
+    }
+  }
+
+  test("a usage limit whose read fails behind a quiet full read is read at the next reconnect", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    const gate = deferred<void>();
+    let limited = false;
+    effect(() => void (limited = !!host.sessionUsageLimit(fixtureIds.idle)));
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      const asked = () => fake.calls.some((call) => call.path === `/api/session/${fixtureIds.idle}/message`);
+      const letGo = fake.addRoute((call) => (call.path === `/api/session/${fixtureIds.idle}/message` ? gate.promise.then(() => undefined) : undefined));
+      await fake.streamTurn(fixtureIds.idle, { fail: true, error: { type: "provider.unknown", message: "cc-proxy: all accounts are spent; retry in 60 seconds" } });
+      await until(asked, "the limit's read");
+      const quiet = host.sync(true);
+      gate.reject(new Error("timed out"));
+      await quiet;
+      letGo();
+      expect(limited).toBe(false);
+      await resume({ fake, link }, drop({ fake, link }));
+      expect(limited).toBe(true);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("the marks stay when a quiet full read cannot read them, and one changed meanwhile is right", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    fake.setPins([{ sessionID: fixtureIds.idle, pinnedAt: 5 }]);
+    try {
+      link.setStatus("online");
+      await until(() => host.sessionPinnedAt(fixtureIds.idle) === 5, "the pin");
+      await sleep(50);
+      const gate = deferred<void>();
+      let asked = false;
+      const letGo = fake.addRpcHandler(async (method) => {
+        if (method !== "marks.snapshot") return undefined;
+        asked = true;
+        return gate.promise.then(() => undefined);
+      });
+      await resumeLate({ fake, link });
+      await until(() => asked, "the quiet read", FULL_READ_DELAY_MS + 1000);
+      fake.setPins([...fake.pins, { sessionID: fixtureIds.notes, pinnedAt: 7 }]);
+      gate.reject(new Error("timed out"));
+      await sleep(20);
+      letGo();
+      expect(host.doneSupported()).toBe(true);
+      expect([fixtureIds.idle, fixtureIds.notes].map((id) => host.sessionPinnedAt(id))).toEqual([5, 7]);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a quiet full read reads the commands and skills a view holds", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      const held = host.holdCommandCatalog(FOLDERS.aurora);
+      await until(() => held.catalog.skills() !== undefined, "the first read");
+      fake.skills = [...fake.skills, { id: "deploy", name: "deploy", description: "Ship it", path: "/skills/deploy/SKILL.md", content: "" }];
+      await resumeLate({ fake, link });
+      await until(() => held.catalog.skills()?.includes("deploy") === true, "the skill no event told", FULL_READ_DELAY_MS + 1000);
+      held.release();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a chat made, removed or changed while the list is read shows as the event left it, and a first list shows at once", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    const made = "ses_made";
+    const shown: Record<string, boolean[]> = { [made]: [], [fixtureIds.idle]: [], [fixtureIds.notes]: [] };
+    effect(() => {
+      if (host.phase() !== "ready") return;
+      for (const [id, seen] of Object.entries(shown)) if (seen[seen.length - 1] !== !!host.session(id)) seen.push(!!host.session(id));
+    });
+    let gate = deferred<void>();
+    // The list as it was when it was asked for.
+    fake.addRoute(async (call, next) => {
+      if (call.path !== "/api/session" || call.query?.archived === "true") return undefined;
+      const answer = await next();
+      await gate.promise;
+      return answer;
+    });
+    try {
+      link.setStatus("online");
+      await sleep(20);
+      fake.emit("session.renamed", { sessionID: fixtureIds.notes, title: "Renamed meanwhile" });
+      gate.resolve();
+      await until(() => host.phase() === "ready", "the first list", 2000);
+      expect(shown[fixtureIds.notes]).toEqual([true]);
+      await sleep(50);
+
+      gate = deferred<void>();
+      const reading = host.sync(true);
+      await sleep(20);
+      fake.sessions.delete(fixtureIds.idle);
+      fake.emit("session.deleted", { sessionID: fixtureIds.idle });
+      fake.sessions.set(made, testSession(made, {}));
+      fake.emit("session.created", { sessionID: made });
+      await until(() => !!host.session(made), "the new chat");
+      gate.resolve();
+      await reading;
+      await sleep(100);
+      expect(shown).toEqual({ [made]: [false, true], [fixtureIds.idle]: [true, false], [fixtureIds.notes]: [true] });
+    } finally {
+      host.dispose();
+    }
+  });
   test("a stream that lost events, or a first sync that never finished, still reads everything", async () => {
     const { fake, link, host } = connect({ status: "live" });
     try {

@@ -250,7 +250,7 @@ export class HostStore {
   /** Sessions hidden by an archive the host has not committed yet: the tree drops them, the screen stays live until the commit. */
   private readonly optimisticArchives = signal<ReadonlySet<string>>(new Set());
   private marksRead: AbortController | null = null;
-  private marksDuringRead: MarkVersion | null = null;
+  private marksDuringRead: MarkEvent | null = null;
   private readonly phaseSignal = signal<HostPhase>("disconnected");
   private readonly errorSignal = signal<string | null>(null);
   private readonly archivedSignal = signal<readonly SessionInfo[] | undefined>(undefined);
@@ -1293,12 +1293,14 @@ export class HostStore {
   async sync(quiet = false): Promise<void> {
     this.syncReads.abort();
     const reads = (this.syncReads = new AbortController());
-    // Nothing but a read that answers settles the marks, which this does not read.
-    for (const what of [...this.openReads.keys()]) if (what !== "marks") this.openReads.delete(what);
+    // Nothing but a read that answers settles the marks, which this does not read, and the usage limits, which a quiet
+    // one does not ask for again.
+    for (const what of [...this.openReads.keys()]) if (what !== "marks" && !(quiet && what.startsWith("usage:"))) this.openReads.delete(what);
     this.fullReadAt = null;
     clearTimeout(this.fullReadTimer);
     if (this.phaseSignal() !== "ready") this.phaseSignal.set("syncing");
     this.touched = new Set();
+    const before = this.sessionsSignal();
     this.reportedRuns.clear();
     const api = this.api;
     const current = () => !reads.signal.aborted;
@@ -1339,6 +1341,13 @@ export class HostStore {
             return [session.id, shown && (touched?.has(session.id) || sameValue(shown, read)) ? shown : read];
           }),
         );
+        // What an event added or removed during the read stands until its own read below. One this list is the first to
+        // name shows as read.
+        for (const id of touched ?? []) {
+          const shown = held.get(id);
+          if (shown) catalog.set(id, shown);
+          else if (before.has(id)) catalog.delete(id);
+        }
         // Keep just-created sessions through catalog reads that have not caught up yet.
         for (const info of this.created.recentRecords()) if (!catalog.has(info.id)) catalog.set(info.id, info);
         if (catalog.size !== held.size || [...catalog].some(([id, session]) => held.get(id) !== session)) this.sessionsSignal.set(catalog);
@@ -1359,8 +1368,9 @@ export class HostStore {
       if (!current()) return;
       // A reset re-reads what the connection may have missed (the app's followConnection).
       if (!quiet) {
-        this.usageSignal.set(emptyMap());
+        // In this order: the rows ask for their limits again as the map empties.
         this.usageInflight.clear();
+        this.usageSignal.set(emptyMap());
       }
       // A page kept for a chat the catalog no longer lists, or lists as changed since, is dropped; an
       // open chat still on its first read shows its page now that the catalog confirms it.
@@ -1781,8 +1791,11 @@ export class HostStore {
     this.saved.save();
   }
 
-  /** Reads the marks. After a gap in the stream a read already out starts over (`restart`): it can be older than the gap. */
-  private async refreshMarks(restart = false) {
+  /**
+   * Reads the marks. After a gap in the stream a read already out starts over (`restart`): it can be older than the gap.
+   * A `quiet` one follows no gap, so the marks stand when it fails.
+   */
+  private async refreshMarks(restart = false, quiet = false) {
     if (!this.connected() || (this.marksRead && !restart)) return;
     this.marksRead?.abort();
     const controller = new AbortController();
@@ -1793,7 +1806,7 @@ export class HostStore {
         const startedAt = Date.now();
         const snapshot = await this.reading("marks", this.api.marksSnapshot(controller.signal));
         if (controller.signal.aborted) return;
-        const pending = this.marksDuringRead as MarkVersion | null;
+        const pending = this.marksDuringRead as MarkEvent | null;
         // If discovery outran the snapshot, read again rather than publishing stale order.
         if (pending && (pending.epoch !== snapshot.epoch || pending.revision > snapshot.revision)) continue;
         batch(() => {
@@ -1808,7 +1821,12 @@ export class HostStore {
       }
     } catch {
       // The native catalog is independent. Keep the last marks visible through a refused read.
-      if (!controller.signal.aborted) this.marksReady.set(false);
+      if (controller.signal.aborted) return;
+      if (!quiet) return void this.marksReady.set(false);
+      // The change that came meanwhile waited for the answer.
+      const missed = this.marksDuringRead as MarkEvent | null;
+      this.marksRead = null;
+      if (missed) this.applyMarkEvent(missed);
     } finally {
       if (this.marksRead === controller) this.marksRead = null;
     }
@@ -1935,7 +1953,8 @@ export class HostStore {
     if (Date.now() - fullReadAt > FULL_READ_AGE_MS) {
       this.fullReadTimer = setTimeout(() => {
         void this.sync(true);
-        void this.refreshMarks();
+        void this.refreshMarks(false, true);
+        this.refreshCommandCatalogs();
       }, FULL_READ_DELAY_MS);
       return;
     }
@@ -2169,8 +2188,7 @@ export class HostStore {
       if (seq !== this.runningJobsSeq || this.disposed) return;
       if (!sameValue(this.runningJobsSignal(), data)) this.runningJobsSignal.set(data);
     } catch {
-      // A failed read: no jobs known.
-      if (seq === this.runningJobsSeq && !this.disposed) this.runningJobsSignal.set(null);
+      // What was known stands until the next read.
     }
   }
 

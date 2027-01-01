@@ -100,9 +100,41 @@ describe("usage limits", () => {
     expect(host.sessionUsageLimit(fixtureIds.idle)).toBe(null);
     expect(host.sessionBucket(fixtureIds.idle)).toBe("attention");
   });
+
+  test("a limit is read again after a reset of the stream, with nothing else changing", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    await fake.streamTurn(fixtureIds.idle, { fail: true, error: POOL_REFUSAL });
+    await until(() => host.session(fixtureIds.idle)?.outcome === "failed", "the failure");
+    let limited = false;
+    effect(() => void (limited = !!host.sessionUsageLimit(fixtureIds.idle)));
+    await until(() => limited, "the limit read");
+    const reads = () => fake.calls.filter((call) => call.path === `/api/session/${fixtureIds.idle}/message`).length;
+    const before = reads();
+    fake.frame({ type: "reset", reason: "restart" });
+    await until(() => reads() > before, "the limit's second read", 1000);
+    await until(() => limited, "the limit");
+  });
 });
 
 describe("background shells", () => {
+  test("a failed read of the running jobs keeps a session Waiting", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const shell = fake.startBackgroundShell(fixtureIds.idle);
+    await until(() => host.sessionBucket(fixtureIds.idle) === "waiting", "the shell");
+    const reads = () => fake.calls.filter((call) => call.path === "/api/experimental/job").length;
+    const before = reads();
+    fake.failures.set("GET /api/experimental/job", new Error("timed out"));
+    fake.emit("hoorse.background-shells.changed", {});
+    await until(() => reads() > before, "the read that fails");
+    await sleep(20);
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
+    // The next one settles it.
+    fake.failures.clear();
+    fake.stopBackgroundShell(shell);
+    await until(() => host.runningJobs().length === 0, "the shell to stop");
+  });
   test("an idle session with a running shell reads Waiting until it stops", async () => {
     const { core, host } = await ready({ offlineHost: false });
     const fake = fixtureTransport(core);

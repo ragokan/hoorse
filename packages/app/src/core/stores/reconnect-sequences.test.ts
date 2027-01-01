@@ -1,6 +1,6 @@
 // A store that lives through drops, replays, restarts and failed reads ends where one that reads the host now does.
 // Random, but seeded: a failure names its seed. Rules with a cause of their own are in startup-round-trip.test.ts.
-import { untracked } from "nsh";
+import { effect, untracked } from "nsh";
 import { expect, test } from "nsh/test";
 import { buildFixture, FakeLink, FakeTransport, fixtureIds, FOLDERS } from "../fixtures";
 import { sleep, testSession } from "../fixtures/test-helpers";
@@ -23,7 +23,22 @@ type Random = ReturnType<typeof random>;
 function connectTo(fake: FakeTransport, status: "online" | "offline") {
   const entry: HostEntry = { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" };
   const link = new FakeLink(fake, { status, localServerId: fake.serverId });
-  return { link, host: new HostStore("local", () => entry, link) };
+  const host = new HostStore("local", () => entry, link);
+  // As the sidebar does: a failed chat's usage limit is read because a row shows it.
+  effect(() => void host.statuses.current());
+  return { link, host };
+}
+
+/** Half the failed chats stopped at a usage limit. */
+function usageLimits(fake: FakeTransport) {
+  const created = Date.now();
+  fake.addRoute((call) => {
+    const id = /^\/api\/session\/([^/]+)\/message$/.exec(call.path)?.[1];
+    if (!id || call.query?.type !== "idle") return undefined;
+    const message = id.length % 2 ? "cc-proxy: all accounts are spent; retry in 600 seconds" : "boom";
+    const idle = { id: `msg_idle_${id}`, type: "idle", outcome: "failed", error: { type: "provider.unknown", message }, time: { created } };
+    return { status: 200, headers: { "content-type": "application/json" }, body: { encoding: "json", data: { data: [idle], cursor: {} } } };
+  });
 }
 
 /** What people and other clients do on the host: its state changes, and it says so the way OpenCode and the plugin do. */
@@ -119,6 +134,7 @@ function shown(host: HostStore) {
       sessions: [...sessions].sort(byID),
       busy: ids(sessions.filter((session) => host.sessionStatus(session.id)?.type === "busy")),
       cards: sessions.flatMap((session) => [...host.sessionPermissions(session.id), ...host.sessionForms(session.id)]).sort(byID),
+      limits: sessions.map((session) => [session.id, host.sessionUsageLimit(session.id)]).sort(),
       jobs: ids(host.runningJobs()),
       pins: sessions.filter((session) => host.sessionPinnedAt(session.id) !== null).map((session) => session.id).sort(),
       projects: [...host.projects()].sort(byID),
@@ -157,6 +173,7 @@ async function run(seed: number) {
       out--;
     }
   });
+  usageLimits(fake);
   const { link, host } = connectTo(fake, "offline");
   const quiet = async (ms = 300) => {
     for (let still = 0; still < ms; still = out ? 0 : still + 10) await sleep(10);
