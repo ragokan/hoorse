@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { isRecord } from "../../shared/record";
-import { fixture, pointer, reconcile, refuse, reopen, rows, state } from "./auto-resume-fixture";
+import {
+  fireAfterRestart,
+  fixture,
+  pointer,
+  reconcile,
+  refuse,
+  reopen,
+  rows,
+  state,
+} from "./auto-resume-fixture";
 import { until } from "./isolated";
 
 test("review A3: an absent ambiguous intent survives same-process reads but releases after full restart", async () => {
@@ -40,6 +50,32 @@ test("review A3: a committed ambiguous row is adopted after restart with its res
     });
     expect((await state(service, id)).chain).toMatchObject({ attempts: 1 });
     expect((await rows(service, id)).map((candidate) => candidate.id)).toEqual([row.id]);
+  } finally {
+    await service.cleanup();
+  }
+}, 60_000);
+
+test("a reconciliation while the fired wake waits in the inbox keeps the recovery", async () => {
+  const service = await fixture();
+  let reconciling = true;
+  try {
+    await service.fail();
+    const id = await service.create();
+    const first = await refuse(service, id);
+    await fireAfterRestart(service, first.id);
+    // The wake waits there for milliseconds, so reconcile without a pause until the next recovery exists.
+    const passes = Array.from({ length: 4 }, async () => {
+      while (reconciling) await reconcile(service, id);
+    });
+    try {
+      await until(async () =>
+        (await rows(service, id)).some((row) => row.id !== first.id && row.status === "active"),
+      );
+    } finally {
+      reconciling = false;
+      await Promise.all(passes);
+    }
+    expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\nattempt\n");
   } finally {
     await service.cleanup();
   }

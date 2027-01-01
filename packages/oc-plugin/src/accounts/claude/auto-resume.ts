@@ -475,13 +475,21 @@ async function reconcileExecution(
   event?: Event,
 ) {
   const sessionID = session.id;
+  // A fired wake waits in the inbox before it is a message, and its row is already done. Read in that order, so
+  // the move from one to the other cannot hide it: dropping the recovery then would leave the wake unowned, and
+  // another refusal would schedule nothing.
+  const waiting = (await client.session.inbox.list({ sessionID })).find(
+    (item) => item.type === "synthetic" && nativeWake(item.payload.metadata)?.id === row.id,
+  );
   const input = await latestInput(client, sessionID);
-  const meta = nativeWake(input?.metadata);
-  if (input && meta?.id === row.id && saved.wakeID !== input.id) {
-    saved.wakeID = input.id;
-    await save(ctx, sessionID, saved);
-  } else if (input && input.id !== saved.inputID && input.id !== saved.wakeID)
+  const wakeID =
+    waiting?.id ?? (nativeWake(input?.metadata)?.id === row.id ? input?.id : undefined);
+  if (input && ![saved.inputID, saved.wakeID, wakeID].includes(input.id))
     return cancel(ctx, client, sessionID);
+  if (wakeID && saved.wakeID !== wakeID) {
+    saved.wakeID = wakeID;
+    await save(ctx, sessionID, saved);
+  }
   const settled =
     session.time.idle !== undefined &&
     session.time.busy !== undefined &&
