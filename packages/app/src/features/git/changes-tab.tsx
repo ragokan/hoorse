@@ -199,15 +199,23 @@ export function ChangesTab(props: ChangesTabProps) {
     onRepoChanged();
   };
   // A commit or an edit made elsewhere sends no event. Choosing a file reads the status once, and the
-  // rest only when the answer differs from what is shown. The chosen file's diff does not wait.
+  // rest only when the answer differs from what is shown, or when the last read failed. The chosen
+  // file's diff does not wait. One look at a time: clicking through files must not pile them up.
+  let looking: string | null = null;
   const lookAgain = async () => {
     const current = host();
     const repo = root();
-    if (!current || !repo) return;
+    if (!current || !repo || looking === repo) return;
+    looking = repo;
     // A failed read leaves what is shown.
     const reply = await current.git.status(repo).catch(() => null);
+    if (looking === repo) looking = null;
     const held = status();
-    if (reply && held?.repo === repo && JSON.stringify(reply) !== JSON.stringify(held.reply)) refreshAll();
+    if (!reply || held?.repo !== repo) return;
+    if (!status.error() && JSON.stringify(reply) === JSON.stringify(held.reply)) return;
+    // Not `refreshAll`: that looks for repositories again, which costs the host far more.
+    bumpGitRevision();
+    revision.set(untracked(revision) + 1);
   };
   const selectRepoRoot = (next: string) => {
     if (!next || next === selectedRoot()) return;

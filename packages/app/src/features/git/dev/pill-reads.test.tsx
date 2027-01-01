@@ -328,4 +328,18 @@ test("choosing another file in the Changes tab reads its diff and the status onc
   expect(chosen.counts.diff).toBe(1);
   expect(chosen.counts.status).toBe(1);
   expect(chosen.counts.commits).toBe(0);
+  // Clicks during a slow read don't add their own, and a change they find doesn't look for repositories again.
+  await app.host.send("git.outside", { commit: ["src/dispatch/backoff.ts"] });
+  await app.host.send("git.reads-reset");
+  await app.host.send("git.hold-status");
+  for (const file of ["unstaged-src/dispatch/backoff.ts", "untracked-test/jitter.test.ts", "unstaged-src/dispatch/backoff.ts", "untracked-test/jitter.test.ts"]) {
+    await app.press("id:git-file-" + file);
+    await app.clock!.runFor(100);
+  }
+  await app.host.send("git.release-status");
+  await app.waitUntil(() => app.count("id:git-file-unstaged-src/dispatch/backoff.ts") === 0);
+  await app.clock!.runFor(2_000);
+  const found = await reads(app);
+  expect(found.counts.status).toBeLessThanOrEqual(5);
+  expect(found.counts.repos ?? 0).toBe(0);
 });
