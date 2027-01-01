@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { instanceFiles } from "../instance/config";
 import { run } from "./lib";
 
 const OPENCODE = "com.ragokan.trustme-opencode";
@@ -39,8 +40,12 @@ function put(file: string, text: string, mode = 0o600) {
   chmodSync(file, mode);
 }
 
+/** A program that answers --version as OpenCode does. */
+const openCode = (file: string, version: string) =>
+  put(file, `#!/bin/sh\necho "opencode v${version}"\n`, 0o755);
+
 /** A host that runs `old`; `next` is the commit to go to. What each start of OpenCode found is in `starts()`. */
-function host(broken: { plugin?: true; config?: true } = {}) {
+function host(broken: { plugin?: true; config?: true; moves?: true; real?: true } = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "trustme-update-")));
   roots.push(home);
   const root = join(home, ".trustme");
@@ -65,7 +70,16 @@ function host(broken: { plugin?: true; config?: true } = {}) {
   };
 
   // The checkout: each commit's plugin and the config its bootstrap.ts writes carry the commit's name.
-  const commit = (name: string, plugin: string, bootstrap: string) => {
+  const repo = join(import.meta.dir, "../..");
+  const commit = (name: string, plugin: string, bootstrap?: string) => {
+    if (bootstrap === undefined)
+      for (const part of ["trustme", "packages/oc-plugin/src", "packages/oc-plugin/package.json"])
+        cpSync(join(repo, part), join(checkout, part), {
+          recursive: true,
+          filter: (file) => !/node_modules|\.test\.ts$/.test(file),
+        });
+    const version = "packages/oc-plugin/src/opencode-version.ts";
+    put(join(checkout, version), readFileSync(join(repo, version), "utf8"));
     put(join(checkout, "scripts/bun-version.txt"), "9.9.9\n");
     put(join(checkout, "packages/oc-plugin/src/index.ts"), "export {};\n");
     put(join(checkout, "trustme/opencode-plugin/src/index.ts"), plugin);
@@ -73,7 +87,7 @@ function host(broken: { plugin?: true; config?: true } = {}) {
       join(checkout, "trustme/install/precheck.ts"),
       `import { existsSync } from "node:fs";\nprocess.exit(existsSync(${JSON.stringify(join(home, "busy"))}) ? 3 : 0);\n`,
     );
-    put(join(checkout, "trustme/install/bootstrap.ts"), bootstrap);
+    if (bootstrap !== undefined) put(join(checkout, "trustme/install/bootstrap.ts"), bootstrap);
     put(join(checkout, "name"), name);
     git("add", "-A");
     git("commit", "-qm", name);
@@ -86,7 +100,10 @@ function host(broken: { plugin?: true; config?: true } = {}) {
   const next = commit(
     "next",
     broken.plugin ? 'throw new Error("broken");\n' : "export {};\n",
-    `import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+    broken.real
+      ? undefined
+      : `import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+if (process.argv.includes("--dry-run")) process.exit(0);
 const up = Bun.spawnSync(["launchctl", "print", "gui/0/${OPENCODE}"]).exitCode === 0;
 appendFileSync(${JSON.stringify(log)}, up ? "launcher, with OpenCode running\\n" : "config\\n");
 while (up && existsSync(${JSON.stringify(join(home, "hold-launcher"))})) await Bun.sleep(20);
@@ -94,6 +111,8 @@ if (up) process.exit(3);
 while (existsSync(${JSON.stringify(join(home, "hold-bootstrap"))})) await Bun.sleep(20);
 writeFileSync(${JSON.stringify(configFile)}, JSON.stringify({ from: "next", apiKey: "secret" }, null, 1));
 ${broken.config ? "process.exit(1);" : ""}
+const agent = ${JSON.stringify(agent)};
+if (${broken.moves === true}) writeFileSync(agent, readFileSync(agent, "utf8").replace("opencode-aot", "opencode"));
 process.exit(Bun.spawnSync(["launchctl", "bootstrap", "gui/0", ${JSON.stringify(agent)}]).exitCode);
 `,
   );
@@ -106,7 +125,40 @@ process.exit(Bun.spawnSync(["launchctl", "bootstrap", "gui/0", ${JSON.stringify(
     join(root, "opencode/state/opencode/service.json"),
     JSON.stringify({ url: "http://instance", password: "p" }),
   );
-  put(agent, `<key>Label</key><string>${OPENCODE}</string>`);
+  const aot = join(root, "opencode/bin/opencode-aot");
+  openCode(aot, "2.7.0");
+  openCode(join(root, "opencode/bin/opencode"), "2.6.3");
+  put(
+    agent,
+    `<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>${OPENCODE}</string><key>ProgramArguments</key><array><string>${aot}</string></array></dict></plist>`,
+  );
+  if (broken.real) {
+    const files = instanceFiles({
+      root,
+      checkout,
+      ocPlugin: join(checkout, "packages/oc-plugin"),
+      opencode: aot,
+      path: [
+        dirname(aot),
+        join(home, ".local/bin"),
+        join(home, ".bun/bin"),
+        join(home, ".cargo/bin"),
+        "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+      ].join(":"),
+      password: "hush-1",
+      neon: { apiKey: "hush-2" },
+    });
+    put(join(root, "providers.json"), JSON.stringify({ google: { apiKey: "hush-2" } }));
+    for (const [file, text] of Object.entries(files))
+      put(file, text.replace('"todo": true', '"todo": false').replace(">WARN<", ">DEBUG<"));
+    cpSync(join(root, "launchd", `${OPENCODE}.plist`), agent);
+  }
   put(join(root, "bin/trustme-daemon"), "old daemon", 0o755);
   put(join(root, "web/index.html"), "old");
   put(join(root, "web/sw.js"), "old");
@@ -122,13 +174,18 @@ process.exit(Bun.spawnSync(["launchctl", "bootstrap", "gui/0", ${JSON.stringify(
   script(
     "launchctl",
     `FAKE_LAUNCHCTL_DIR=${state} ${process.execPath} ${home}/launchctl.ts "$@" || exit $?
-case "$1" in bootstrap) echo "start: checkout $(cat ${checkout}/name), config $(jq -r .from ${configFile})" >>${log} ;; esac\n`,
+case "$1" in bootstrap)
+  if [ -e ${home}/starts ]; then cp ${home}/starts ${state}/program
+  else plutil -extract ProgramArguments.0 raw -o ${state}/program "$3"; fi
+  echo "start: checkout $(cat ${checkout}/name), config $(jq -r .from ${configFile})" >>${log} ;; esac\n`,
   );
   script(
     "codesign",
     `for file; do :; done\n[ "$1" = --verify ] || { grep -q daemon "$file" && echo "designated => us"; }\n`,
   );
   script("sleep", "exit 0\n");
+  put(join(state, "program"), aot);
+  script("lsof", `echo "p4242\nftxt\nn$(cat ${state}/program)"\n`);
   script(
     "curl",
     `for url; do :; done
@@ -136,7 +193,7 @@ grep -q broken ${root}/bin/trustme-daemon && broken=1
 case "$url" in
   *3739/api/health) printf "\${broken:+500}"; [ -n "$broken" ] || printf 200 ;;
   *3739/api/status) printf 401 ;;
-  *) echo '{"version":"2.7.0"}' ;;
+  *) echo "{\\"version\\":\\"$("$(cat ${state}/program)" --version | sed 's/.* v//')\\"}" ;;
 esac\n`,
   );
   put(
@@ -214,6 +271,9 @@ exec ${process.execPath} "$@"\n`,
     update,
     start,
     startInTerminal,
+    agent,
+    /** The binary launchd started. */
+    program: () => readFileSync(join(state, "program"), "utf8").trim(),
     log: () => readFileSync(join(root, "backups", `${next.slice(0, 9)}.log`), "utf8"),
     head: () => git("rev-parse", "HEAD"),
     events: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
@@ -242,8 +302,6 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
       "config",
       "start: checkout next, config next",
     ]);
-    expect(gone.out).toContain('"from": "next"');
-    expect(gone.out).not.toContain("secret");
 
     const back = h.update("rollback");
     expect([back.code, back.out]).toEqual([0, expect.stringContaining("ROLLED BACK")]);
@@ -379,6 +437,73 @@ describe.skipIf(process.platform !== "darwin")("update.sh", () => {
     expect(h.update("go").code).toBe(0);
     expect(h.now()).toEqual(NEXT);
     expect(h.update("go")).toEqual({ code: 3, out: expect.stringContaining("tried before") });
+  });
+
+  test("a host whose plist runs opencode-aot beside an old opencode keeps it, and rehearse says what go changes", () => {
+    const h = host({ real: true });
+    const aot = `${h.root}/opencode/bin/opencode-aot`;
+    const checked = h.update("check");
+    expect([checked.code, checked.out]).toEqual([
+      0,
+      expect.stringContaining(`OpenCode now: 2.7.0 (${aot}); after: 2.7.0 (${aot})`),
+    ]);
+    const rehearsed = h.update("rehearse");
+    expect([rehearsed.code, rehearsed.out]).toEqual([0, expect.stringContaining("rehearsal OK")]);
+    const level = 'EnvironmentVariables.OPENCODE_LOG_LEVEL: "DEBUG" → "WARN"';
+    expect(rehearsed.out).toContain(`would change in ${h.agent}: ${level}`);
+    expect(rehearsed.out).toContain("experimental.todo: false → true");
+    // Only what was set by hand, and no path of the copy.
+    expect(rehearsed.out.match(/would change/g)).toHaveLength(2);
+    expect(rehearsed.out).not.toContain("hush-");
+    expect(rehearsed.out.replace(/claude-launcher.*/g, "")).not.toContain("rehearse.");
+    expect(h.program()).toBe(aot);
+
+    const gone = h.update("go");
+    expect([gone.code, gone.out]).toEqual([0, expect.stringContaining("RESULT: OK")]);
+    expect(gone.out).toContain(`changed in ${h.agent}: ${level}`);
+    expect(gone.out).not.toContain("hush-");
+    expect(h.program()).toBe(aot);
+  });
+
+  test("an update that starts another OpenCode than check named goes back by itself", () => {
+    const h = host({ moves: true });
+    const gone = h.update("go");
+    expect([gone.code, gone.out]).toEqual([
+      1,
+      expect.stringContaining("the wrong OpenCode runs: 2.6.3"),
+    ]);
+    expect(gone.out).toContain("ROLLED BACK");
+    expect([h.head(), h.now(), h.program()]).toEqual([
+      h.old,
+      OLD,
+      `${h.root}/opencode/bin/opencode-aot`,
+    ]);
+    // The right version from another binary is wrong too: launchd may have kept the old job.
+    const other = host();
+    put(join(other.home, "starts"), join(other.home, "elsewhere"));
+    openCode(join(other.home, "elsewhere"), "2.7.0");
+    expect(other.update("go")).toEqual({
+      code: 1,
+      out: expect.stringContaining(`the wrong OpenCode runs: 2.7.0 (${other.home}/elsewhere)`),
+    });
+  });
+
+  test("an OpenCode older than the new commit's tested version stops check, rehearse and go", () => {
+    const h = host();
+    const aot = `${h.root}/opencode/bin/opencode-aot`;
+    openCode(aot, "2.6.3");
+    const files = readdirSync(h.root);
+    for (const [mode, code] of [
+      ["check", 1],
+      ["rehearse", 3],
+      ["go", 3],
+    ] as const)
+      expect(h.update(mode)).toEqual({
+        code,
+        out: expect.stringContaining(`OpenCode ${aot} is 2.6.3, and this commit needs 2.7.0`),
+      });
+    expect([h.head(), h.now(), h.events()]).toEqual([h.old, OLD, []]);
+    expect(readdirSync(h.root).filter((name) => name !== "backups")).toEqual(files);
   });
 
   test("files of another build, or changed ones, are refused", () => {

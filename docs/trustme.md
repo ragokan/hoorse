@@ -117,16 +117,18 @@ takes the model too (`agents/settings/chat-model.ts`). Its other and past chats 
 ## OpenCode instance
 
 Trustme's Agents run in a second OpenCode service on the Trustme host, beside the coding one and sharing nothing with
-it but the host's Claude pool. It runs its own copy of the OpenCode binary (`<root>/opencode/bin/opencode`): an upgrade of
+it but the host's Claude pool. It runs its own copy of the OpenCode binary, in `<root>/opencode/bin/`: an upgrade of
 the host's OpenCode would otherwise move Trustme too, with a forward-only database migration, so Trustme upgrades by
-copying a new binary there at a quiet restart. `trustme/instance/config.ts` writes its files under one root: the
+copying a new binary there at a quiet restart. The installed launchd plist names the file, `opencode` on a new host, and
+every later run keeps it; the install scripts refuse one older than the tested version. `trustme/instance/config.ts` writes its files under one root: the
 isolation of opencode-improved's `openCodeEnvironment` (its own HOME, four XDG roots, `OPENCODE_CONFIG_DIR`,
 `OPENCODE_DB`), its own port (49375) and launchd label, and an `opencode.json` that loads two local plugins, never one
 from a URL, both from Trustme's own Hoorse checkout: opencode-improved (`packages/oc-plugin`) and `trustme/opencode-plugin`.
 The host's live checkout, the one its coding OpenCode loads, can move to another commit or OpenCode version without
 changing what Trustme loads; a Trustme update moves both plugins together. `experimental.subagent_depth: 1` keeps one
 level of subagents. Put a new model or setting in that generator: `bootstrap.ts` writes the whole file from it, and an
-entry added to the live config by hand is gone after the next run. Provider keys are safe, since the generator reads them
+entry added to the live config by hand is gone after the next run, which prints it
+([what a run keeps](../trustme/install/README.md#bootstrapts)). Provider keys are safe, since the generator reads them
 from `<root>/providers.json`.
 
 Only one OpenCode on a host may own the Claude pool ([accounts](accounts.md)). The instance sets
@@ -164,6 +166,8 @@ out of its model requests.
   and refused. A folder whose settings entry is not valid has both off.
 - Sending a mail or a draft and creating an event ask whoever calls them, whatever the rules allow. Both the plugin and
   the instance's `opencode.json` see to it, the config with `policies`, which apply after the rules and never lift a deny.
+  All of that is OpenCode's to carry out, so on one older than the tested version the three tools refuse instead
+  (`trustme/opencode-plugin/src/google/tools.ts`).
 - When OpenCode unloads the plugin, a running step keeps the plugin's tools and loses its hooks. The tools refuse from
   then on, and the config's `shell` is `bin/sh` of the plugin, which runs a command in an agent's computer or not at all.
   OpenCode's own file tools (`read`, `write`, `edit`, `patch`, `glob`, `grep`) are not covered in that moment: what

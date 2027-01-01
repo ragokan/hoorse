@@ -3,13 +3,13 @@
 # daemon and the web shell. Run it on the host, from a copy outside the checkout (README.md, "update.sh").
 #
 #   update.sh check    --commit SHA --web DIR --daemon FILE [--bundle FILE]   changes nothing
-#   update.sh rehearse --commit SHA --web DIR --daemon FILE [--bundle FILE]   the checkout's steps, on a copy of it
+#   update.sh rehearse --commit SHA --web DIR --daemon FILE [--bundle FILE]   the steps on a copy, and what go changes
 #   update.sh go       --commit SHA --web DIR --daemon FILE [--bundle FILE] [--hostname HOST]
 #   update.sh rollback --commit SHA                                           back to what `go` replaced
 #
 # The built files come in one folder: the daemon, the web shell and the bundle, with the build's `commit` and a
-# SHA256SUMS of every file. `go` backs up first, and goes back by itself when OpenCode or the daemon doesn't come up, or
-# on Ctrl-C. A dropped SSH connection stops neither `go` nor `rollback`: both keep a log in <root>/backups, and while
+# SHA256SUMS of every file. `go` backs up first, and goes back by itself when OpenCode or the daemon doesn't come up,
+# when another OpenCode than `check` named runs, or on Ctrl-C. A dropped SSH connection stops neither `go` nor `rollback`: both keep a log in <root>/backups, and while
 # one runs, every mode here stops with exit 3. OpenCode is stopped before its config changes, in both directions: it
 # rereads opencode.json by itself, and an older plugin leaves it to the old config to ask before mail is sent.
 #
@@ -53,6 +53,40 @@ pid_of() { launchctl print $DOMAIN/$1 2>/dev/null | awk '$1 == "pid" && $2 == "=
 code() { curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:3739$1; }
 signer() { codesign -d -r- $1 2>/dev/null | grep '^designated'; }
 bun_of() { print -r -- $HOME/.cache/hoorse/tools/bun-$(<$1/scripts/bun-version.txt)/bun; }
+# The OpenCode the launch agent starts; bootstrap.ts keeps it.
+agent_opencode() { plutil -extract ProgramArguments.0 raw -o - $AGENT 2>/dev/null; }
+# What a binary says, in a home of its own: OpenCode makes its folders there before it answers.
+version_of() {
+  local home=$(mktemp -d)
+  env -i PATH=$PATH HOME=$home $1 --version 2>/dev/null | sed -n '1s/^\(opencode v\)\{0,1\}//p'
+  rm -rf $home
+}
+running_version() {
+  local registration=$ROOT/opencode/state/opencode/service.json
+  print -r -- "user = \"opencode:$(jq -r .password $registration 2>/dev/null)\"" |
+    curl -fsS -m 10 -K - "$(jq -r .url $registration 2>/dev/null)/api/info" 2>/dev/null | jq -r '.version // empty' 2>/dev/null
+}
+running_binary() { lsof -a -p "$(pid_of $OPENCODE)" -d txt -Fn 2>/dev/null | sed -n 's/^n//p' | head -1; }
+# Sets `will`, the version that runs after the update. The new commit says which is the oldest it was tested with; a
+# bundle's objects stay out of the checkout.
+opencode_fits() {
+  local tmp=$(mktemp -d) bin=$(agent_opencode) tested= bad=0
+  will=$(version_of $bin)
+  (
+    export GIT_ALTERNATE_OBJECT_DIRECTORIES=$(git -C $CO rev-parse --path-format=absolute --git-path objects)
+    export GIT_OBJECT_DIRECTORY=$tmp/objects; mkdir $tmp/objects
+    [[ -z $BUNDLE ]] || git -C $CO bundle unbundle $BUNDLE >/dev/null 2>&1
+    git -C $CO show $NEW:packages/oc-plugin/src/opencode-version.ts >$tmp/version.ts 2>/dev/null
+  )
+  print -r -- 'import { compareOpenCodeVersion, TESTED_OPENCODE_VERSION } from "./version";
+console.log(TESTED_OPENCODE_VERSION);
+process.exit(compareOpenCodeVersion(process.argv[2]) === "older" ? 1 : 0);' >$tmp/compare.ts
+  tested=$($(bun_of $CO) $tmp/compare.ts "$will" 2>/dev/null) || bad=1
+  rm -rf $tmp
+  say "OpenCode now: $(running_version) ($(running_binary)); after: ${will:-unknown} (${bin:-no binary in $AGENT})"
+  (( bad == 0 )) || say "BLOCK: OpenCode $bin is ${will:-of an unknown version}, and this commit needs ${tested:-a version it does not name} or newer"
+  return $bad
+}
 idle() { (cd $CO && $(bun_of $CO) trustme/install/precheck.ts --root $ROOT --wait 30); }
 configure() { (cd $CO && $(bun_of $CO) trustme/install/bootstrap.ts --root $ROOT); }
 clean() { [[ -z $(git --no-optional-locks -C $1 status --porcelain) ]]; }
@@ -113,6 +147,7 @@ check() {
   else
     git -C $CO cat-file -e "$NEW^{commit}" 2>/dev/null || { say "BLOCK: $NEW isn't in the checkout; pass --bundle"; bad=1; }
   fi
+  (( bad )) || opencode_fits || bad=1
   say "checkout $(git -C $CO rev-parse --short=9 HEAD), daemon pid $(pid_of $DAEMON), OpenCode pid $(pid_of $OPENCODE); running now: $(idle)"
   return $bad
 }
@@ -155,14 +190,19 @@ stop_opencode() {
   say "OpenCode doesn't stop"; return 1
 }
 opencode_up() {
-  local i version registration=$ROOT/opencode/state/opencode/service.json
+  local i version
   for i in {1..60}; do
-    version=$(print -r -- "user = \"opencode:$(jq -r .password $registration 2>/dev/null)\"" |
-      curl -fsS -m 10 -K - "$(jq -r .url $registration 2>/dev/null)/api/info" 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
-    [[ -n $version ]] && { say "OpenCode up: pid $(pid_of $OPENCODE), $version"; return 0; }
+    version=$(running_version)
+    [[ -n $version ]] && { say "OpenCode up: pid $(pid_of $OPENCODE), $version ($(running_binary))"; return 0; }
     sleep 1
   done
   say "OpenCode doesn't answer"; return 1
+}
+# What `check` named runs, from the binary in the launch agent.
+opencode_right() {
+  local version=$(running_version) binary=$(running_binary) wanted=$(agent_opencode)
+  [[ -n $version && $version == $will && -n $binary && ${binary:A} == ${wanted:A} ]] ||
+    { say "the wrong OpenCode runs: $version ($binary), not $will ($wanted)"; return 1; }
 }
 place_daemon() {
   local i pid=
@@ -179,7 +219,7 @@ place_web() {
 }
 
 forward() {
-  stop_opencode && configure && opencode_up && place_daemon ${opt[daemon]}
+  stop_opencode && configure && opencode_up && opencode_right && place_daemon ${opt[daemon]}
 }
 # The old config goes back first: with either plugin it asks for at least as much. A step that fails stops none of the
 # later ones: they bring OpenCode, the daemon and the web shell up again.
@@ -219,7 +259,8 @@ case $MODE in
 check) check && say "check OK" || { say "check: BLOCKED"; exit 1; } ;;
 rehearse)
   check || stop "nothing changed"
-  copy=$(mktemp -d $ROOT/rehearse.XXXXXX) && cp -cpR $CO/. $copy && move $NEW $copy
+  copy=$(mktemp -d $ROOT/rehearse.XXXXXX) && cp -cpR $CO/. $copy && move $NEW $copy &&
+    (cd $copy && $(bun_of $copy) trustme/install/bootstrap.ts --root $ROOT --from $copy --dry-run)
   result=$?; rm -rf $copy
   (( result == 0 )) && say "RESULT: rehearsal OK, nothing live changed" || { say "RESULT: rehearsal failed, nothing live changed"; exit 1; } ;;
 rollback)
@@ -237,15 +278,14 @@ go)
   move $NEW $CO || give_up "the new checkout doesn't work"
   # While OpenCode runs, this only puts the new Claude launcher in place, which can take a build.
   # In a subshell: Ctrl-C runs `interrupted` here, whose output must not go to /dev/null too.
-  (configure) >/dev/null
+  (configure) >/dev/null; code=$?
+  (( code == 0 || code == 3 )) || give_up "bootstrap.ts refuses"
   # A turn may have started since.
   for i in {1..10}; do idle && break; (( i < 10 )) || give_up "Trustme stayed busy"; done
   started=$SECONDS; stage=live
   forward || { back; say "RESULT: FAILED"; exit 1; }
   place_web ${opt[web]} && say "web shell updated" || say "WARN: the web shell was not updated"
   trap - INT TERM
-  say "opencode.json changed (keys left out):"
-  diff $BK/instance/opencode/config/opencode/opencode.json $ROOT/opencode/config/opencode/opencode.json | grep '^[<>]' | grep -vi key
   if [[ -n ${opt[hostname]:-} ]]; then (cd $CO && $(bun_of $CO) trustme/install/checks.ts --root $ROOT --hostname ${opt[hostname]}); fi
   say "RESULT: OK, $((SECONDS - started)) s; the backup is $BK" ;;
 esac

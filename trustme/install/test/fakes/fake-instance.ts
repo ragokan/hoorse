@@ -7,6 +7,7 @@
 // while the model list is empty, as OpenCode answers before a folder's Location has loaded.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { TESTED_OPENCODE_VERSION } from "../../../../packages/oc-plugin/src/opencode-version";
 
 const flag = (name: string, fallback: string): string => {
   const at = process.argv.indexOf("--" + name);
@@ -16,7 +17,7 @@ const port = Number(flag("port", "0"));
 const registration = flag("registration", "");
 const ready = flag("ready", "");
 const home = flag("home", "/tmp/fake-trustme-home");
-const version = flag("version", "2.6.1");
+const version = flag("version", TESTED_OPENCODE_VERSION);
 const [ocPlugin, trustmePlugin] = flag(
   "plugins",
   "/live/oc-plugin,/checkout/trustme/opencode-plugin",

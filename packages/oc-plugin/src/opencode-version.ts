@@ -27,3 +27,13 @@ export function compareOpenCodeVersion(version: string): OpenCodeVersionComparis
   if (order < 0) return "older";
   return order > 0 ? "newer" : "equal";
 }
+
+/** False for an older version and for text that is no version. */
+export function meetsMinimum(version: string): boolean {
+  try {
+    return compareOpenCodeVersion(version) !== "older";
+  } catch (error) {
+    if (error instanceof InvalidOpenCodeVersionError) return false;
+    throw error;
+  }
+}

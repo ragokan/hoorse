@@ -5,7 +5,11 @@
 //
 //   bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
 //        [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID]
-//        [--pool-key-source FILE] [--restart] [--dry-run] [--json]
+//        [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run] [--json]
+//
+// What the installed files name stays when a run doesn't name it: the OpenCode, cc-proxy and claude binaries, the PATH, the
+// pool's address and the browser settings. Every other value that differs is printed before it is replaced. An OpenCode
+// older than the tested version is refused.
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the instance is running).
 import { existsSync, readFileSync } from "node:fs";
@@ -38,6 +42,7 @@ import {
   writePrivateFile,
 } from "./lib";
 import { pullComputerImage } from "./computers";
+import { acceptedOpenCode, fileChanges, readInstalled, type Installed } from "./installed";
 import { installLauncher } from "./launcher";
 
 export interface InstancePaths {
@@ -71,8 +76,11 @@ function providerOptions(generator: InstanceGenerator, root: string): Record<str
 export interface BootstrapOptions {
   root: string;
   checkout: string;
+  /** Where the code is read from while `checkout` still holds another commit (update.sh rehearse). */
+  from?: string;
   ocPlugin: string;
-  opencode: string;
+  /** This and the next two: undefined keeps what the installed plist names. */
+  opencode?: string;
   ccProxyPath?: string;
   claudePath?: string;
   browserPerson?: string;
@@ -91,7 +99,7 @@ export interface BootstrapResult {
 }
 
 const USAGE =
-  "usage: bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN] [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE] [--restart] [--dry-run] [--json]";
+  "usage: bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN] [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run] [--json]";
 
 export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptions {
   const args = new Args(argv, {
@@ -104,30 +112,26 @@ export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptio
       "claude-path",
       "browser-person",
       "pool-key-source",
+      "from",
     ],
     switches: ["restart", "dry-run", "json"],
   });
   if (args.has("help")) throw new UsageError(USAGE);
   if (args.positionals.length) throw new UsageError(`unexpected argument ${args.positionals[0]}`);
   const root = resolve(expandHome(args.get("root", join(home, ".trustme"))!));
-  const ccProxy = join(home, ".local/bin/cc-proxy");
-  const claude = join(home, ".local/bin/claude");
-  const ccProxyFlag = args.get("cc-proxy-path");
-  const claudeFlag = args.get("claude-path");
-  let ccProxyPath: string | undefined;
-  if (ccProxyFlag) ccProxyPath = resolve(expandHome(ccProxyFlag));
-  else if (existsSync(ccProxy)) ccProxyPath = ccProxy;
-  let claudePath: string | undefined;
-  if (claudeFlag) claudePath = resolve(expandHome(claudeFlag));
-  else if (existsSync(claude)) claudePath = claude;
+  const named = (name: string) => {
+    const value = args.get(name);
+    return value ? resolve(expandHome(value)) : undefined;
+  };
   const checkout = resolve(expandHome(args.get("checkout", join(root, "hoorse"))!));
   return {
     root,
     checkout,
     ocPlugin: resolve(expandHome(args.get("oc-plugin", join(checkout, "packages/oc-plugin"))!)),
-    opencode: resolve(expandHome(args.get("opencode", join(root, "opencode/bin/opencode"))!)),
-    ccProxyPath,
-    claudePath,
+    from: named("from"),
+    opencode: named("opencode"),
+    ccProxyPath: named("cc-proxy-path"),
+    claudePath: named("claude-path"),
     browserPerson: args.get("browser-person"),
     poolKeySource: resolve(
       expandHome(args.get("pool-key-source", join(home, ".cc-proxy/secrets/remote-key"))!),
@@ -155,13 +159,15 @@ export async function loadGenerator(checkout: string): Promise<InstanceGenerator
 }
 
 /**
- * The reviewed PATH of the instance's launchd agent: the live agent on the Trustme host. ~/.bun/bin stays: an AOT
- * OpenCode needs `bun` on PATH, and so does oc-plugin's Claude launcher run from source, since BUN_BE_BUN can't
- * turn an AOT OpenCode into Bun.
+ * The PATH of the instance's launchd agent: the installed one in its order, then what it lacks of the reviewed one.
+ * ~/.bun/bin stays: an AOT OpenCode needs `bun` on PATH, and so does oc-plugin's Claude launcher run from source, since
+ * BUN_BE_BUN can't turn an AOT OpenCode into Bun.
  */
-function reviewedPath(home: string, opencode: string): string {
-  return [
-    dirname(opencode),
+function servicePath(home: string, opencode: string, installed = ""): string {
+  const kept = installed.split(":").filter(Boolean);
+  const own = dirname(opencode);
+  const reviewed = [
+    own,
     join(home, ".local/bin"),
     join(home, ".bun/bin"),
     join(home, ".cargo/bin"),
@@ -172,7 +178,29 @@ function reviewedPath(home: string, opencode: string): string {
     "/bin",
     "/usr/sbin",
     "/sbin",
-  ].join(":");
+  ];
+  return [...new Set([...(kept.includes(own) ? kept : [own, ...kept]), ...reviewed])].join(":");
+}
+
+/** The binaries this run installs: the named one, else the installed one, else the host's usual one. */
+function binaries(options: BootstrapOptions, installed: Installed) {
+  const existing = (file: string | undefined) => (file && existsSync(file) ? file : undefined);
+  const local = (name: string) => existing(join(options.home, ".local/bin", name));
+  return {
+    opencode: options.opencode ?? installed.opencode ?? join(options.root, "opencode/bin/opencode"),
+    ccProxyPath: options.ccProxyPath ?? existing(installed.ccProxyPath) ?? local("cc-proxy"),
+    claudePath: options.claudePath ?? existing(installed.claudePath) ?? local("claude"),
+  };
+}
+
+const agentPlistOf = (options: BootstrapOptions, generator: InstanceGenerator) =>
+  join(options.launchAgentsDir, `${generator.TRUSTME_OPENCODE_LABEL || INSTANCE_LABEL}.plist`);
+
+function installedFiles(options: BootstrapOptions, generator: InstanceGenerator): Installed {
+  const paths = generator.instancePaths(options.root);
+  const agent = agentPlistOf(options, generator);
+  const plist = existsSync(agent) ? agent : paths.plist;
+  return readInstalled(plist, join(paths.ccProxyRoot, "config.json"));
 }
 
 /**
@@ -198,15 +226,18 @@ export function instanceOptionsFrom(
   generator: InstanceGenerator,
   password: string,
 ): Record<string, unknown> {
+  const installed = installedFiles(options, generator);
+  const { opencode, ccProxyPath, claudePath } = binaries(options, installed);
   return {
     root: options.root,
     checkout: options.checkout,
     ocPlugin: options.ocPlugin,
-    opencode: options.opencode,
-    path: reviewedPath(options.home, options.opencode),
+    opencode,
+    path: servicePath(options.home, opencode, installed.path),
     password,
-    ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
-    ...(options.claudePath ? { claudePath: options.claudePath } : {}),
+    ...(installed.poolUrl ? { poolUrl: installed.poolUrl } : {}),
+    ...(ccProxyPath ? { ccProxyPath } : {}),
+    ...(claudePath ? { claudePath } : {}),
     ...installedBrowser(generator.instancePaths(options.root)),
     ...(options.browserPerson === undefined ? {} : { browserPerson: options.browserPerson }),
     ...providerOptions(generator, options.root),
@@ -252,6 +283,15 @@ function differencesFor(context: BootstrapContext, expected: Record<string, stri
     differences.push(`${agentPlist} ${existsSync(agentPlist) ? "differs" : "missing"}`);
   }
   return differences;
+}
+
+/** Every value the run changes in the installed files. */
+function changesIn(context: BootstrapContext, expected: Record<string, string>): string[] {
+  const { paths, agentPlist, configured, serviceFile } = context;
+  return Object.entries(expected).flatMap(([file, content]) => {
+    if (file === serviceFile && !configured) return [];
+    return fileChanges(file === paths.plist ? agentPlist : file, content);
+  });
 }
 
 async function ensureStarted(
@@ -304,11 +344,18 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
   return lines;
 }
 
-function planLines(up: boolean, label: string, differences: string[], dry: boolean): string[] {
+function planLines(
+  up: boolean,
+  label: string,
+  differences: string[],
+  changed: string[],
+  dry: boolean,
+): string[] {
   const action = dry ? "would" : "will";
   const lines: string[] = [];
   if (up) lines.push(`${dry ? "would stop" : "stopping"} ${label} (--restart)`);
   for (const line of differences) lines.push(`${action} ${verbLine(line)}`);
+  for (const line of changed) lines.push(`${dry ? "would change" : "changed"} ${line}`);
   lines.push(
     `${action} write the instance files under this root, install the launch agent and launchctl bootstrap ${label}`,
   );
@@ -316,38 +363,46 @@ function planLines(up: boolean, label: string, differences: string[], dry: boole
 }
 
 export async function bootstrapInstance(options: BootstrapOptions): Promise<BootstrapResult> {
-  // First, so the plugin's first load finds it; a running instance takes it at its next start or plugin reload.
   const env = { ...(options.env ?? process.env), HOME: options.home };
-  const generator = await loadGenerator(options.checkout);
-  const bun = checkoutBun(options.checkout, env);
+  const source = options.from ?? options.checkout;
+  const generator = await loadGenerator(source);
+  const { opencode } = binaries(options, installedFiles(options, generator));
+  if (!existsSync(opencode)) {
+    throw new Error(
+      `OpenCode not found: ${opencode} (copy the host's binary there first: Trustme runs its own copy)`,
+    );
+  }
+  const version = acceptedOpenCode(opencode, env);
+  // First, so the plugin's first load finds it; a running instance takes it at its next start or plugin reload.
+  const bun = checkoutBun(source, env);
   const launcher = await installLauncher({
-    ocPlugin: options.ocPlugin,
-    checkout: options.checkout,
+    ocPlugin: options.ocPlugin.startsWith(`${options.checkout}/`)
+      ? join(source, options.ocPlugin.slice(options.checkout.length))
+      : options.ocPlugin,
+    checkout: source,
     instanceHome: generator.instancePaths(options.root).home,
     home: options.home,
     ...(bun ? { bun } : {}),
     dryRun: options.dryRun,
     env,
   });
-  const result = await installInstance(options);
-  if (result.code !== EXIT_OK) return { ...result, lines: [launcher.line, ...result.lines] };
+  const result = await installInstance(options, generator);
+  const first = [launcher.line, `OpenCode ${version}: ${opencode}`];
+  if (result.code !== EXIT_OK) return { ...result, lines: [...first, ...result.lines] };
   // So a new install's first agent command doesn't wait for the image; a failed pull only warns.
   const pull = await pullComputerImage(options.root, options.dryRun);
-  return { ...result, lines: [launcher.line, ...result.lines, pull.line] };
+  return { ...result, lines: [...first, ...result.lines, pull.line] };
 }
 
-async function installInstance(options: BootstrapOptions): Promise<BootstrapResult> {
-  const generator = await loadGenerator(options.checkout);
+async function installInstance(
+  options: BootstrapOptions,
+  generator: InstanceGenerator,
+): Promise<BootstrapResult> {
   const paths = generator.instancePaths(options.root);
   const label = generator.TRUSTME_OPENCODE_LABEL || INSTANCE_LABEL;
   if (!existsSync(options.checkout)) throw new Error(`checkout not found: ${options.checkout}`);
   if (!existsSync(options.ocPlugin)) {
     throw new Error(`oc-plugin not found: ${options.ocPlugin} (install Trustme's checkout first)`);
-  }
-  if (!existsSync(options.opencode)) {
-    throw new Error(
-      `OpenCode not found: ${options.opencode} (copy the host's binary there first: Trustme runs its own copy)`,
-    );
   }
 
   const env = options.env ?? process.env;
@@ -362,7 +417,7 @@ async function installInstance(options: BootstrapOptions): Promise<BootstrapResu
   // instanceFiles render the other files for comparison (writeInstance generates the real one).
   const password = configured ? existingPassword : "dry-run-placeholder";
   const expected = generator.instanceFiles(instanceOptionsFrom(options, generator, password));
-  const agentPlist = join(options.launchAgentsDir, `${label}.plist`);
+  const agentPlist = agentPlistOf(options, generator);
   const context: BootstrapContext = {
     options,
     generator,
@@ -375,6 +430,7 @@ async function installInstance(options: BootstrapOptions): Promise<BootstrapResu
     running: (name: string) => isRunning(name, env),
   };
   const differences = differencesFor(context, expected);
+  const changed = changesIn(context, expected);
   const up = context.running(label);
 
   if (differences.length === 0 && up) {
@@ -397,15 +453,15 @@ async function installInstance(options: BootstrapOptions): Promise<BootstrapResu
       code: EXIT_REFUSED,
       lines: [
         `refused: ${label} is running and the instance files changed; pass --restart to stop, regenerate and start`,
-        ...differences.map((line) => `  ${line}`),
+        ...[...differences, ...changed].map((line) => `  ${line}`),
       ],
     };
   }
 
-  const plan = planLines(up, label, differences, options.dryRun);
+  const plan = planLines(up, label, differences, changed, options.dryRun);
   if (options.dryRun) return { code: EXIT_OK, lines: plan };
   const lines = [
-    ...plan.filter((line) => line.startsWith("stopping")),
+    ...plan.filter((line) => line.startsWith("stopping") || line.startsWith("changed")),
     ...(await applyBootstrap(context, label)),
   ];
   return { code: EXIT_OK, lines };

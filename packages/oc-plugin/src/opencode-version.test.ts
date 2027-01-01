@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { meetsMinimum } from "./delegation/service";
 import {
   compareOpenCodeVersion,
   InvalidOpenCodeVersionError,
+  meetsMinimum,
   TESTED_OPENCODE_VERSION,
 } from "./opencode-version";
 
