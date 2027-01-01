@@ -8,7 +8,7 @@ history keeps earlier states.
 
 Hoorse 0.1.11 (build `101110999`), Hoorse Beta 71 (`101110071`) and all of Trustme (`101110071`) come from one commit, `9e84e9d6`, after a full gate with
 every job run fresh. Hoorse and the beta are on the three Macs, the iPad and the S25; Trustme is on its server, two Macs and the S25. `hoorse-live`
-moves to the same commit on each Mac, with one restart of OpenCode there. OpenCode stays 2.7.0.
+is at the same commit on each Mac. OpenCode stays 2.7.0. GitHub has it as `v0.1.11` (`01507bee`).
 
 - **In:** the separate panes with Work as its own ([design](docs/design.md#surfaces-and-alignment), [Work card](docs/work-card.md)), New session as
   one box, Trustme's Tidied look and its safer approvals ([Trustme](docs/trustme.md)), and less work in the app, the daemon and the plugin. The

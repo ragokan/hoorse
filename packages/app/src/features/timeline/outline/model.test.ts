@@ -116,8 +116,13 @@ describe("stripTicks", () => {
   test("any point picks a tick drawn nearest to it, and the ends reach the first and the last prompt", () => {
     for (const count of [101, 400, 1283, 5000]) {
       const ticks = stripTicks({ count, slot: 433 / count, top: 54.125, pixel: 1 / 2 });
+      const middles = Array.from({ length: count }, (_, index) => ticks.middle(index));
+      expect(middles).toEqual(middles.toSorted((a, b) => a - b));
+      // The ticks are in order, so the nearest one is the last at or above the point or the one after it.
+      let above = 0;
       for (let y = 0; y <= 433; y += 0.25) {
-        const nearest = Math.min(...Array.from({ length: count }, (_, index) => Math.abs(ticks.middle(index) - y)));
+        while (above < count - 1 && middles[above + 1]! <= y) above++;
+        const nearest = Math.min(Math.abs(middles[above]! - y), Math.abs((middles[above + 1] ?? Infinity) - y));
         expect(Math.abs(ticks.middle(ticks.indexAt(y)) - y)).toBe(nearest);
       }
       expect(ticks.middle(ticks.indexAt(0))).toBe(ticks.middle(0));

@@ -98,6 +98,8 @@ A headless sweep runs each test file on its own (`nsh test -j 1 <file>`; a direc
 (`network: "live"`). It covers every `*.test.ts(x)` in the app — `src/`, `ext/`, `dev/`,
 `native/harness/` and `App.test.tsx` at the root — and CI's sweep is `scripts/test-headless.sh`, which
 also leaves out one slow file (`file-views.reread.test.tsx`; reason there).
+NSH interrupts any call into JS after 2,000 ms, and GitHub's runners are slower than the Macs, so a synchronous
+test that takes over half a second here can fail only there ("the script was interrupted").
 Save screenshots under `artifacts/` (git-ignored).
 
 The installed Google Chrome can exit in the middle of a `--target web` run ("no host that takes test
