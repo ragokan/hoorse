@@ -4,6 +4,18 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## 0.1.12 (2027-01-01)
+
+Hoorse 0.1.12 (build `101120999`) and Hoorse Beta 72 (`101120072`) come from one commit, `68c44bfd`, after a full gate and a green run on GitHub. Both
+are on the three Macs and the iPad; the S25 gets them when it is next on the network. Both daemons are on 0.1.12. The plugin did not
+change, so `hoorse-live` stays at `9e84e9d6` and no OpenCode was restarted. Trustme stays on 0.1.11: nothing here shows in it. GitHub has it as
+`v0.1.12`.
+
+- **In:** Work left the side panel. One of the two shows at a time, a phone has a Work sheet, and Work's title has a line under it
+  ([Work card](docs/work-card.md), [side panel](docs/side-panel.md)).
+- **Tried for real:** the phone's Work sheet on the Android emulator. The Mac and iPad layouts are covered by headless tests only.
+- **Still open:** 0.1.11's "Known, not fixed" list below.
+
 ## 0.1.11 (2027-01-01)
 
 Hoorse 0.1.11 (build `101110999`), Hoorse Beta 71 (`101110071`) and all of Trustme (`101110071`) come from one commit, `9e84e9d6`, after a full gate with
@@ -19,7 +31,7 @@ is at the same commit on each Mac. OpenCode stays 2.7.0. GitHub has it as `v0.1.
 - **To try by hand:** the marks beside a chat with more than 100 prompts, one stop for the keyboard and VoiceOver now (to go back, revert
   `213537b0`, `d4e5da45`, then `78a5b13b`); the message box on the phone and the iPad (the list is in `chat/REPORT.md` there), a long list pasted
   and cut back to a few lines included.
-- **For 0.1.12:** the saved session list can be lost when the app is killed while it writes it; a chat created in a folder the app thinks is missing
+- **Known, not fixed:** the saved session list can be lost when the app is killed while it writes it; a chat created in a folder the app thinks is missing
   stays hidden until the next reconnect; VoiceOver selects a file in the Files tree but doesn't open it; a Trustme step under way can still read and
   write the host's files when the plugin stops in the middle of it; Trustme's Android app is signed with a test key; the Mac start may be about 35 ms
   later than 0.1.10's, cause not found.
