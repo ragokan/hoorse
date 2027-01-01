@@ -15,7 +15,7 @@ On `beta/0.1.13`, not installed anywhere.
   tried with stand-ins; 0.1.13 is its first real run.
 - **Plugin:** an automatic resume fired while the Claude limit was still on could get lost, which left the session stopped. So 0.1.13 needs the
   plugin steps too: `hoorse-live` on each Mac and a restart of OpenCode.
-- **Corners:** a choice of five corner styles in Settings › Appearance ([design](docs/design.md#corners)). Not seen yet on a real iPad or phone.
+- **Corners:** a choice of five corner styles in Settings › Appearance ([design](docs/design.md#corners)). Round costs no more work than 0.1.12's look on a Mac. Not seen yet on a real iPad or phone, nor in Trustme.
 - **Waiting for the maintainer:** which unneeded tests to delete.
 
 ## 0.1.12 (2027-01-01)

@@ -61,7 +61,7 @@ Settings › Appearance › Corners offers five styles, saved per device (`corne
 - Default keeps the rule of 2026-12-16: nothing above 12 and nothing fully round. The other styles may go above it.
 - Default gives some parts a second size (`card-8`). The other styles draw both alike, so don't rely on the difference.
 - Dots, bars, switches, checkboxes and radio marks keep their shape in every style (`round`, `mark-N`): the shape says what they are.
-- A style changes corners only. It moves no box and no text, and it costs nothing to draw: the same boxes are rounded in every style.
+- A style changes corners only: it moves no box and no text, and the same boxes are rounded in every style. Round did the same work as the version before styles (starting, streaming, switching, scrolling and memory on a Mac, 2027-01-01).
 
 ## Long text
 
