@@ -7,8 +7,7 @@ history keeps earlier states.
 ## 0.1.12 (2027-01-01)
 
 Hoorse 0.1.12 (build `101120999`) and Hoorse Beta 72 (`101120072`) come from one commit, `68c44bfd`, after a full gate and a green run on GitHub. Both
-are on the three Macs and the iPad; the S25 gets them when it is next on the network. Both daemons are on 0.1.12. The plugin did not
-change, so `hoorse-live` stays at `9e84e9d6` and no OpenCode was restarted. Trustme stays on 0.1.11: nothing here shows in it. GitHub has it as
+are on the three Macs, the iPad and the S25, and both daemons are on 0.1.12. The plugin did not change, so `hoorse-live` stays at `9e84e9d6` and no OpenCode was restarted. Trustme stays on 0.1.11: nothing here shows in it. GitHub has it as
 `v0.1.12`.
 
 - **In:** Work left the side panel. One of the two shows at a time, a phone has a Work sheet, and Work's title has a line under it
