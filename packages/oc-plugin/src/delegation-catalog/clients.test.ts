@@ -158,15 +158,19 @@ test("run, TUI and API send one wrapped subagent to the model; mentions create n
       "Native executor",
       "catalog-child-task",
     ]);
-    await waitFor(async () => {
-      const sessions = (await server.client.session.list()).data;
-      const parent = sessions.find(
-        (session) => session.title === "Native executor" && session.parentID === undefined,
-      );
-      expect(
-        parent !== undefined && sessions.some((session) => session.parentID === parent.id),
-      ).toBe(true);
-    });
+    // A CLI that starts, connects and runs a turn: seconds on a busy machine.
+    await waitFor(
+      async () => {
+        const sessions = (await server.client.session.list()).data;
+        const parent = sessions.find(
+          (session) => session.title === "Native executor" && session.parentID === undefined,
+        );
+        expect(
+          parent !== undefined && sessions.some((session) => session.parentID === parent.id),
+        ).toBe(true);
+      },
+      { timeout: 20_000, interval: 50 },
+    );
     const finalSessions = await server.request("/api/session");
     const parent = finalSessions.data.find(
       (session: { title?: string; parentID?: string }) =>

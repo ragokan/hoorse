@@ -243,6 +243,19 @@ describe("the gate's job keys", () => {
       key = next;
     }
   });
+
+  test("a release's version in a root manifest reruns nothing; in a package's own it reruns that package's jobs", () => {
+    const root = repo(SERVER);
+    const manifest = (version: string, x: string) =>
+      `{\n  "version": "${version}",\n  "dependencies": {\n    "x": "${x}"\n  }\n}\n`;
+    const key = keyAfter(root, "server-units", ["package.json", manifest("0.1.12", "1.0.0")]);
+    const edit = (path: string, version: string, x: string) =>
+      keyAfter(root, "server-units", [path, manifest(version, x)]);
+    expect(edit("package.json", "0.1.13", "1.0.0")).toBe(key);
+    expect(edit("package.json", "0.1.13", "1.0.1")).not.toBe(key);
+    const before = edit("packages/server/package.json", "0.1.12", "1.0.0");
+    expect(edit("packages/server/package.json", "0.1.13", "1.0.0")).not.toBe(before);
+  });
 });
 
 test("the app cargo target is keyed by NSH commit and the app's Rust manifests", () => {
@@ -266,6 +279,17 @@ test("the app cargo target is keyed by NSH commit and the app's Rust manifests",
   expect(cargoTargetKey(b, version)).toBe(key);
   expect(cargoTargetKey(a, "nsh 0.9.0 (edf8be2 nightly 2026-12-12)")).not.toBe(key);
   expect(cargoTargetKey(a, undefined)).not.toBe(key);
+  const manifest = (own: string, build: number, name = "app") =>
+    write(a, {
+      "packages/app/nsh.json": `{\n  "name": "${name}",\n  "version": "${own}",\n  "build": ${build}\n}\n`,
+    });
+  manifest("0.1.12", 101120999);
+  const released = cargoTargetKey(a, version);
+  manifest("0.1.13", 101130999);
+  expect(cargoTargetKey(a, version)).toBe(released);
+  manifest("0.1.13", 101130999, "other");
+  expect(cargoTargetKey(a, version)).not.toBe(released);
+  write(a, layout);
   writeFileSync(join(a, "packages/app/native/x/core/Cargo.toml"), '[package]\nname = "changed"\n');
   expect(cargoTargetKey(a, version)).not.toBe(key);
   write(a, layout);

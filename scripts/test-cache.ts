@@ -62,20 +62,24 @@ const OWN_VERSION: Record<string, RegExp | undefined> = {
   "nsh.json": /^( {2}"version": "| {2}"build": )[\d.]+/gm,
 };
 
-/**
- * nsh rewrites the generated `dir` of locked packages in nsh.lock; the other fields carry the pin. A release changes our own
- * version in the manifests and nothing a test sees, so it stays out: a test that reads nsh.json imports it, which puts the whole
- * file in that test's own closure.
- */
-function inputDigest(rel: string, bytes: Uint8Array | string) {
+/** A file's text, a manifest's without our own version. */
+export const withoutOwnVersion = (rel: string, text: string) => {
   const own = OWN_VERSION[rel.slice(rel.lastIndexOf("/") + 1)];
-  if (own) {
-    const text = typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes);
-    return sha256(text.replace(own, "$1"));
-  }
-  if (rel === "nsh.lock" || rel.endsWith("/nsh.lock")) {
+  return own ? text.replace(own, "$1") : text;
+};
+
+/**
+ * What a file counts for in a key. nsh rewrites the generated `dir` of locked packages in nsh.lock; the other fields carry the
+ * pin. A release changes our own version in the manifests and nothing a test sees, so it stays out: a test that reads nsh.json
+ * imports it, which puts the whole file in that test's own closure.
+ */
+export function inputDigest(rel: string, bytes: Uint8Array) {
+  const name = rel.slice(rel.lastIndexOf("/") + 1);
+  const text = () => new TextDecoder().decode(bytes);
+  if (OWN_VERSION[name]) return sha256(withoutOwnVersion(rel, text()));
+  if (name === "nsh.lock") {
     try {
-      const data = JSON.parse(typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
+      const data = JSON.parse(text());
       if (Array.isArray(data.packages)) for (const pkg of data.packages) delete pkg?.dir;
       return sha256(JSON.stringify(data));
     } catch {}
