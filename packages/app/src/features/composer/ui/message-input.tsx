@@ -295,15 +295,23 @@ export function MessageInput(props: MessageInputProps) {
     return line > 0 ? Math.max(height, Math.round(height / line) * line) : height;
   };
   const hasAttachments = () => draft.files().length || props.pendingAttachments?.length || props.error?.();
+  const maxHeight = () => resolveMaxInputHeight(windowSize().height, isCompact());
+  // Whether the editor is at its most and the draft's line breaks alone keep it there (a line is at least its type size high).
+  // NSH lays the whole draft out with every key to report its height, and this one's cannot change the editor.
+  const staysAtMost = computed(() => contentHeight() >= maxHeight() && new RegExp(`^(?:[^\\n]*\\n){${Math.ceil(maxHeight() / fontSizes().content)}}`).test(text()));
   const inlineHeight = () => Math.min(
     Math.max(minHeight(), Math.ceil(contentHeight()), isNative && !text() ? Math.ceil(placeholderContentHeight()) : 0),
-    resolveMaxInputHeight(windowSize().height, isCompact()),
+    maxHeight(),
     // What the surface leaves the editor: the header, the toolbar's row, the padding, the 1 pt border above and below, the tray and its 12.
     Math.max(crampedHeight(), (props.inlineCapacity ?? Infinity) - headerHeight() - belowEditor() - (household ? geometry().bottom : geometry().top) - geometry().bottom - 2
       - (hasAttachments() ? attachmentHeight() + 12 : 0)),
   );
-  // As much of the draft's first line as may show on one line of a phone.
-  const draftStart = computed(() => /^.{0,200}/u.exec(text())![0]);
+  // As much of the draft's first line as may show on one line of a phone, when it has more than Latin letters and
+  // punctuation: those are as high as the placeholder's.
+  const draftStart = computed(() => {
+    const start = /^.{0,200}/u.exec(text())![0];
+    return /[^\0-\u024f\u2010-\u2027]/.test(start) ? start : "";
+  });
   const canExpand = () => {
     if (!isCompact() || fullscreen() || !props.setFullscreen || sending() || !text()) return false;
     // From three lines. The input reports its whole wrapped height without the visible cap; the midpoint allows for
@@ -435,7 +443,7 @@ export function MessageInput(props: MessageInputProps) {
             multiline
             onSubmit={onEnter}
             onCompositionChange={(e) => composing.set(e.composing)}
-            onContentSizeChange={(e) => contentHeight.set(e.size.height)}
+            onContentSizeChange={staysAtMost() ? undefined : (e) => contentHeight.set(e.size.height)}
             // The Mac's own paste also types the names of the files it pastes, so its text goes in here.
             pasteBehavior={isMacOS ? "report" : "insert"}
             onPaste={(e) => {
@@ -462,7 +470,12 @@ export function MessageInput(props: MessageInputProps) {
             testID="message-input"
             size="content"
             class={cx("w-full shrink", composerTextWeightClass(), !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
-            style={fullscreen() ? { minHeight: 0, textAlignVertical: "top" } : { height: inlineHeight(), textAlignVertical: isNative ? "top" : undefined }}
+            style={fullscreen() ? { minHeight: 0, textAlignVertical: "top" } : {
+              // The edit that ends `staysAtMost` was laid out with no one listening, and NSH reports a height only when it lays the
+              // input out at another size: a hundredth of a point, which no pixel shows.
+              height: inlineHeight() + (staysAtMost() ? 0.01 : 0),
+              textAlignVertical: isNative ? "top" : undefined,
+            }}
           />
           <If when={canExpand()}>
             <View class="absolute -right-3 top-0">

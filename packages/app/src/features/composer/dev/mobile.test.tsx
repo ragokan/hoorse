@@ -335,6 +335,35 @@ test("a phone's Expand button shows from the draft's third line, wrapped or brok
   }
 });
 
+test("a key in a draft of many lines does not lay the draft out again, and a cut shrinks the editor as before", async () => {
+  using app = await open(SESSION, { ...PHONE, storage: { "@hoorse:dev/session-route": "ses_fx_idle" } });
+  await app.waitFor(INPUT);
+  const heightOf = async (text: string) => {
+    await app.clear(INPUT);
+    if (text) await app.paste(INPUT, { text });
+    await app.wait(50);
+    return [box(app, "message-input").height, app.count("id:composer-fullscreen-enter")];
+  };
+  const lines = (count: number) => Array.from({ length: count }, (_, index) => `Line ${index}`).join("\n");
+  const alone = new Map<number, number[]>();
+  for (const count of [1, 2, 3, 6, 9]) alone.set(count, await heightOf(lines(count)));
+  expect(await heightOf(lines(40))).toEqual([160, 1]);
+  const before = app.workCounts().textMeasures;
+  await app.type(INPUT, " and more");
+  expect(app.workCounts().textMeasures - before).toBe(0);
+  // Each cut comes from the long draft, straight after a short one and after one that ends at the same height.
+  for (const from of [1, 9]) for (const [count, want] of alone) {
+    await heightOf(lines(from));
+    await app.keyboard.press("ctrl+a");
+    await app.paste(INPUT, { text: lines(40) });
+    await app.type(INPUT, "x");
+    await app.keyboard.press("ctrl+a");
+    await app.paste(INPUT, { text: lines(count) });
+    await app.wait(50);
+    expect({ from, count, got: [box(app, "message-input").height, app.count("id:composer-fullscreen-enter")], text: app.value(INPUT) }).toEqual({ from, count, got: want, text: lines(count) });
+  }
+});
+
 test("Android New session keeps a failed Create in the fullscreen editor", async () => {
   using app = await newSession(PHONE, { "@hoorse:dev/composer-fail-create": "session" });
   const draft = "First line\nSecond line\nThird line";
