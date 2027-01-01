@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.14 (in progress)
+## 0.1.14 (2027-01-01)
 
 - **Chats open at the bottom after a restart:** where you had scrolled to is no longer saved on the device. Switching between chats and Refresh (Cmd+R) still bring you back to where you were.
 
