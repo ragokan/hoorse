@@ -73,7 +73,7 @@ function CardTile(props: {
   const edge = (direction: "earlier" | "later") => neighbour(props.store.data() ?? [], card, direction) === undefined;
   return (
     <View
-      class="min-w-0 gap-1.5 rounded-(--radius-container) border border-border bg-surface1 px-4 py-3.5"
+      class="min-w-0 gap-1.5 rounded-(--radius-card) border border-border bg-surface1 px-4 py-3.5"
       style={{ flexGrow: 1, flexShrink: 1, flexBasis: BASIS[card.size] }}
       testID={"trustme-card-" + id()}
     >

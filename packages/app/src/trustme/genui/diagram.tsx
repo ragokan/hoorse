@@ -22,7 +22,7 @@ function StepNode(props: { placed: PlacedNode }): JSX.Element {
     );
   return (
     <View
-      class={"absolute items-center justify-center border border-border bg-surface1 px-2 " + (node.shape === "round" ? "rounded-(--radius-container)" : "rounded-(--radius-control)")}
+      class={"absolute items-center justify-center border border-border bg-surface1 px-2 " + (node.shape === "round" ? "rounded-(--radius-card)" : "rounded-(--radius-button)")}
       style={frame}
       testID={"genui-flow-node-" + node.id}
     >
@@ -39,7 +39,7 @@ export function DiagramCard(props: { id: string; title: string; code: string }):
   });
   const drawn = () => layout() !== undefined && !showSource();
   return (
-    <View class="gap-2 rounded-(--radius-container) border border-border bg-surface-well p-3" testID="genui-diagram">
+    <View class="gap-2 rounded-(--radius-card) border border-border bg-surface-well p-3" testID="genui-diagram">
       <View class="flex-row items-center justify-between gap-2">
         <UiText size="sm" weight="medium" color="foreground-muted" class="min-w-0 flex-1">
           {props.title !== "" ? props.title : drawn() ? "Diagram" : "Diagram (Mermaid)"}
@@ -56,7 +56,7 @@ export function DiagramCard(props: { id: string; title: string; code: string }):
           </Button>
         </If>
         <Pressable
-          class="min-h-11 min-w-11 items-center justify-center rounded-(--radius-control) hover:bg-surface2"
+          class="min-h-11 min-w-11 items-center justify-center rounded-(--radius-button) hover:bg-surface2"
           accessibilityLabel="Copy diagram source"
           onPress={() => {
             void Clipboard.writeText(props.code).then(() => toast.copied("Diagram"));

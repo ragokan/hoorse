@@ -87,7 +87,7 @@ export function TooltipContent(props: TooltipContentProps) {
       disabled={hidden()}
       open={props.open}
       onOpenChange={props.onOpenChange ? (e) => props.onOpenChange?.(e.open) : undefined}
-      class="rounded-(--radius-container) border border-border bg-surface2 px-2 py-1 shadow-md transition-opacity"
+      class="rounded-(--radius-menu-12) border border-border bg-surface2 px-2 py-1 shadow-md transition-opacity"
       style={{ maxWidth: props.maxWidth ?? 280, transitionDuration: MOTION.tooltipFade }}
       startingClass="opacity-0"
       endingClass="opacity-0"

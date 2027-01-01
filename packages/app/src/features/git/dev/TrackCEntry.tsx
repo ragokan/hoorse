@@ -258,7 +258,7 @@ function Page() {
         <View class="shrink-0 flex-row gap-2" testID="git-dev-repos">
           <Pressable
             role="button"
-            class={`min-h-[32px] flex-row items-center rounded-(--radius-small) border border-border px-3 ${selected() === AU ? "bg-surface2" : ""}`}
+            class={`min-h-[32px] flex-row items-center rounded-(--radius-row-6) border border-border px-3 ${selected() === AU ? "bg-surface2" : ""}`}
             accessibilityLabel="Select aurora repository"
             accessibilityState={{ selected: selected() === AU }}
             testID="git-dev-select-aurora"
@@ -268,7 +268,7 @@ function Page() {
           </Pressable>
           <Pressable
             role="button"
-            class={`min-h-[32px] flex-row items-center rounded-(--radius-small) border border-border px-3 ${selected() === HARBOR ? "bg-surface2" : ""}`}
+            class={`min-h-[32px] flex-row items-center rounded-(--radius-row-6) border border-border px-3 ${selected() === HARBOR ? "bg-surface2" : ""}`}
             accessibilityLabel="Select harbor-api repository"
             accessibilityState={{ selected: selected() === HARBOR }}
             testID="git-dev-select-harbor"

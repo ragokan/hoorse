@@ -224,7 +224,7 @@ function TipBubble(props: { tip: () => ChartTip | null }): JSX.Element {
   return (
     <If when={props.tip()}>
       {(tip) => (
-        <View class="gap-0.5 rounded-(--radius-container) border border-border bg-surface2 px-2 py-1 shadow-md" testID="genui-chart-tooltip" accessibilityLabel={tip().title}>
+        <View class="gap-0.5 rounded-(--radius-menu-12) border border-border bg-surface2 px-2 py-1 shadow-md" testID="genui-chart-tooltip" accessibilityLabel={tip().title}>
           <UiText size="sm" weight="medium">
             {tip().title}
           </UiText>

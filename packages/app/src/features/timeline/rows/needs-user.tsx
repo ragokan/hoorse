@@ -110,7 +110,7 @@ export function NeedsUserRow(props: NeedsUserRowProps) {
     <View
       testID="needs-user-row"
       class={cx(
-        "border-l-2 border-accent px-[14px] pt-[9px] pb-[10px] rounded-r-(--radius-legacy-10)",
+        "border-l-2 border-accent px-[14px] pt-[9px] pb-[10px] rounded-r-(--radius-card-10)",
         props.tinted() && "bg-surface2",
       )}
       style={{ marginTop: 10, marginBottom: 16 }}

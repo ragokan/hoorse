@@ -42,7 +42,7 @@ export function NeedRow(props: {
   const dismissible = () => isDismissible(need()) && props.respond;
   const rowClass = () =>
     cx(
-      "group relative flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
+      "group relative flex-row items-center gap-[8px] rounded-(--radius-row-7) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
       touch() ? cx("min-h-[44px]", tall() && "py-[6px]") : cx("min-h-[28px]", tall() ? "min-h-[40px] py-[4px]" : "min-h-[28px]"),
     );
   const dismiss = () => props.onDismiss();
@@ -106,11 +106,11 @@ export function NeedRow(props: {
           testID={`work-need-plate-${need().needID}`}
         >
           <View
-            class={cx("absolute inset-0 rounded-r-(--radius-control)", props.surface === "surface1" ? "bg-surface1" : "bg-surface0")}
+            class={cx("absolute inset-0 rounded-r-(--radius-row)", props.surface === "surface1" ? "bg-surface1" : "bg-surface0")}
             style={{ maskImage: PLATE_MASK }}
           />
           <View
-            class="absolute inset-0 rounded-r-(--radius-control) bg-interaction-highlight"
+            class="absolute inset-0 rounded-r-(--radius-row) bg-interaction-highlight"
             style={{ maskImage: PLATE_MASK }}
           />
         </View>
@@ -132,7 +132,7 @@ export function NeedRow(props: {
             <If when={dismissible()}>
               <View class="absolute top-0 right-0 bottom-0 hidden flex-row items-center justify-end gap-[4px] group-hover:flex group-focus-within:flex">
                 <Pressable
-                  class="h-[22px] items-center justify-center rounded-(--radius-small) bg-surface3 px-[8px] hover:bg-surface4"
+                  class="h-[22px] items-center justify-center rounded-(--radius-button-6) bg-surface3 px-[8px] hover:bg-surface4"
                   focusRing="inside"
                   hitSlop={answerHitSlop("pointer")}
                   accessibilityLabel={`Answer ${need().title}`}
@@ -144,7 +144,7 @@ export function NeedRow(props: {
                   </WorkText>
                 </Pressable>
                 <Pressable
-                  class="size-[22px] items-center justify-center rounded-(--radius-small) bg-surface3 hover:bg-surface4"
+                  class="size-[22px] items-center justify-center rounded-(--radius-button-6) bg-surface3 hover:bg-surface4"
                   focusRing="inside"
                   hitSlop={dismissHitSlop("pointer")}
                   accessibilityLabel={`Dismiss ${need().title}`}
@@ -161,7 +161,7 @@ export function NeedRow(props: {
         <If when={dismissible()}>
           <View class="shrink-0 flex-row items-center gap-[6px]">
             <Pressable
-              class="h-[30px] items-center justify-center rounded-(--radius-control) bg-surface3 px-[10px] active:bg-surface4"
+              class="h-[30px] items-center justify-center rounded-(--radius-button) bg-surface3 px-[10px] active:bg-surface4"
               focusRing="inside"
               hitSlop={answerHitSlop("touch")}
               accessibilityLabel={`Answer ${need().title}`}
@@ -173,7 +173,7 @@ export function NeedRow(props: {
               </WorkText>
             </Pressable>
             <Pressable
-              class="size-[30px] shrink-0 items-center justify-center rounded-(--radius-control) bg-surface3 active:bg-surface4"
+              class="size-[30px] shrink-0 items-center justify-center rounded-(--radius-button) bg-surface3 active:bg-surface4"
               focusRing="inside"
               hitSlop={dismissHitSlop("touch")}
               accessibilityLabel={`Dismiss ${need().title}`}

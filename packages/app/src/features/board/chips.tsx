@@ -36,7 +36,7 @@ export function BoardChips(props: {
               hitSlop={verticalHitSlop(CHIP_HEIGHT, "touch")}
               focusRing="inside"
               class={cx(
-                "min-h-[32px] shrink-0 flex-row items-center gap-[6px] rounded-(--radius-control) border border-border-over-page px-3",
+                "min-h-[32px] shrink-0 flex-row items-center gap-[6px] rounded-(--radius-chip) border border-border-over-page px-3",
                 on() ? "bg-surface3" : "bg-surface1",
               )}
               onPress={() => props.onSelect(chip().id)}

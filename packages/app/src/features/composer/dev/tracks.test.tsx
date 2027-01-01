@@ -95,7 +95,7 @@ test("the mcp pill and the new-session host chip share the 8 pt radius", async (
   const launcher = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "new" } });
   await launcher.waitFor("id:host-picker-trigger");
   const hostChip = launcher.viewStyle("id:host-picker-trigger")?.cornerRadii;
-  expect(mcpPill).toEqual(Array(4).fill(RADIUS.control));
+  expect(mcpPill).toEqual(Array(4).fill(RADIUS.button));
   expect(hostChip).toEqual(mcpPill);
   launcher.dispose();
 });

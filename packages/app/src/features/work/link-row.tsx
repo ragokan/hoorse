@@ -196,7 +196,7 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
   const url = () => live()?.url;
   const rowClass = () =>
     cx(
-      "flex-row items-center gap-[8px] rounded-(--radius-legacy-7) pr-[8px]",
+      "flex-row items-center gap-[8px] rounded-(--radius-row-7) pr-[8px]",
       nested() ? (touch() ? "pl-[34px]" : "pl-[30px]") : "pl-[8px]",
       touch() ? "min-h-[44px]" : "min-h-[28px]",
       props.open ? "bg-interaction-highlight" : "hover:bg-interaction-highlight active:bg-interaction-highlight",

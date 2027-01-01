@@ -18,7 +18,7 @@ const ROW_GAP_CLASS = sizingClass("pb", { touch: 3, pointer: 3 });
 const ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
   sizingClass("min-h", { touch: 68, pointer: 56 }),
-  sizingRadius({ touch: "container", pointer: "stop" }),
+  sizingRadius({ touch: "row-12", pointer: "row-10" }),
   PRESSABLE_FOCUS_RING.inside,
 );
 

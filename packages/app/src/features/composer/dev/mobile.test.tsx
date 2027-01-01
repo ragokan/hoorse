@@ -133,7 +133,7 @@ test("Android 384 dp: the empty editor is one and a half content lines tall", as
   expect(input.height).toBeGreaterThanOrEqual(1.5 * line - 1);
   expect(input.height).toBeLessThan(2 * line);
   const surface = box(app, "message-input-surface");
-  expect(app.viewStyle("id:message-input-surface")?.cornerRadii).toEqual(Array(4).fill(RADIUS.control));
+  expect(app.viewStyle("id:message-input-surface")?.cornerRadii).toEqual(Array(4).fill(RADIUS.composer));
   expect(surface.height).toBe(input.height + 10 + 44 + 4 + 2);
   // Touch keeps no editor-to-toolbar gap: its discs already sit 6 pt into the 44 pt row.
   expect(box(app, "message-input-toolbar").y - (input.y + input.height)).toBe(0);

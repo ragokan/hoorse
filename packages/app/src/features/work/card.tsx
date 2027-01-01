@@ -52,7 +52,7 @@ function SectionHeader(props: { section: WorkSection; label: string; note?: stri
   return (
     <Pressable
       class={cx(
-        "flex-row items-center gap-[6px] rounded-(--radius-control) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
+        "flex-row items-center gap-[6px] rounded-(--radius-row) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
         props.touch ? "min-h-[44px]" : "h-[26px]",
       )}
       focusRing="inside"
@@ -162,7 +162,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     if (props.variant !== "popover") return "min-h-0 shrink grow w-full";
     // The popover floats over the transcript: the lowest surface that still separates it from the page, inside a hairline,
     // and no shadow.
-    return "min-h-0 shrink w-[240px] rounded-(--radius-legacy-10) border border-border-over-page bg-surface1";
+    return "min-h-0 shrink w-[240px] rounded-(--radius-card-10) border border-border-over-page bg-surface1";
   };
   const padding = () => (props.variant === "popover" ? "p-[6px]" : "px-[10px] py-[6px]");
   const jump = (need: Parameters<typeof jumpToNeed>[2]) => {

@@ -96,7 +96,7 @@ export interface PanelDialogPanelProps {
 export function PanelDialogPanel(props: PanelDialogPanelProps) {
   return (
     <View
-      class={`min-h-0 shrink grow overflow-hidden rounded-(--radius-legacy-8) border border-border bg-surface0 ${SHADOW_CLASS.lg}`}
+      class={`min-h-0 shrink grow overflow-hidden rounded-(--radius-dialog-8) border border-border bg-surface0 ${SHADOW_CLASS.lg}`}
       android={{ elevation: SHADOW_ELEVATION.lg }}
       testID={props.testID}
       accessibilityLabel={props.accessibilityLabel}

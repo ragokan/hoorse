@@ -186,7 +186,7 @@ test("the wide launcher's Host and Project are plain pickers on the composer's s
     expect(trigger.y).toBeGreaterThanOrEqual(header.y + 37);
     expect(trigger.y + trigger.height).toBeLessThanOrEqual(header.y + header.height);
     expect(app.viewStyle(`id:${id}`)?.backgroundColor ?? null).toBe(null);
-    expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual(Array(4).fill(RADIUS.control));
+    expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual(Array(4).fill(RADIUS.button));
   }
   // The first picker's 8 pt padding ends on the message's text rail.
   expect(app.layout("id:host-picker-trigger")!.x + 8).toBe(app.layout("id:message-input")!.x);

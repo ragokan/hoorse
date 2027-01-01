@@ -127,7 +127,7 @@ export function StatTile(props: { model: StatModel; framed: boolean; testID?: st
     return (model.upIsGood ? model.trend === "up" : model.trend === "down") ? "status-success" : "status-danger";
   };
   return (
-    <View class={props.framed ? "gap-1" : "gap-1 rounded-(--radius-container) border border-border bg-surface1 p-3"} testID={props.testID}>
+    <View class={props.framed ? "gap-1" : "gap-1 rounded-(--radius-card) border border-border bg-surface1 p-3"} testID={props.testID}>
       <UiText size="sm" color="foreground-muted" numberOfLines={1}>
         {model.label}
       </UiText>

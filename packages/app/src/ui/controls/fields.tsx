@@ -14,9 +14,9 @@ export type FieldSize = "xs" | "sm" | "md";
 
 /** Field chrome per size (`fieldControlXs/Sm/Md`): min height, padding-x, radius; text `sm` / `base` / `base`. */
 const CHROME: Record<FieldSize, string> = {
-  xs: "min-h-[30px] px-2 rounded-(--radius-small)",
-  sm: "min-h-8 px-3 rounded-(--radius-small)",
-  md: "min-h-11 px-4 rounded-(--radius-control)",
+  xs: "min-h-[30px] px-2 rounded-(--radius-button-6)",
+  sm: "min-h-8 px-3 rounded-(--radius-button-6)",
+  md: "min-h-11 px-4 rounded-(--radius-button)",
 };
 const FIELD_HEIGHT: Record<FieldSize, number> = { xs: CONTROL_HEIGHTS.tight, sm: CONTROL_HEIGHTS.compact, md: CONTROL_HEIGHTS.field };
 const FIELD_TEXT: Record<FieldSize, "sm" | "base"> = { xs: "sm", sm: "base", md: "base" };
@@ -46,9 +46,9 @@ const FIELD_STATES = "border border-transparent hover:bg-surface3 focus-within:o
 export type TextFieldChrome = "field" | "settings" | "sheet" | "rename";
 
 const PLAIN_CHROME: Record<Exclude<TextFieldChrome, "field">, string> = {
-  settings: "min-h-9 rounded-(--radius-small) border border-transparent bg-surface2 px-3 py-2",
-  sheet: "rounded-(--radius-control) border border-transparent bg-surface2 px-4 py-3",
-  rename: "rounded-(--radius-small) border border-border bg-surface0 p-3 focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2",
+  settings: "min-h-9 rounded-(--radius-button-6) border border-transparent bg-surface2 px-3 py-2",
+  sheet: "rounded-(--radius-button) border border-transparent bg-surface2 px-4 py-3",
+  rename: "rounded-(--radius-button-6) border border-border bg-surface0 p-3 focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-2",
 };
 
 /** The settings box's minimum height (min-h-9) and the inset from its edge to the input's line (py-2 padding and border, with rounding). */
@@ -310,7 +310,7 @@ export function SearchField(props: SearchFieldProps) {
       focusable={false}
       onPress={() => input?.focus()}
       hitSlop={verticalHitSlop(SEARCH_FIELD_HEIGHT)}
-      class="min-w-0 max-w-[420px] flex-1 flex-row items-center gap-2 rounded-(--radius-small) border border-border-over-page bg-surface1 px-3 py-1.5 focus-within:bg-surface2"
+      class="min-w-0 max-w-[420px] flex-1 flex-row items-center gap-2 rounded-(--radius-button-6) border border-border-over-page bg-surface1 px-3 py-1.5 focus-within:bg-surface2"
     >
       <Icon name="search" size={14} color="foreground-muted" />
       <Input
@@ -348,7 +348,7 @@ export function SearchField(props: SearchFieldProps) {
             accessibilityLabel={props.clearAccessibilityLabel ?? "Clear"}
             testID={props.clearTestID}
             hitSlop={clearButtonHitSlop(14, 8, 8)}
-            class="rounded-(--radius-legacy-2) active:opacity-70"
+            class="rounded-(--radius-mark-2) active:opacity-70"
             onPress={() => props.onChange("")}
           >
             <Icon name="x" size={14} color="foreground-muted" />

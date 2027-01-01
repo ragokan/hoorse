@@ -47,7 +47,7 @@ function Card(props: { of: string; testID: string; label: string; title: JSX.Ele
   return (
     <View
       ref={(node) => (view = node)}
-      class="gap-3 rounded-(--radius-container) border border-accent-bright/40 bg-surface1 p-3.5 md:p-[18px]"
+      class="gap-3 rounded-(--radius-card) border border-accent-bright/40 bg-surface1 p-3.5 md:p-[18px]"
       role="group"
       accessibilityLabel={props.label}
       testID={props.testID}
@@ -74,7 +74,7 @@ function Plain(props: { children: JSX.Element; muted?: boolean; testID?: string 
 }
 
 const Sheet = (props: { children: JSX.Element; testID: string }) => (
-  <View class="gap-2 rounded-(--radius-control) border border-border bg-surface0 px-3.5 py-3 md:px-4" testID={props.testID}>
+  <View class="gap-2 rounded-(--radius-card-8) border border-border bg-surface0 px-3.5 py-3 md:px-4" testID={props.testID}>
     {props.children}
   </View>
 );
@@ -130,7 +130,7 @@ function Exactly(props: { label: string; text: string; open?: boolean }) {
         </UiText>
       </Pressable>
       <If when={open()}>
-        <View class="rounded-(--radius-control) border border-border bg-surface0 px-4 py-3">
+        <View class="rounded-(--radius-card-8) border border-border bg-surface0 px-4 py-3">
           <UiText size="code" mono leading="code" testID="trustme-request-details" selectable>
             {props.text}
           </UiText>
@@ -462,7 +462,7 @@ export function QuestionCard(props: { host: HostStore; agentName: string; form: 
               {options.map((option) => (
                 <Pressable
                   role="button"
-                  class="min-h-[66px] justify-center gap-0.5 rounded-(--radius-container) border border-foreground-muted/70 px-3.5 py-2.5 hover:bg-surface2 active:bg-surface2 disabled:opacity-50"
+                  class="min-h-[66px] justify-center gap-0.5 rounded-(--radius-card) border border-foreground-muted/70 px-3.5 py-2.5 hover:bg-surface2 active:bg-surface2 disabled:opacity-50"
                   style={{ flexGrow: 1, flexBasis: isCompact() ? 140 : 220 }}
                   disabled={!idle()}
                   accessibilityLabel={option.label + (option.description ? ", " + option.description : "")}
@@ -486,7 +486,7 @@ export function QuestionCard(props: { host: HostStore; agentName: string; form: 
               <BareInput
                 {...editingTextEntry(isNative)}
                 spellCheck={proseSpellCheck(isNative)}
-                class="h-11 min-w-0 flex-1 rounded-(--radius-control) border border-border-accent bg-surface0 px-3.5"
+                class="h-11 min-w-0 flex-1 rounded-(--radius-button) border border-border-accent bg-surface0 px-3.5"
                 value={own()}
                 placeholder={field.placeholder ?? (options.length ? "Something else" : "Your answer")}
                 accessibilityLabel={options.length ? "Your own answer" : words}

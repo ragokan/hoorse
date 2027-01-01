@@ -36,7 +36,7 @@ function FilterChip(props: {
           focusRing="inside"
           highlight={props.picked > 0 ? "none" : "interaction"}
           class={cx(
-            "shrink-0 flex-row items-center gap-1.5 rounded-(--radius-control) border px-2.5",
+            "shrink-0 flex-row items-center gap-1.5 rounded-(--radius-chip) border px-2.5",
             sizingClass("min-h", { touch: 32, pointer: 28 }),
             props.picked > 0 ? "border-border-over-page bg-surface3" : "border-transparent",
           )}

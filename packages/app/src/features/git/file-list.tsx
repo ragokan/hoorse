@@ -57,7 +57,7 @@ function SectionHeader(props: {
               highlight="interaction"
               accessibilityLabel="Stage all changes"
               disabled={props.busy || props.conflictsOnly}
-              class={cx(inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-small) px-1.5")}
+              class={cx(inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-row-6) px-1.5")}
               hitSlop={inSheet() ? SHEET_ROW_SLOP : undefined}
               onPress={() => props.onStageAll()}
               testID={"git-stage-all-" + props.section}
@@ -72,7 +72,7 @@ function SectionHeader(props: {
             highlight="interaction"
             accessibilityLabel="Unstage all changes"
             disabled={props.busy}
-            class={cx(inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-small) px-1.5")}
+            class={cx(inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-row-6) px-1.5")}
               hitSlop={inSheet() ? SHEET_ROW_SLOP : undefined}
             onPress={() => props.onUnstageAll()}
             testID={"git-unstage-all-" + props.section}

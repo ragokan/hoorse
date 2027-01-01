@@ -58,7 +58,7 @@ export function WorkHeaderButton(props: { work: WorkHeaderChrome }): JSX.Element
         tooltip={<TooltipContent label="Work" placement="bottom" offset={8} delay={0} labelSize="base" />}
         testID="header-work-button"
         class={cx(
-          "size-7 shrink-0 items-center justify-center rounded-(--radius-control) hover:bg-interaction-highlight active:bg-interaction-highlight focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
+          "size-7 shrink-0 items-center justify-center rounded-(--radius-button) hover:bg-interaction-highlight active:bg-interaction-highlight focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
           pressed() && "bg-surface2",
         )}
         onPress={() => props.work.press()}
@@ -410,7 +410,7 @@ function DesktopHeader(props: WorkspaceHeaderProps) {
               when={!props.loading}
               else={
                 <View class="min-w-0 shrink overflow-hidden">
-                  <View class="h-[22px] w-[220px] max-w-full rounded-(--radius-control) bg-surface3 opacity-25" testID="workspace-header-skeleton" />
+                  <View class="h-[22px] w-[220px] max-w-full rounded-(--radius-button) bg-surface3 opacity-25" testID="workspace-header-skeleton" />
                 </View>
               }
             >

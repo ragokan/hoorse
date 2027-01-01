@@ -256,13 +256,13 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
   const openSender = () => (env?.openSession ? () => env.openSession!(props.sender.id) : undefined);
   return (
     <View testID="agent-message-row" class={cx("self-stretch", !props.nested && "mb-4 mt-2")} style={{ marginHorizontal: -TOOL_ROW_BLEED }}>
-      <View class={cx("rounded-(--radius-control)", model().collapsible && "hover:bg-interaction-highlight")} style={{ paddingHorizontal: TOOL_ROW_BLEED }}>
+      <View class={cx("rounded-(--radius-row)", model().collapsible && "hover:bg-interaction-highlight")} style={{ paddingHorizontal: TOOL_ROW_BLEED }}>
         {model().collapsible ? (
           <Pressable
             ref={(node) => {
               toggleNode = node;
             }}
-            class="absolute inset-0 rounded-(--radius-control) active:bg-interaction-highlight"
+            class="absolute inset-0 rounded-(--radius-row) active:bg-interaction-highlight"
             expanded={isOpen()}
             accessibilityLabel={toggleLabel()}
             testID="agent-message-toggle"
@@ -272,7 +272,7 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
         <View style={{ pointerEvents: "box-none" }}>
           <View class="flex-row items-start gap-1" style={{ minHeight: rowHeight(), pointerEvents: "box-none" }}>
             <Pressable
-              class="group min-w-0 shrink flex-row items-center gap-2 rounded-(--radius-control) border border-transparent active:opacity-85 disabled:opacity-50"
+              class="group min-w-0 shrink flex-row items-center gap-2 rounded-(--radius-row) border border-transparent active:opacity-85 disabled:opacity-50"
               style={{ height: rowHeight(), paddingHorizontal: 6, marginLeft: -(6 + 1) }}
               // The row is 37 pt at the base size: the touch floor above and below it (the Mac's 28 is met).
               hitSlop={verticalHitSlop(rowHeight())}

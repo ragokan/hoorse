@@ -47,7 +47,7 @@ function NeedLine(props: { session: BoardSession; compact: boolean }): JSX.Eleme
   return (
     <If when={need()}>
       {(value) => (
-        <View class="mt-[4px] flex-row items-start gap-[8px] rounded-(--radius-control) bg-status-pill-idle-tint px-[10px] py-[8px]" testID="board-session-need">
+        <View class="mt-[4px] flex-row items-start gap-[8px] rounded-(--radius-card-8) bg-status-pill-idle-tint px-[10px] py-[8px]" testID="board-session-need">
           <View class="mt-[6px] size-[6px] shrink-0 rounded-(--radius-round) bg-accent" />
           <View class="min-w-0 flex-1 flex-col">
             <WorkText size={boardLine("secondary")} color="foreground" numberOfLines={3}>
@@ -187,7 +187,7 @@ export function SessionRows(props: { model: ItemSessions }): JSX.Element {
           {(session) => (
             <View class="flex-col pb-[4px]">
               <Pressable
-                class={cx("flex-row items-center rounded-(--radius-small) active:bg-interaction-highlight", controlSizing() === "touch" ? "min-h-[44px]" : "min-h-[28px]")}
+                class={cx("flex-row items-center rounded-(--radius-row-6) active:bg-interaction-highlight", controlSizing() === "touch" ? "min-h-[44px]" : "min-h-[28px]")}
                 focusRing="inside"
                 accessibilityLabel={`Open session ${session().title}`}
                 testID={`board-open-session-${session().sessionId}`}

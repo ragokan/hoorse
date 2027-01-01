@@ -52,7 +52,7 @@ function Page() {
       <ToastHost />
       <If when={opened()}>
         {(ref) => (
-          <View class="absolute bottom-2 left-2 rounded-(--radius-control) bg-surface2 px-2 py-1">
+          <View class="absolute bottom-2 left-2 rounded-(--radius-button) bg-surface2 px-2 py-1">
             <UiText size="xs" color="foreground" testID="project-opened">
               {ref()}
             </UiText>

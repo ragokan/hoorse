@@ -31,6 +31,7 @@ export {
   MIN_UI_BASE_FONT_SIZE,
   MIN_WORK_FONT_SIZE,
   parseChatWidth,
+  parseCornerStyle,
   parseWorkWidthPercent,
   type SidebarNavPreference,
   parseClampedFontSize,

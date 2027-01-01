@@ -67,7 +67,7 @@ export function QueueTrack(props: {
         <Each of={props.items as QueuedMessage[]} key={(item) => item.id}>
           {(item) => (
             <View
-              class="flex-row items-center justify-between gap-2 rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 px-3 py-2"
+              class="flex-row items-center justify-between gap-2 rounded-(--radius-card-8) border border-border-over-page bg-surface1 px-3 py-2"
               testID={`composer-queued-message-${item().id}`}
             >
               <View class="flex-1">
@@ -126,7 +126,7 @@ function QueueButton(props: {
   return (
     <View
       role="button"
-      class={cx("items-center justify-center rounded-(--radius-control)", props.accent ? "bg-accent" : "bg-surface2", disabled() && "opacity-50")}
+      class={cx("items-center justify-center rounded-(--radius-button)", props.accent ? "bg-accent" : "bg-surface2", disabled() && "opacity-50")}
       style={{ width: edge(), height: edge() }}
       disabled={disabled()}
       accessibilityState={{ disabled: disabled() }}

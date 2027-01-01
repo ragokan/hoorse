@@ -197,7 +197,7 @@ function FieldInput(props: {
       accessibilityLabel={fieldQuestion(props.field)}
       // The mockup's `.other`: 44 tall, radius 8, 14 in (13 inside the hairline), `surface2`; the accent hairline once it
       // holds text (it adds to the chosen option).
-      class={cx("h-11 rounded-(--radius-control) border bg-surface2 px-[13px]", props.text.length ? "border-border-accent" : "border-transparent")}
+      class={cx("h-11 rounded-(--radius-button) border bg-surface2 px-[13px]", props.text.length ? "border-border-accent" : "border-transparent")}
       accessibilityState={{ selected: props.text.length > 0 }}
       testID="question-form-input"
       ref={(node) => props.ref?.(node)}
@@ -393,7 +393,7 @@ function statusLineHeight() {
  */
 function navTabClass(): string {
   return cx(
-    "min-h-7 min-w-[72px] max-w-full shrink rounded-(--radius-control)",
+    "min-h-7 min-w-[72px] max-w-full shrink rounded-(--radius-button)",
     sizingClass("px", { touch: 10, pointer: 9 }),
   );
 }
@@ -543,7 +543,7 @@ export function QuestionFormCard(props: QuestionFormCardProps) {
     // 13 above, 15 at the sides and under (inside the 1 pt ring), sections 8 apart; the bottom matches the side padding.
     <View
       class={cx(
-        "gap-2 rounded-(--radius-container) border border-border-accent-over-page bg-surface1 px-[15px] pt-[13px] pb-[15px] md:rounded-(--radius-container)",
+        "gap-2 rounded-(--radius-card) border border-border-accent-over-page bg-surface1 px-[15px] pt-[13px] pb-[15px] md:rounded-(--radius-card)",
         SHADOW_CLASS.lg,
       )}
       android={{ elevation: SHADOW_ELEVATION.lg }}

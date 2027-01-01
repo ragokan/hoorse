@@ -262,7 +262,7 @@ function PanelDialogDemo() {
           <View class="p-2">
             <Each of={HOSTS}>
               {(host) => (
-                <View class="rounded-(--radius-small) px-3 py-2">
+                <View class="rounded-(--radius-row-6) px-3 py-2">
                   <UiText>{host().name}</UiText>
                 </View>
               )}

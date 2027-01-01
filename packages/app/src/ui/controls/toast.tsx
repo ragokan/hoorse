@@ -152,7 +152,7 @@ export function ToastHost(props: { topOffset?: number; bottomOffset?: number }) 
               accessibilityLabel={typeof t().message === "string" ? (t().message as string) : undefined}
               testID={t().testID ?? "toast"}
               class={cx(
-                "max-w-full flex-row items-center gap-2 self-center rounded-(--radius-container) border bg-surface0 px-3 py-2 shadow-md transition-opacity",
+                "max-w-full flex-row items-center gap-2 self-center rounded-(--radius-menu-12) border bg-surface0 px-3 py-2 shadow-md transition-opacity",
                 VARIANT_BORDER[t().variant],
               )}
               style={{ transitionDuration: FADE_MS }}

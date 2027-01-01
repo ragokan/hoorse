@@ -47,7 +47,7 @@ export * from "./icons/FileIcon";
 export * from "./icons/Icon";
 export * from "./mobile";
 export * from "./motion";
-export { RADIUS } from "./design/radius";
+export { CORNER_STYLES, RADIUS } from "./design/radius";
 export * from "./svg-color-scheme";
 export * from "./text";
 export {

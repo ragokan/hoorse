@@ -173,7 +173,7 @@ export function WidgetCard(props: WidgetCardProps): JSX.Element {
       <If
         when={props.html.trim() !== ""}
         else={
-          <View class="flex-row items-center gap-2 rounded-(--radius-container) border border-border bg-surface1 px-3 py-2">
+          <View class="flex-row items-center gap-2 rounded-(--radius-card) border border-border bg-surface1 px-3 py-2">
             <Icon name="sparkles" size={14} color="foreground-muted" />
             <UiText size="sm" color="foreground-muted" testID={`genui-widget-note-${props.partId}`}>
               {note()}

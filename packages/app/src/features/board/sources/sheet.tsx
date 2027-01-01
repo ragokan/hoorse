@@ -338,7 +338,7 @@ function ProjectRow(props: {
     <SettingsRow label={title()} hint={hint()} testID="sources-project-row">
       <View class="flex-row flex-wrap items-center justify-end gap-2">
         <If when={suggested()}>
-          <View class="rounded-(--radius-control) bg-surface2 px-2 py-1" testID="sources-project-suggested">
+          <View class="rounded-(--radius-button) bg-surface2 px-2 py-1" testID="sources-project-suggested">
             <UiText size="xs" color="foreground-muted">
               Suggested
             </UiText>

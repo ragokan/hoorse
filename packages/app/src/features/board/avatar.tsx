@@ -67,7 +67,7 @@ export function BoardAvatar(props: {
     <Avatar
       src={wanted() ? boardAvatars.image(props.login) : null}
       accessibilityLabel={props.login}
-      class={cx("shrink-0 overflow-hidden rounded-(--radius-small)", props.muted ? "bg-surface3" : "bg-surface4")}
+      class={cx("shrink-0 overflow-hidden rounded-(--radius-chip-6)", props.muted ? "bg-surface3" : "bg-surface4")}
       style={{ width: size(), height: size() }}
       imageClass="object-cover"
       fallbackClass="items-center justify-center"

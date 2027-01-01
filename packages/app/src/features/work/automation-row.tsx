@@ -31,7 +31,7 @@ export function AutomationRow(props: {
   return (
     <Pressable
       class={cx(
-        "flex-row items-start gap-[8px] rounded-(--radius-control) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
+        "flex-row items-start gap-[8px] rounded-(--radius-row) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
         touch() ? "min-h-[44px] py-[10px]" : "min-h-[28px] py-[5px]",
       )}
       focusRing="inside"

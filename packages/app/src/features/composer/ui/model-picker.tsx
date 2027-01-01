@@ -422,7 +422,7 @@ function ModelRowBody(props: { row: ComposerPickerModel; selected: boolean; prov
           {props.row.label}
         </UiText>
         <If when={props.tag}>
-          <UiText size="sm" color="foreground-muted" class="rounded-(--radius-legacy-4) border border-border px-1" testID="model-row-tag">
+          <UiText size="sm" color="foreground-muted" class="rounded-(--radius-mark-4) border border-border px-1" testID="model-row-tag">
             {props.tag}
           </UiText>
         </If>

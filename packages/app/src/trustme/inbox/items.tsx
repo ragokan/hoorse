@@ -46,7 +46,7 @@ export function WaitingItem(props: { host: HostStore; item: InboxItem }) {
       <If when={of("question")}>{(item) => <QuestionCard host={props.host} agentName={agent().name} form={item().form} writable={props.host.connected()} />}</If>
       <If when={of("notice")}>
         {(item) => (
-          <View class="items-start gap-3 rounded-(--radius-container) border border-border bg-surface1 p-4">
+          <View class="items-start gap-3 rounded-(--radius-card) border border-border bg-surface1 p-4">
             <UiText size="lg" leading="lg" weight="medium" selectable>
               {item().text}
             </UiText>

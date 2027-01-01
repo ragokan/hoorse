@@ -10,7 +10,7 @@ import { sizingClass } from "../../../ui/mobile/sizing";
 import { statusColor } from "../project/model";
 import { setProjectStatus, statusBlock } from "./writes";
 
-const TRIGGER_CLASS = `flex-row items-center gap-2 rounded-(--radius-control) border border-border px-2 ${sizingClass("min-h", { touch: 44, pointer: 28 })}`;
+const TRIGGER_CLASS = `flex-row items-center gap-2 rounded-(--radius-button) border border-border px-2 ${sizingClass("min-h", { touch: 44, pointer: 28 })}`;
 
 export function StatusPicker(props: { hostId: string; itemRef: string; project: BoardItemProject }) {
   const core = useCore();

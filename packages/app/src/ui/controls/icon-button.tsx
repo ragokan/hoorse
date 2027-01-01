@@ -19,10 +19,10 @@ import { TooltipContent } from "./tooltip";
 export type IconButtonSize = "large" | "small" | "overlay";
 
 /** A `large` frame's corners: 8 on every input (the mockup's `.ibtn` and drawer `.ibtn`). */
-const LARGE_RADIUS_CLASS = "rounded-(--radius-control)";
+const LARGE_RADIUS_CLASS = "rounded-(--radius-button)";
 
 /** An `overlay` frame's corners: 8 on a pointer for the larger 40 pt frame; touch keeps the small frame's 6. */
-const OVERLAY_RADIUS_CLASS = sizingRadius({ touch: "small", pointer: "control" });
+const OVERLAY_RADIUS_CLASS = sizingRadius({ touch: "button-6", pointer: "button" });
 
 /**
  * The chrome the icon buttons under it take (`IconButtonChromeContext`): `header-island`
@@ -160,12 +160,12 @@ export function IconButton(props: IconButtonProps) {
         props.hasPopup && "aria-expanded:bg-interaction-highlight",
         "focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
         island || props.round
-          ? "rounded-(--radius-control)"
+          ? "rounded-(--radius-button)"
           : size() === "large"
             ? LARGE_RADIUS_CLASS
             : size() === "overlay"
               ? OVERLAY_RADIUS_CLASS
-              : "rounded-(--radius-small)",
+              : "rounded-(--radius-button-6)",
         props.active && "bg-interaction-highlight",
         props.class,
       )}

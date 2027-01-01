@@ -123,7 +123,7 @@ export function ChatsAndFiles(props: ChatsAndFilesProps) {
           <Section title="Files">
             <Pressable
               role="button"
-              class="min-h-11 flex-row items-center gap-3 rounded-(--radius-control) px-3 hover:bg-surface2"
+              class="min-h-11 flex-row items-center gap-3 rounded-(--radius-row) px-3 hover:bg-surface2"
               testID="trustme-chat-files"
               accessibilityLabel={"Look through " + props.agentName() + "’s files"}
               onPress={() => file.set("")}
@@ -186,12 +186,12 @@ function ChatRow(props: {
   testID: string;
 }) {
   return (
-    <View class="min-h-11 flex-row items-center rounded-(--radius-control)" testID={props.testID}>
+    <View class="min-h-11 flex-row items-center rounded-(--radius-row)" testID={props.testID}>
       <Pressable
         role="button"
         accessibilityLabel={props.label + ", " + agentStateLabel(props.bucket())}
         accessibilityState={{ selected: props.selected }}
-        class="min-h-11 min-w-0 flex-1 flex-row items-center gap-3 rounded-(--radius-control) px-3 hover:bg-surface2 selected:bg-surface2"
+        class="min-h-11 min-w-0 flex-1 flex-row items-center gap-3 rounded-(--radius-row) px-3 hover:bg-surface2 selected:bg-surface2"
         onPress={props.onPress}
       >
         <ChatStateMark agent={props.agent} state={props.bucket()} size={20} />
@@ -212,7 +212,7 @@ function PastChatRow(props: { chat: SessionInfo; selected: boolean; onPress: () 
       role="button"
       accessibilityLabel={label() + ", " + pastChatDate(props.chat)}
       accessibilityState={{ selected: props.selected }}
-      class="min-h-11 min-w-0 flex-row items-center gap-3 rounded-(--radius-control) px-3 hover:bg-surface2 selected:bg-surface2"
+      class="min-h-11 min-w-0 flex-row items-center gap-3 rounded-(--radius-row) px-3 hover:bg-surface2 selected:bg-surface2"
       onPress={props.onPress}
       testID={"trustme-past-chat-" + props.chat.id}
     >

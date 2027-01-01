@@ -87,7 +87,7 @@ export function MachineApps(props: {
         each={shown() as MachineGroup[]}
         keyExtractor={(group: MachineGroup) => group.id}
         estimatedItemSize={53}
-        class="overflow-hidden rounded-(--radius-container) border border-border-over-page bg-surface1"
+        class="overflow-hidden rounded-(--radius-card) border border-border-over-page bg-surface1"
         testID="machine-apps"
         footer={
           <View>
@@ -257,7 +257,7 @@ function GroupIcon(props: { id: string; name: string; png: string | undefined })
 
 function Avatar(props: { children?: JSX.Element | string }) {
   return (
-    <View class="size-6 items-center justify-center rounded-(--radius-small) bg-surface4">
+    <View class="size-6 items-center justify-center rounded-(--radius-chip-6) bg-surface4">
       <If when={typeof props.children === "string"} else={props.children as JSX.Element}>
         <UiText size="sm" weight="bold">
           {props.children as string}

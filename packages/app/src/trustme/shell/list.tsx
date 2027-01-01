@@ -22,7 +22,7 @@ function GroupHeader(props: { group: AgentGroup; label: string; count: number })
         accessibilityLabel={props.label + ", " + props.count}
         accessibilityState={{ expanded: !collapsed() }}
         testID={"trustme-group-" + props.group}
-        class={cx("flex-row items-center gap-2 rounded-(--radius-control) px-3 pt-1.5 active:bg-surface2", sizingClass("min-h", { touch: 46, pointer: 38 }), PRESSABLE_FOCUS_RING.inside)}
+        class={cx("flex-row items-center gap-2 rounded-(--radius-row) px-3 pt-1.5 active:bg-surface2", sizingClass("min-h", { touch: 46, pointer: 38 }), PRESSABLE_FOCUS_RING.inside)}
         onPress={() => toggleCollapsed(props.group)}
       >
         <UiText size="base" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">

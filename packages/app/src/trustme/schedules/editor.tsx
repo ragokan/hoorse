@@ -67,7 +67,7 @@ export function ScheduleEditor(props: {
   };
 
   return (
-    <View class="gap-4 rounded-(--radius-container) border border-border bg-surface1 p-4" testID="trustme-schedule-editor">
+    <View class="gap-4 rounded-(--radius-card) border border-border bg-surface1 p-4" testID="trustme-schedule-editor">
       <UiText size="lg" weight="medium" role="header">
         {editing ? "Edit schedule" : "New schedule"}
       </UiText>

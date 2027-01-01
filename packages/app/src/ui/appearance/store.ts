@@ -237,7 +237,7 @@ function applyNow() {
   const uiFamily = uiFont().family;
   const monoFamily = monoFont().family;
   // The theme reads these settings only: a Font weight change reapplies weights without rebuilding the theme.
-  const key = JSON.stringify([s.theme, s.uiFont, s.codeFont, s.uiBaseFontSize, s.contentFontSize, s.codeFontSize, s.workFontSize, s.chatWidth, uiFamily, monoFamily]);
+  const key = JSON.stringify([s.theme, s.corners, s.uiFont, s.codeFont, s.uiBaseFontSize, s.contentFontSize, s.codeFontSize, s.workFontSize, s.chatWidth, uiFamily, monoFamily]);
   if (key !== appliedKey) {
     appliedKey = key;
     // nsh.json says dark, and every Hoorse preset is: only a light theme (Trustme's) moves the scheme, and back.

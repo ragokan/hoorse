@@ -1,74 +1,114 @@
 // Corner radii: the only file in packages/app/src that holds a radius number (scripts/radius.test.mjs checks it).
 //
 // Every radius is a theme token, `radius-<name>` (`buildThemeTokens` writes them, theme.json is generated from them), and a
-// class names it: `rounded-(--radius-control)`, `rounded-t-(--radius-container)`, `md:rounded-(--radius-small)`.
-// NSH follows a changed token while the app runs (`setTheme`), so one number here moves every use; the classes are
-// literal strings, so `nsh build` still checks their names. Inline styles read `token("radius-control")`.
+// class names it: `rounded-(--radius-button)`, `rounded-t-(--radius-dialog)`, `md:rounded-(--radius-row-6)`.
+// NSH follows a changed token while the app runs (`setTheme`), so Settings › Appearance › Corners moves every use; the classes
+// are literal strings, so `nsh build` still checks their names. Inline styles read `token("radius-button")`.
 // Change a number here, then `bun src/ui/appearance/generate-theme-json.ts` (the check test fails until you do).
 //
-// The rule (the owner, 2026-12-16): no full-round class; round controls and pills 8; containers 12; nothing above 12.
+// The rule (the owner, 2026-12-16): no full-round class, and nothing above 12 in Default. The other styles the owner chose
+// from drawings on 2027-01-01, and they may go above it.
 // Pure: no imports, so theme.ts (and bun, which writes theme.json) can load it.
 
-/** No radius above this: anything bigger is 12. */
+/** No radius of Default is above this. */
 export const RADIUS_MAX = 12;
 
+/**
+ * Default's radii. A name is the part of the app the corner belongs to, so a corner style can move that part alone. A
+ * number after it (`card-8`) is a second size Default gives the same part; every other style draws both alike. New code takes
+ * the plain name: the uses of numbered ones may only go down (radius.test.mjs).
+ */
 export const RADIUS = {
-  // The roles: where the rule applies.
-  /** Buttons, inputs, pills, chips, hover rows, toggles and the composer box. */
-  control: 8,
-  /** Cards, dialogs, sheets (their top corners), toasts, tooltips, callouts and the settings group box. */
-  container: 12,
-  /** The window's panes (app/layout/panes.ts): the sidebar, the main column, the side panel. */
+  /** The window's panes (app/layout/panes.ts): the sidebar, the main column, the side panel, Work. */
   pane: 10,
-  /** Menu rows, tabs, attachment pills, tool tiles and small buttons and chips. */
-  small: 6,
-  /** The desktop Stop button: a 30 pt square a little rounder than a control. Fold it into `control` to drop the 2 pt. */
-  stop: 10,
-  /** Ends that must stay fully round: dots, rings, bars, thumbs and badges up to 16 pt. Keep it at half the biggest of them. */
-  round: 8,
+  /** Dialogs, panels over the window and a sheet's top corners. */
+  dialog: 12,
+  "dialog-8": 8,
+  /** Menus, popovers, hover cards, tooltips and toasts. */
+  menu: 8,
+  "menu-12": 12,
+  /** Cards, group boxes, callouts and attachment frames. */
+  card: 12,
+  "card-10": 10,
+  "card-8": 8,
+  "card-6": 6,
+  /** Code blocks, tool output, tables and images in a chat. */
+  well: 11,
+  "well-10": 10,
+  "well-8": 8,
+  "well-6": 6,
+  /** The message box. */
+  composer: 8,
+  /** Your own messages. */
+  bubble: 12,
+  "bubble-6": 6,
+  /** Buttons, fields, dropdown triggers and the pills you press. */
+  button: 8,
+  "button-12": 12,
+  /** The desktop Stop button, a 30 pt square. */
+  "button-10": 10,
+  "button-9": 9,
+  "button-6": 6,
+  /** Rows of a list or a menu, tabs, and what shows behind them on hover. */
+  row: 8,
+  "row-12": 12,
+  "row-10": 10,
+  "row-9": 9,
+  "row-7": 7,
+  "row-6": 6,
+  /** Badges, status pills, avatars, keycaps and inline code. */
+  chip: 8,
+  "chip-7": 7,
+  "chip-6": 6,
+  "chip-5": 5,
+  "chip-4": 4,
 
-  // Legacy: radii the rule would change, kept as they were so that nothing moves. Each is one lever: change its number
-  // (or point its sites at a role) when the owner decides. The count of their uses may only go down (radius.test.mjs).
-  /** Marks 2 pt wide: bars, skeleton blocks, the TLS box and the tab's close slot. Fold to `small`. */
-  "legacy-2": 2,
-  /** Bars (the sheet handle, the usage meter) and the task checkbox. Fold to `round`. */
-  "legacy-3": 3,
-  /** The checkbox, keyboard badge and skeleton blocks. Fold to `small`. */
-  "legacy-4": 4,
-  /** Inline code chips and the message bubble's tail corner. Fold to `small`. */
-  "legacy-5": 5,
-  /** The work rows and the timeline's hover pills. Fold to `control`. */
-  "legacy-7": 7,
-  /** Popovers, menus, panels, cards and boxes drawn at 8. Fold to `container`. */
-  "legacy-8": 8,
-  /** Pointer buttons and the sidebar's session rows and usage pin. Fold to `control`. */
-  "legacy-9": 9,
-  /** Attachment frames, notifications, the work card and the error box. Fold to `container`. */
-  "legacy-10": 10,
-  /** The boxed sections: code block, tool details, the answered question. Fold to `container`. */
-  "legacy-11": 11,
-  /** The dropdown triggers (button-shaped, drawn at 12). Fold to `control`. */
-  "legacy-12": 12,
+  // Marks: the same in every style, for their shape says what they are.
+  /** Ends that stay fully round: dots, rings, bars, thumbs, switches and badges up to 16 pt. Half the biggest of them. */
+  round: 8,
+  /** Bars and boxes 2 pt round: skeleton blocks, the TLS box, a tab's close slot. */
+  "mark-2": 2,
+  /** The sheet handle, the usage meter and the task checkbox. */
+  "mark-3": 3,
+  /** The checkbox and a skeleton's icon. */
+  "mark-4": 4,
+  /** The tail corner of your own message. */
+  "mark-5": 5,
 } as const satisfies Record<string, number>;
 
 export type RadiusName = keyof typeof RADIUS;
 
-/** The names of the legacy radii. */
-export const LEGACY_RADIUS_NAMES = (Object.keys(RADIUS) as RadiusName[]).filter((name) => name.startsWith("legacy-"));
+/** The parts a corner style gives a radius. */
+export const RADIUS_PARTS = ["pane", "dialog", "menu", "card", "well", "composer", "bubble", "button", "row", "chip"] as const satisfies readonly RadiusName[];
+export type RadiusPart = (typeof RADIUS_PARTS)[number];
+
+/** Settings › Appearance › Corners, in menu order. Default has no radii of its own: it is `RADIUS`. */
+export const CORNER_STYLES = [
+  { id: "default", label: "Default", radii: null },
+  // Each corner a step smaller than the one around it.
+  { id: "nested", label: "Nested", radii: { pane: 16, dialog: 18, menu: 12, card: 14, well: 8, composer: 16, bubble: 14, button: 8, row: 8, chip: 6 } },
+  { id: "sharp", label: "Sharp", radii: { pane: 4, dialog: 6, menu: 5, card: 4, well: 3, composer: 6, bubble: 6, button: 4, row: 4, chip: 3 } },
+  { id: "round", label: "Round", radii: { pane: 22, dialog: 24, menu: 16, card: 18, well: 14, composer: 22, bubble: 20, button: 12, row: 12, chip: 10 } },
+  // Buttons, badges and the message box fully round.
+  { id: "pills", label: "Pills", radii: { pane: 12, dialog: 16, menu: 14, card: 14, well: 10, composer: 26, bubble: 20, button: 22, row: 12, chip: 22 } },
+] as const satisfies readonly { id: string; label: string; radii: Record<RadiusPart, number> | null }[];
+
+export type CornerStyle = (typeof CORNER_STYLES)[number]["id"];
 
 /** A circle's radius: half its size. Geometry of a dot drawn at a computed size, not a design radius. */
 export function circleRadius(size: number): number {
   return size / 2;
 }
 
-/** A radius's class for a corner (`side`: `t`, `r`, `b`, `l`, `tl`, `tr`, `br`, `bl`) or the whole box: `rounded-(--radius-control)`. */
+/** A radius's class for a corner (`side`: `t`, `r`, `b`, `l`, `tl`, `tr`, `br`, `bl`) or the whole box: `rounded-(--radius-button)`. */
 export function radiusClass(name: RadiusName, side = ""): string {
   return `rounded${side ? `-${side}` : ""}-(--radius-${name})`;
 }
 
-/** The theme's radius tokens, `radius-<name>` in points. */
-export function radiusTokens(): Record<string, string> {
+/** The theme's radius tokens in a corner style, `radius-<name>` in points. */
+export function radiusTokens(style: CornerStyle): Record<string, string> {
+  const radii: Partial<Record<string, number>> = CORNER_STYLES.find((option) => option.id === style)?.radii ?? {};
   const tokens: Record<string, string> = {};
-  for (const [name, value] of Object.entries(RADIUS)) tokens[`radius-${name}`] = `${value}px`;
+  for (const [name, value] of Object.entries(RADIUS)) tokens[`radius-${name}`] = `${radii[name.replace(/-\d+$/, "")] ?? value}px`;
   return tokens;
 }

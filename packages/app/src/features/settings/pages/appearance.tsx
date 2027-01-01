@@ -8,6 +8,7 @@ import {
   CHAT_WIDTH_CHOICES,
   codeFontChoice,
   codeFontOptions,
+  CORNER_STYLES,
   DropdownTrigger,
   editingTextEntry,
   MAX_CODE_FONT_SIZE,
@@ -23,6 +24,7 @@ import {
   MIN_WORK_FONT_SIZE,
   parseChatWidth,
   parseClampedFontSize,
+  parseCornerStyle,
   parseTextWeightOffset,
   parseWorkWidthPercent,
   SegmentedControl,
@@ -105,8 +107,8 @@ function ThemeRow() {
   );
 }
 
-/** A font dropdown: Default and the bundled fonts; the trigger names the one in effect. */
-function FontChoiceRow(props: {
+/** A dropdown over named choices (fonts, corners, chat width); the trigger names the one in effect. */
+function ChoiceRow(props: {
   title: string;
   hint: string;
   testID: string;
@@ -243,13 +245,21 @@ export function AppearancePage(): JSX.Element {
       <SettingsSection title="Theme">
         <SettingsCard>
           <ThemeRow />
+          <ChoiceRow
+            title="Corners"
+            hint="How round panes, cards, buttons and the message box are"
+            testID="appearance-corners"
+            options={() => CORNER_STYLES}
+            value={() => settings().corners}
+            onSelect={(id) => updateAppearance({ corners: parseCornerStyle(id) })}
+          />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Fonts">
         <SettingsCard>
           {/* A font row shows only when its menu offers a font beyond Default. */}
           <If when={uiFontOptions().length > 1}>
-            <FontChoiceRow
+            <ChoiceRow
               title="Interface font"
               hint="Used across the app"
               testID="appearance-ui-font"
@@ -259,7 +269,7 @@ export function AppearancePage(): JSX.Element {
             />
           </If>
           <If when={codeFontOptions().length > 1}>
-            <FontChoiceRow
+            <ChoiceRow
               title="Code font"
               hint="Used in code, diffs, and command output"
               testID="appearance-code-font"
@@ -319,7 +329,7 @@ export function AppearancePage(): JSX.Element {
       <If when={!isCompact()}>
         <SettingsSection title="Layout">
           <SettingsCard>
-            <FontChoiceRow
+            <ChoiceRow
               title="Chat width"
               hint="Width of the chat column on this device"
               testID="appearance-chat-width"

@@ -142,7 +142,7 @@ const NAV_ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
   sizingClass("min-h", { touch: 44, pointer: 30 }),
   "max-md:min-h-[40px]",
-  sizingRadius({ touch: "container", pointer: "control" }),
+  sizingRadius({ touch: "row-12", pointer: "row" }),
   PRESSABLE_FOCUS_RING.inside,
 );
 const NAV_ROW_CONTENT_CLASS = cx(
@@ -235,7 +235,7 @@ function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean
       accessibilityState={{ selected: active() }}
       testID={NAV_ROWS[props.id].testID}
       class={cx(
-        "group size-7 shrink-0 items-center justify-center rounded-(--radius-control) hover:bg-surface-sidebar-hover active:bg-surface2",
+        "group size-7 shrink-0 items-center justify-center rounded-(--radius-row) hover:bg-surface-sidebar-hover active:bg-surface2",
         PRESSABLE_FOCUS_RING.inside,
         active() && "bg-surface-sidebar-hover",
       )}

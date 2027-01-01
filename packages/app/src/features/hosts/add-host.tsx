@@ -216,7 +216,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
         accessibilityLabel="Use SSL"
         testID="direct-ssl-toggle"
         class="flex-row items-center gap-3 self-start"
-        indicatorClass="items-center justify-center rounded-(--radius-legacy-2) border border-foreground/30 checked:border-accent checked:bg-accent"
+        indicatorClass="items-center justify-center rounded-(--radius-mark-2) border border-foreground/30 checked:border-accent checked:bg-accent"
         indicatorStyle={{ width: 22, height: 22 }}
         indicator={
           <If when={useTls()}>
@@ -255,7 +255,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
             role="button"
             accessibilityLabel={passwordVisible() ? "Hide password" : "Show password"}
             testID="direct-password-visibility-toggle"
-            class="items-center justify-center rounded-(--radius-control) border border-transparent bg-surface2"
+            class="items-center justify-center rounded-(--radius-button) border border-transparent bg-surface2"
             style={{ width: 44, height: 44 }}
             onPress={() => passwordVisible.set(!passwordVisible())}
           >

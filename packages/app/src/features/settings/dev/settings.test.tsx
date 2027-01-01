@@ -3,7 +3,7 @@
 //   nsh test src/features/settings/dev/settings.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { isDeviceOptionRejection } from "../../../testing/device-options";
-import { dropdownTriggerHitSlop, resolveIconButtonHitSlop, settingsFieldHitSlop } from "../../../ui";
+import { dropdownTriggerHitSlop, RADIUS, resolveIconButtonHitSlop, settingsFieldHitSlop } from "../../../ui";
 
 const ENTRY = "./Entry.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
@@ -180,6 +180,27 @@ test("Appearance: the Chat width menu sits under the size rows, saves per device
   expect(again.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
 });
 
+test("Appearance: a corner style reshapes the app at once, is saved and survives a reload", async () => {
+  const base = at("appearance");
+  const app = await open(ENTRY, base);
+  const corner = (from: typeof app, id: string) => from.viewStyle(`id:${id}`)?.cornerRadii?.[0];
+  await app.waitFor("id:appearance-corners-trigger");
+  expect(app.accessibility("id:appearance-corners-trigger")?.label).toBe("Corners: Default");
+  expect(corner(app, "settings-detail-pane")).toBe(RADIUS.pane);
+  await app.press("id:appearance-corners-trigger");
+  await app.waitFor("id:appearance-corners-option-pills");
+  for (const label of ["Default", "Nested", "Sharp", "Round", "Pills"]) expect(app.texts()).toContain(label);
+  await app.press("id:appearance-corners-option-nested");
+  await app.waitUntil(() => corner(app, "settings-detail-pane") === 16);
+  expect(settings(app).corners).toBe("nested");
+  const stored = app.storage()["@hoorse:app-settings"];
+  app.dispose();
+
+  using again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
+  await again.waitFor("id:appearance-corners-trigger");
+  expect(again.accessibility("id:appearance-corners-trigger")?.label).toBe("Corners: Nested");
+  expect(corner(again, "settings-detail-pane")).toBe(16);
+});
 const workWidthField = "id:appearance-work-width";
 
 test("Appearance: the Work column width is one percent field under Chat width, 0 by default, saved per device as typed and kept on reload", async () => {

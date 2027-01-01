@@ -124,7 +124,7 @@ const LABELS_SHOWN = 3;
 /** A label: a quiet chip with its name (colour is for status only, so labels carry none). */
 function LabelChip(props: { name: string }): JSX.Element {
   return (
-    <View class="min-h-[20px] justify-center rounded-(--radius-control) bg-surface2 px-[7px]">
+    <View class="min-h-[20px] justify-center rounded-(--radius-chip) bg-surface2 px-[7px]">
       <UiText size="xs" color="foreground-secondary" numberOfLines={1}>
         {props.name}
       </UiText>

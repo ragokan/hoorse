@@ -294,7 +294,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       return <View style={{ height: numberOr(p.size, 8), width: numberOr(p.size, 8) }} />;
     case "Badge":
       return (
-        <View class="min-h-6 justify-center self-start rounded-(--radius-control) bg-surface2 px-2 py-0.5" testID={`genui-badge-${id}`}>
+        <View class="min-h-6 justify-center self-start rounded-(--radius-chip) bg-surface2 px-2 py-0.5" testID={`genui-badge-${id}`}>
           <UiText size="sm" weight="medium" color="foreground-muted">
             {str(p.value ?? p.label ?? p.text)}
           </UiText>
@@ -351,7 +351,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       return (
         <Pressable
           highlight="surface2"
-          class="gap-1 self-stretch rounded-(--radius-container) border border-border bg-surface1 p-3 text-left"
+          class="gap-1 self-stretch rounded-(--radius-card) border border-border bg-surface1 p-3 text-left"
           testID={`genui-citation-${id}`}
           accessibilityLabel={str(p.title ?? url)}
           onPress={() => {
@@ -395,7 +395,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       const cardCtx: RenderCtx = { ...nextCtx, framed: true, formId: p.asForm === true ? id : nextCtx.formId, insideForm: nextCtx.insideForm || p.asForm === true };
       return (
         <View
-          class={cx(nextCtx.framed ? "gap-2" : "gap-2 rounded-(--radius-container) border border-border bg-surface1", background && "gap-2")}
+          class={cx(nextCtx.framed ? "gap-2" : "gap-2 rounded-(--radius-card) border border-border bg-surface1", background && "gap-2")}
           style={background ? { ...background, padding } : { padding }}
           testID={`genui-card-${id}`}
         >
@@ -455,7 +455,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       };
       return (
         <View
-          class={cx(nextCtx.framed ? "gap-2" : "gap-2 rounded-(--radius-container) bg-surface0 p-3")}
+          class={cx(nextCtx.framed ? "gap-2" : "gap-2 rounded-(--radius-card) bg-surface0 p-3")}
           style={{ ...style, gap } as StyleProp<ViewStyle>}
           testID={`genui-box-${id}`}
         >
@@ -710,7 +710,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       return (
         <Pressable
           highlight="surface2"
-          class="min-h-11 flex-row items-center gap-2 rounded-(--radius-control) px-2 py-1.5"
+          class="min-h-11 flex-row items-center gap-2 rounded-(--radius-row) px-2 py-1.5"
           selected={checked()}
           role="checkbox"
           accessibilityLabel={str(p.label ?? p.text)}
@@ -776,7 +776,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
             {(option) => (
               <Pressable
                 highlight="surface2"
-                class="min-h-11 flex-row items-center gap-2 rounded-(--radius-control) px-2 py-1.5"
+                class="min-h-11 flex-row items-center gap-2 rounded-(--radius-row) px-2 py-1.5"
                 selected={isChecked(option().value)}
                 role="checkbox"
                 accessibilityLabel={option().label}
@@ -809,7 +809,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
             {(option) => (
               <Pressable
                 highlight="surface2"
-                class="min-h-11 flex-row items-center gap-2 rounded-(--radius-control) px-2 py-1.5"
+                class="min-h-11 flex-row items-center gap-2 rounded-(--radius-row) px-2 py-1.5"
                 selected={selected() === option().value}
                 role="radio"
                 accessibilityLabel={option().label}
@@ -850,7 +850,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
                   const selected = () => active() === index();
                   return (
                     <Pressable
-                      class={cx("min-h-11 justify-center rounded-(--radius-control) px-3", selected() && "bg-surface2")}
+                      class={cx("min-h-11 justify-center rounded-(--radius-row) px-3", selected() && "bg-surface2")}
                       selected={selected()}
                       role="tab"
                       accessibilityLabel={label()}
@@ -915,7 +915,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       return (
         <Pressable
           highlight="surface2"
-          class="min-h-11 flex-row items-center justify-between gap-2 rounded-(--radius-control) border-b border-border px-2 py-2"
+          class="min-h-11 flex-row items-center justify-between gap-2 rounded-(--radius-row) border-b border-border px-2 py-2"
           testID={`genui-listitem-${id}`}
           accessibilityLabel={label}
           onPress={() => fireEvent(ctx, id, label, "press")}
@@ -931,7 +931,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
           <Each of={steps} key={(_step, index) => String(index)}>
             {(step, index) => (
               <View class="flex-row items-start gap-2">
-                <View class="size-6 items-center justify-center rounded-(--radius-control) bg-surface2">
+                <View class="size-6 items-center justify-center rounded-(--radius-chip) bg-surface2">
                   <UiText size="sm" weight="semibold" color="foreground-muted">
                     {String(index() + 1)}
                   </UiText>

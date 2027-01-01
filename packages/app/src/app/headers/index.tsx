@@ -301,7 +301,7 @@ export function CompactHeader(props: CompactHeaderProps) {
           <View class={cx("min-w-0 flex-1 items-stretch", phone && "px-1")}>
             <If
               when={!props.loading}
-              else={<View class="h-[22px] w-[140px] max-w-full rounded-(--radius-control) bg-surface3 opacity-25" />}
+              else={<View class="h-[22px] w-[140px] max-w-full rounded-(--radius-button) bg-surface3 opacity-25" />}
             >
               <If when={props.leading} else={
                 <>

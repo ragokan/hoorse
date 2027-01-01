@@ -81,7 +81,7 @@ export function BoardScreen(props: { route: BoardRoute }) {
       role="button"
       focusable
       accessibilityLabel="Refresh"
-      class="flex-row items-center gap-1 rounded-(--radius-control) px-1 py-1"
+      class="flex-row items-center gap-1 rounded-(--radius-button) px-1 py-1"
       testID="board-refresh"
       onPress={refresh}
     >

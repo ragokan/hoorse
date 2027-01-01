@@ -1,6 +1,7 @@
 // Appearance settings: the keys Settings › Appearance edits (defaults, bounds, parsing).
 // Pure: no nsh imports, so `bun` can run it (theme.json generation) and tests can call it.
 
+import { CORNER_STYLES, type CornerStyle } from "../design/radius";
 import { parseTextWeightOffset } from "../design/weights";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference, type ThemePreference } from "../tokens";
 
@@ -74,6 +75,11 @@ export function parseWorkWidthPercent(value: unknown): number | null {
   return Math.min(MAX_WORK_WIDTH, Math.max(MIN_WORK_WIDTH, Math.round(percent))) + 0;
 }
 
+/** A stored corner style's id, else Default (unknown, missing, not a string). */
+export function parseCornerStyle(value: unknown): CornerStyle {
+  return CORNER_STYLES.find((option) => option.id === value)?.id ?? "default";
+}
+
 /** The stored id of Default: the platform's system face (`DEFAULT_UI_FONT_STACK`, `DEFAULT_MONO_FONT_STACK`). */
 export const DEFAULT_FONT_ID = "default";
 
@@ -103,6 +109,8 @@ export function parseFontChoice(value: unknown, choices: readonly FontChoice[]):
 /** The appearance keys of the app settings, under their source names. */
 export interface AppearanceSettings {
   theme: ThemePreference;
+  /** A `CORNER_STYLES` id: how round each part of the app is. */
+  corners: CornerStyle;
   /** A `UI_FONT_CHOICES` id; "default" is the system face. */
   uiFont: string;
   /** A `CODE_FONT_CHOICES` id; "default" is the system monospace. */
@@ -148,6 +156,7 @@ export function parseSidebarNavItems(value: unknown): SidebarNavPreference[] {
 
 export const APPEARANCE_SETTING_KEYS = [
   "theme",
+  "corners",
   "uiFont",
   "codeFont",
   "uiBaseFontSize",
@@ -169,8 +178,8 @@ export type SizeInput = "pointer" | "touch";
  * finger (the phone's own sizes). Only these differ; every step derives from them (`scaleFontSize`, `scaleWorkFontSize`).
  */
 export const DEFAULT_APPEARANCE_SETTINGS: Record<SizeInput, AppearanceSettings> = {
-  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
-  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
+  pointer: { theme: DEFAULT_THEME_PREFERENCE, corners: "default", uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
+  touch: { theme: DEFAULT_THEME_PREFERENCE, corners: "default", uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
 };
 
 /** A number or numeric string (a comma is a decimal separator too); `null` when it is not a finite one. */
@@ -198,6 +207,7 @@ export function parseAppearanceSettings(raw: unknown, d: AppearanceSettings): Ap
   const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
     theme: isThemePreference(source.theme) ? source.theme : d.theme,
+    corners: parseCornerStyle(source.corners),
     uiFont: parseFontChoice(source.uiFont, UI_FONT_CHOICES),
     codeFont: parseFontChoice(source.codeFont, CODE_FONT_CHOICES),
     uiBaseFontSize:

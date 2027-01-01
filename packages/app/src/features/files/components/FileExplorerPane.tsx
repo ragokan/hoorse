@@ -352,13 +352,13 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
       </UiText>
       <View class="flex-row items-center gap-2">
         <If when={showBackFromError()}>
-          <Pressable class="rounded-(--radius-control) border border-border px-3 py-1" accessibilityLabel="Back" onPress={handleBackFromError}>
+          <Pressable class="rounded-(--radius-button) border border-border px-3 py-1" accessibilityLabel="Back" onPress={handleBackFromError}>
             <UiText color="foreground-muted" weight="semibold">
               {"Back"}
             </UiText>
           </Pressable>
         </If>
-        <Pressable class="rounded-(--radius-control) border border-border px-3 py-1" accessibilityLabel="Retry" testID="files-retry" onPress={handleRetry}>
+        <Pressable class="rounded-(--radius-button) border border-border px-3 py-1" accessibilityLabel="Retry" testID="files-retry" onPress={handleRetry}>
           <UiText color="foreground-muted" weight="semibold">
             {"Retry"}
           </UiText>
@@ -603,7 +603,7 @@ function TreeRowItem(props: TreeRowItemProps) {
             : undefined
         }
         dragPreview={
-          <View class="flex-row items-center gap-1.5 rounded-(--radius-small) border border-border bg-surface2 px-2 py-1" testID="tree-drag-preview">
+          <View class="flex-row items-center gap-1.5 rounded-(--radius-row-6) border border-border bg-surface2 px-2 py-1" testID="tree-drag-preview">
             <FileIcon fileName={entry().name} size={14} />
             <UiText size="sm">{entry().name}</UiText>
           </View>

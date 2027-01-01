@@ -29,7 +29,7 @@ const PREVIEW_GAP = 4;
 /** With more prompts than this the ticks stop being views of their own: a view each made most of a long chat's opening. */
 const SEPARATE_TICKS_MAX = 100;
 /** A tick's slot: the pill's place in it, and the corners of its focus ring. */
-const TICK_SLOT = "items-start justify-center rounded-(--radius-legacy-2) pl-1";
+const TICK_SLOT = "items-start justify-center rounded-(--radius-mark-2) pl-1";
 /** How long a tick the pointer left stays a view: its pill eases back to rest first (`duration-150`). */
 const EASE_BACK_MS = 200;
 
@@ -80,7 +80,7 @@ function TickMark(props: { offset: number | null; active: boolean; preview: stri
       />
       <If when={hasAttention()}>
         <View
-          class="pointer-events-none absolute justify-center rounded-(--radius-legacy-8) border border-border bg-surface2 px-3 shadow-md"
+          class="pointer-events-none absolute justify-center rounded-(--radius-menu) border border-border bg-surface2 px-3 shadow-md"
           style={{ left: CHAT_OUTLINE_RAIL_WIDTH + PREVIEW_GAP, top: "50%", marginTop: -PREVIEW_HEIGHT / 2, width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT }}
           accessibilityElementsHidden
           testID="chat-outline-preview"

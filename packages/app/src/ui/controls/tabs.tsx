@@ -132,7 +132,7 @@ export function Tabs(props: TabsProps) {
                   accessibilityLabel={!active() && tab().unread ? `${tab().label}, unread` : tab().label}
                   tooltip={<TooltipContent label={tab().tooltip ?? tab().label} placement="bottom" offset={8} delay={400} maxWidth={720} />}
                   class={cx(
-                    "group relative h-7 max-w-[220px] flex-row items-center gap-1 rounded-(--radius-small) px-2 selected:bg-surface2",
+                    "group relative h-7 max-w-[220px] flex-row items-center gap-1 rounded-(--radius-row-6) px-2 selected:bg-surface2",
                     tab().closable && "pr-6",
                   )}
                   hitSlop={tabHitSlop()}
@@ -174,7 +174,7 @@ export function Tabs(props: TabsProps) {
                         role="button"
                         accessibilityLabel={`Close ${tab().label}`}
                         testID={tab().testID ? `${tab().testID}-close` : undefined}
-                        class="absolute size-5 items-center justify-center rounded-(--radius-legacy-2) opacity-0 group-hover:opacity-100 max-md:opacity-100 ios:opacity-100 android:opacity-100 hover:bg-interaction-highlight"
+                        class="absolute size-5 items-center justify-center rounded-(--radius-mark-2) opacity-0 group-hover:opacity-100 max-md:opacity-100 ios:opacity-100 android:opacity-100 hover:bg-interaction-highlight"
                         hitSlop={tabCloseHitSlop()}
                         onPress={() => props.onClose?.(tab().id)}
                       >

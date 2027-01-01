@@ -96,7 +96,7 @@ export function ComposerMcpControl(props: { hostId: string; folder: McpFolder; r
           <View
             role="button"
             class={cx(
-              props.inHeader ? cx("flex-row items-center rounded-(--radius-control) px-2", sizingClass("h", { touch: 44, pointer: 28 })) : PILL_CLASS,
+              props.inHeader ? cx("flex-row items-center rounded-(--radius-button) px-2", sizingClass("h", { touch: 44, pointer: 28 })) : PILL_CLASS,
               "gap-1.5 hover:bg-surface2 active:bg-surface2",
               open() && "bg-surface2",
             )}

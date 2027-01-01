@@ -130,7 +130,7 @@ export function HostFilter<H extends HostFilterHost>(props: HostFilterProps<H>) 
             testID={props.triggerTestID}
             hitSlop={hostFilterHitSlop(props.hitSlop)}
             class={cx(
-              "flex-row items-center gap-1.5 self-start rounded-(--radius-small) border border-border-over-page bg-surface1 px-3 py-1.5 hover:bg-surface2 active:bg-surface3",
+              "flex-row items-center gap-1.5 self-start rounded-(--radius-button-6) border border-border-over-page bg-surface1 px-3 py-1.5 hover:bg-surface2 active:bg-surface3",
               props.compact && "min-w-0 shrink overflow-hidden",
             )}
           >

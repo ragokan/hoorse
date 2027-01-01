@@ -257,7 +257,7 @@ function CloudflareSignIn(props: {
       <If when={props.renew}>
         <RenewHint />
       </If>
-      <View class="relative flex-1 overflow-hidden bg-surface1 md:mx-6 md:mb-6 md:rounded-(--radius-container) md:border md:border-border" testID="sign-in-cloudflare">
+      <View class="relative flex-1 overflow-hidden bg-surface1 md:mx-6 md:mb-6 md:rounded-(--radius-card) md:border md:border-border" testID="sign-in-cloudflare">
         {props.webView({
           get src() {
             return src();

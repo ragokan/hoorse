@@ -254,7 +254,7 @@ export function StatusBadge(props: { label: string; variant?: StatusBadgeVariant
       : { height: Math.round((size * 18) / 11), paddingHorizontal: (size * 5) / 12 };
   };
   return (
-    <View class={cx("flex-row items-center self-start rounded-(--radius-control)", PILL_FILL[variant()], props.class)} style={box()}>
+    <View class={cx("flex-row items-center self-start rounded-(--radius-chip)", PILL_FILL[variant()], props.class)} style={box()}>
       <UiText
         control
         size="xs"

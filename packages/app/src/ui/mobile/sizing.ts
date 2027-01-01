@@ -94,7 +94,7 @@ export function sizingClass(utility: string, sizes: SizingValue): string {
   return layoutClass(utility, bySizing(sizes));
 }
 
-/** A radius in its two sizings as classes: `rounded-(--radius-container) md:rounded-(--radius-control)`, one class when both are the same. */
+/** A radius in its two sizings as classes: `rounded-(--radius-card) md:rounded-(--radius-button)`, one class when both are the same. */
 export function sizingRadius(names: Record<ControlSizing, RadiusName>, touchPrimaryPointer: boolean = isNative): string {
   const xs = names[resolveControlSizing({ compactLayout: true, touchPrimaryPointer })];
   const md = names[resolveControlSizing({ compactLayout: false, touchPrimaryPointer })];

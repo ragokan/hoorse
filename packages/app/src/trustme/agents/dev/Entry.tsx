@@ -49,7 +49,7 @@ function ShareProbe(props: { agents: () => AgentView[]; host: Parameters<typeof 
       <View class="absolute right-2 top-2 flex-row gap-1" testID="trustme-share-probe">
         <Each of={props.agents()} key={(agent) => agent.directory}>
           {(agent) => (
-            <Pressable testID={"trustme-agent-share-" + agentKey(agent())} class="min-h-[44px] min-w-[44px] items-center justify-center rounded-(--radius-small) bg-surface2" onPress={() => openShare(props.host, agent())}>
+            <Pressable testID={"trustme-agent-share-" + agentKey(agent())} class="min-h-[44px] min-w-[44px] items-center justify-center rounded-(--radius-row-6) bg-surface2" onPress={() => openShare(props.host, agent())}>
               <UiText size="xs">{"S"}</UiText>
             </Pressable>
           )}

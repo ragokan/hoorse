@@ -14,7 +14,7 @@ import {
   type SyntaxColors,
 } from "../tokens";
 import { opaqueStep } from "../color";
-import { RADIUS, radiusTokens } from "../design/radius";
+import { radiusTokens } from "../design/radius";
 import { chatWidthToken, DEFAULT_APPEARANCE_SETTINGS, type AppearanceSettings, type SizeInput } from "./settings";
 
 /** The UI steps: every size of the ladder but `base` (the setting itself), `content` and `code` (their own settings). */
@@ -203,9 +203,10 @@ export function buildThemeTokens(input: NshThemeInput): ThemeTokens {
   tokens["sidebar-accent-foreground"] = colors.foreground;
   tokens["sidebar-border"] = colors.border;
   tokens["sidebar-ring"] = FOCUS_RING_COLOR;
-  // shadcn's `radius` is the control radius; the app's own radii are `radius-<name>` (ui/design/radius.ts).
-  tokens["radius"] = `${RADIUS.control}px`;
-  Object.assign(tokens, radiusTokens());
+  // The app's own radii are `radius-<name>` (ui/design/radius.ts); shadcn's `radius` is a button's.
+  const radii = radiusTokens(settings.corners);
+  Object.assign(tokens, radii);
+  tokens["radius"] = radii["radius-button"]!;
 
   tokens["font-sans"] = input.uiFamily;
   tokens["font-mono"] = input.monoFamily;

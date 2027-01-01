@@ -31,17 +31,17 @@ function SkeletonSection(props: { opacity: number; rows: number; pulse: Animated
     <View class="mx-2 mb-2" style={{ opacity: props.opacity }}>
       <View style={{ opacity: props.pulse }}>
         <View class="flex-row items-center gap-2 py-2 px-3 my-2">
-          <Bone class="rounded-(--radius-legacy-2)" style={{ width: 14, height: 14 }} />
-          <Bone class="rounded-(--radius-legacy-4)" style={{ width: 16, height: 16 }} />
-          <Bone class="rounded-(--radius-legacy-2)" style={{ width: "45%", height: 12 }} />
+          <Bone class="rounded-(--radius-mark-2)" style={{ width: 14, height: 14 }} />
+          <Bone class="rounded-(--radius-mark-4)" style={{ width: 16, height: 16 }} />
+          <Bone class="rounded-(--radius-mark-2)" style={{ width: "45%", height: 12 }} />
         </View>
         <View class="gap-1">
           <Each of={Array.from({ length: props.rows }, (_, index) => index)}>
             {() => (
               <View class="flex-row items-center gap-2 py-2 px-3 ml-1">
                 <Bone class="rounded-(--radius-round)" style={{ width: 8, height: 8 }} />
-                <Bone class="flex-1 rounded-(--radius-legacy-2)" style={{ height: 12 }} />
-                <Bone class="rounded-(--radius-small)" style={{ width: 40, height: 20 }} />
+                <Bone class="flex-1 rounded-(--radius-mark-2)" style={{ height: 12 }} />
+                <Bone class="rounded-(--radius-row-6)" style={{ width: 40, height: 20 }} />
               </View>
             )}
           </Each>
@@ -67,7 +67,7 @@ export function SidebarListSkeleton() {
 
 export function SidebarProjectEmptyState(props: { onAddProject: () => void }) {
   return (
-    <View class="mt-3 p-4 border border-border rounded-(--radius-legacy-8)" testID="sidebar-project-empty-state">
+    <View class="mt-3 p-4 border border-border rounded-(--radius-row)" testID="sidebar-project-empty-state">
       <View class="gap-1">
         <UiText size="sm">No projects yet</UiText>
         <UiText size="sm" color="foreground-muted">
@@ -152,7 +152,7 @@ export function SidebarCallout(props: {
                 disabled={action().disabled}
                 testID={action().testID ?? `sidebar-callout-action-${action().label.toLowerCase().replace(/\s+/g, "-")}`}
                 class={cx(
-                  "flex-1 items-center justify-center py-2 px-3 rounded-(--radius-small) border active:opacity-80",
+                  "flex-1 items-center justify-center py-2 px-3 rounded-(--radius-row-6) border active:opacity-80",
                   action().variant === "primary" ? "bg-foreground border-foreground" : "border-border",
                   action().disabled && "opacity-50",
                 )}

@@ -74,7 +74,7 @@ function Page() {
         <If when={config().variant === "menu"}>
           <View class="w-full max-w-[520px] gap-3">
             <ItemActionsMenu hostId="local" item={shown().item} mode="context">
-              <View class="min-h-11 flex-row items-center gap-3 rounded-(--radius-control) border border-border px-3" testID="board-row">
+              <View class="min-h-11 flex-row items-center gap-3 rounded-(--radius-button) border border-border px-3" testID="board-row">
                 <UiText size="base" weight="book" numberOfLines={1} class="shrink">
                   {`#${shown().item.number} ${shown().item.title}`}
                 </UiText>

@@ -17,7 +17,7 @@ import { checkRows, checksNote, diffWords, duration, prExcerpt, reviewLine } fro
 /** A card: the mockup's `.card` (`surface1`, its ring the line over the page, 12 pt corners). */
 export function Card(props: { testID?: string; children?: JSX.Element }): JSX.Element {
   return (
-    <View class="flex-col gap-[2px] rounded-(--radius-container) border border-border-accent-over-page bg-surface1 p-[12px]" testID={props.testID}>
+    <View class="flex-col gap-[2px] rounded-(--radius-card) border border-border-accent-over-page bg-surface1 p-[12px]" testID={props.testID}>
       {props.children}
     </View>
   );
@@ -59,7 +59,7 @@ function CardRow(props: { onPress?: () => void; label?: string; testID?: string;
     >
       {(press) => (
         <Pressable
-          class={cx("flex-row items-center gap-[8px] rounded-(--radius-small) hover:bg-interaction-highlight active:bg-interaction-highlight", touch() ? "min-h-[44px]" : "min-h-[28px]")}
+          class={cx("flex-row items-center gap-[8px] rounded-(--radius-row-6) hover:bg-interaction-highlight active:bg-interaction-highlight", touch() ? "min-h-[44px]" : "min-h-[28px]")}
           focusRing="inside"
           accessibilityLabel={props.label}
           testID={props.testID}

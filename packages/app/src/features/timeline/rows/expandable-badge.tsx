@@ -291,7 +291,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
       class={cx(
         // Every row is a hover pill, radius 7, open or not: mockup 01 draws no card around an open row; its details draw
         // their own frames (tool-call-details.tsx).
-        "overflow-hidden rounded-(--radius-legacy-7) border border-transparent pl-0 pr-2.5",
+        "overflow-hidden rounded-(--radius-row-7) border border-transparent pl-0 pr-2.5",
         onPrimary() && "hover:bg-surface1 active:opacity-90",
         props.onOpenTarget && "min-w-0 flex-1",
       )}
@@ -372,7 +372,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
           {header}
           {props.onToggle ? (
             <Pressable
-              class="h-8 w-8 items-center justify-center rounded-(--radius-control) hover:bg-interaction-highlight"
+              class="h-8 w-8 items-center justify-center rounded-(--radius-button) hover:bg-interaction-highlight"
               expanded={expanded()}
               accessibilityLabel="Peer message details"
               onPress={toggle}
@@ -386,13 +386,13 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
       )}
       {hasOpenFile() ? (
         // Laid over the header with its border and padding; the button sits after the measured labels.
-        <View class="pointer-events-none absolute left-0 right-0 top-0 rounded-(--radius-legacy-7) border border-transparent pl-0 pr-2.5">
+        <View class="pointer-events-none absolute left-0 right-0 top-0 rounded-(--radius-row-7) border border-transparent pl-0 pr-2.5">
           <View class={cx("flex-row items-center", TOOL_HEIGHT)}>
             <View class="mr-1 w-[22px]" />
             <View class="relative flex-1 self-stretch overflow-hidden">
               <View class="absolute bottom-0 top-0 flex-row items-center" style={{ left: openFileLeft() }}>
                 <Pressable
-                  class="group pointer-events-none shrink-0 rounded-(--radius-small) p-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
+                  class="group pointer-events-none shrink-0 rounded-(--radius-button-6) p-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
                   accessibilityLabel="Open file"
                   accessibilityElementsHidden={isNative}
                   testID="tool-call-open-file"

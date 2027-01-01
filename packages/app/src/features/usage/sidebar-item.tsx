@@ -65,7 +65,7 @@ interface StripEntry {
  * and below hold the 44 pt press area's vertical slop without reaching the session list or the footer icons.
  */
 const PIN_CLASS = cx(
-  "mx-2.5 rounded-(--radius-control)",
+  "mx-2.5 rounded-(--radius-row)",
   sizingClass("px", { touch: 14, pointer: 6 }),
   sizingClass("mt", { touch: 4, pointer: 0 }),
   sizingClass("mb", { touch: 4, pointer: 6 }),
@@ -214,8 +214,8 @@ function HostUsageItem(props: { host: HostStore }) {
                       value={Math.min(entry().percent ?? 0, 100)}
                       accessibilityElementsHidden
                       class="h-full w-full"
-                      trackClass="h-full w-full overflow-hidden rounded-(--radius-legacy-2) bg-foreground/9"
-                      indicatorClass={cx("h-full rounded-(--radius-legacy-2)", (entry().percent ?? 0) > 0 && "min-w-[3px]", FILL[entry().tone])}
+                      trackClass="h-full w-full overflow-hidden rounded-(--radius-mark-2) bg-foreground/9"
+                      indicatorClass={cx("h-full rounded-(--radius-mark-2)", (entry().percent ?? 0) > 0 && "min-w-[3px]", FILL[entry().tone])}
                     />
                   </View>
                 </View>

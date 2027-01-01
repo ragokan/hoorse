@@ -14,7 +14,7 @@ import { ROW_INSET_CLASS } from "./rows";
 const NAV_ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
   sizingClass("min-h", { touch: 48, pointer: 40 }),
-  sizingRadius({ touch: "container", pointer: "control" }),
+  sizingRadius({ touch: "row-12", pointer: "row" }),
   PRESSABLE_FOCUS_RING.inside,
 );
 
@@ -50,7 +50,7 @@ function NavRow(props: {
             {props.label}
           </UiText>
           <If when={(props.badge?.() ?? 0) > 0}>
-            <View class="h-6 min-w-6 items-center justify-center rounded-(--radius-control) bg-accent px-1.5" testID={props.testID + "-badge"}>
+            <View class="h-6 min-w-6 items-center justify-center rounded-(--radius-chip) bg-accent px-1.5" testID={props.testID + "-badge"}>
               <UiText control size="compact" weight="semibold" color="accent-foreground">
                 {String(Math.min(99, props.badge?.() ?? 0))}
               </UiText>
@@ -66,7 +66,7 @@ export function TrustmeBrand() {
   return (
     <View class={cx("flex-row items-center", ROW_INSET_CLASS, sizingClass("pb", { touch: 10, pointer: 10 }))} testID="trustme-sidebar-brand">
       <View class={cx("min-w-0 flex-1 flex-row items-center gap-2.5", sizingClass("px", { touch: 12, pointer: 10 }))}>
-        <Image src={trustmeMark} style={{ width: 32, height: 32, borderRadius: RADIUS.control }} accessibilityLabel="Trustme" />
+        <Image src={trustmeMark} style={{ width: 32, height: 32, borderRadius: RADIUS.button }} accessibilityLabel="Trustme" />
         <UiText size="xl" weight="semibold" numberOfLines={1} class="min-w-0 flex-1">
           Trustme
         </UiText>
@@ -127,7 +127,7 @@ export function TrustmeFooter(props: { people: () => PeopleListPayload | undefin
         accessibilityLabel={(me()?.name ?? "You") + ", open Settings"}
         accessibilityState={{ selected: route().kind === "settings" }}
         testID="trustme-sidebar-person"
-        class={cx("flex-row items-center gap-2.5 rounded-(--radius-control) px-2.5 hover:bg-surface-sidebar-hover active:bg-surface2 selected:bg-surface-sidebar-hover", sizingClass("min-h", { touch: 48, pointer: 42 }), PRESSABLE_FOCUS_RING.inside)}
+        class={cx("flex-row items-center gap-2.5 rounded-(--radius-row) px-2.5 hover:bg-surface-sidebar-hover active:bg-surface2 selected:bg-surface-sidebar-hover", sizingClass("min-h", { touch: 48, pointer: 42 }), PRESSABLE_FOCUS_RING.inside)}
         onPress={() => {
           if (isCompact()) showMobileAgent();
           toggleSettings();

@@ -27,7 +27,7 @@ function FieldTrigger(props: { label: string; icon: JSX.Element; value: string; 
   return (
     <View
       class={cx(
-        "flex-row items-center gap-1.5 overflow-hidden rounded-(--radius-control) px-2 hover:bg-surface2 active:bg-surface2 md:max-w-[240px]",
+        "flex-row items-center gap-1.5 overflow-hidden rounded-(--radius-button) px-2 hover:bg-surface2 active:bg-surface2 md:max-w-[240px]",
         sizingClass("h", { touch: 44, pointer: 28 }),
         props.disabled && "opacity-60",
       )}

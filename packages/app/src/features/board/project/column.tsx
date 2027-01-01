@@ -93,7 +93,7 @@ export function ProjectColumn(props: {
                 focusRing="inside"
                 hitSlop={props.compact ? undefined : verticalHitSlop(30, "pointer")}
                 class={cx(
-                  "items-center justify-center rounded-(--radius-control) border border-border-over-page hover:bg-interaction-highlight active:bg-interaction-highlight",
+                  "items-center justify-center rounded-(--radius-button) border border-border-over-page hover:bg-interaction-highlight active:bg-interaction-highlight",
                   props.compact ? "min-h-[44px]" : "min-h-[30px]",
                 )}
                 onPress={() => props.onExpand(c().expand)}

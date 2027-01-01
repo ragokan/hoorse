@@ -96,7 +96,7 @@ function SessionChip(props: { session: BoardSession; compact: boolean; tile: boo
   const hasNeeds = () => props.session.needs.length > 0;
   return (
     <View
-      class="min-h-[26px] flex-row items-center gap-2 rounded-(--radius-control) border border-border-over-page bg-surface-well px-2 py-1"
+      class="min-h-[26px] flex-row items-center gap-2 rounded-(--radius-button) border border-border-over-page bg-surface-well px-2 py-1"
       testID={`project-session-${props.session.sessionId}`}
     >
       <If when={props.tile}>
@@ -215,7 +215,7 @@ function CardFace(props: {
         <View class="flex-row flex-wrap items-center gap-1">
           <Each of={labels()} key={(label) => label}>
             {(label) => (
-              <View class="rounded-(--radius-small) bg-status-pill-muted-tint px-1.5 py-0.5">
+              <View class="rounded-(--radius-chip-6) bg-status-pill-muted-tint px-1.5 py-0.5">
                 <UiText size="xs" color="foreground-secondary" numberOfLines={1}>
                   {label()}
                 </UiText>
@@ -337,7 +337,7 @@ export function ProjectCard(props: {
     return value.kind === "draft" ? null : value;
   };
   return (
-    <View class="overflow-hidden rounded-(--radius-container) border border-border-over-page bg-surface1">
+    <View class="overflow-hidden rounded-(--radius-card) border border-border-over-page bg-surface1">
       <If
         when={board()}
         else={

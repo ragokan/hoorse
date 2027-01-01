@@ -220,7 +220,7 @@ function SessionRow(props: {
           testID={`session-${id()}`}
           // Row: below md it rounds (lg) and keeps 4 pt under it.
           class={cx(
-            "min-w-0 flex-1 flex-row items-center px-3 py-2 max-md:rounded-(--radius-control) max-md:mb-1 hover:bg-surface1 active:bg-surface2",
+            "min-w-0 flex-1 flex-row items-center px-3 py-2 max-md:rounded-(--radius-row) max-md:mb-1 hover:bg-surface1 active:bg-surface2",
             selected() && "bg-surface2 hover:bg-surface2"
           )}
           onPress={(event) => {
@@ -399,7 +399,7 @@ function RowCheckbox(props: {
         hitSlop={rowCheckboxHitSlop()}
         testID={props.testID}
         class={cx(
-          "size-5 items-center justify-center rounded-(--radius-legacy-2) border",
+          "size-5 items-center justify-center rounded-(--radius-mark-2) border",
           props.selected ? "border-accent bg-accent" : "border-foreground/30"
         )}
         onPress={(event) => props.onPress(event)}

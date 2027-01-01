@@ -84,7 +84,7 @@ function ScheduleList(props: {
           </Quiet>
         }
       >
-        <View class="overflow-hidden rounded-(--radius-container) border border-border bg-surface1" testID="trustme-schedules-list">
+        <View class="overflow-hidden rounded-(--radius-card) border border-border bg-surface1" testID="trustme-schedules-list">
           <Each of={rows()} key={(automation) => automation.id}>
             {(automation) => (
               <ScheduleRow

@@ -46,7 +46,7 @@ import { refNumber } from "../../work/link-row";
  * centred on the 22 pt title line (-5 top).
  */
 const KEBAB_BOX_CLASS = cx(
-  "items-center justify-center rounded-(--radius-small) -mr-1",
+  "items-center justify-center rounded-(--radius-row-6) -mr-1",
   sizingClass("size", { touch: 32, pointer: 20 }),
   sizingClass("mt", { touch: -5, pointer: 0 }).replaceAll("mt-[-", "-mt-["),
 );
@@ -72,7 +72,7 @@ const ROW_CLASS = cx(
   "justify-start active:bg-surface2",
   sizingClass("py", { touch: 10.5, pointer: 11.5 }),
   sizingClass("pr", { touch: 6, pointer: 8 }),
-  sizingRadius({ touch: "container", pointer: "legacy-9" }),
+  sizingRadius({ touch: "row-12", pointer: "row-9" }),
   ROW_PAD_CLASS,
   PRESSABLE_FOCUS_RING.inside,
 );
@@ -385,7 +385,7 @@ export function SessionRow(props: { node: SessionNode }) {
                   <If when={shortcutNumber()}>
                     {(number) => (
                       <View class="absolute top-px right-0" testID={`sidebar-session-shortcut-${id()}`}>
-                        <View class="min-w-[18px] h-[18px] px-1 shrink-0 items-center justify-center rounded-(--radius-legacy-2) border border-surface2 bg-surface0">
+                        <View class="min-w-[18px] h-[18px] px-1 shrink-0 items-center justify-center rounded-(--radius-mark-2) border border-surface2 bg-surface0">
                           <UiText size="2xs" weight="medium" color="foreground-muted" style={{ lineHeight: 14 }}>
                             {String(number())}
                           </UiText>
@@ -399,7 +399,7 @@ export function SessionRow(props: { node: SessionNode }) {
             {/* The selected row's edge: 2.5 pt of the session's status colour at the sidebar's inner edge (the list's inset out), inset 10 pt. */}
             <If when={selected()}>
               <View
-                class={cx("absolute top-2.5 bottom-2.5 w-[2.5px] rounded-r-(--radius-legacy-3)", `bg-${dotColor(bucket())}`, SELECTED_EDGE_CLASS)}
+                class={cx("absolute top-2.5 bottom-2.5 w-[2.5px] rounded-r-(--radius-mark-3)", `bg-${dotColor(bucket())}`, SELECTED_EDGE_CLASS)}
                 testID={`sidebar-session-selected-edge-${id()}`}
               />
             </If>
@@ -634,7 +634,7 @@ function SessionPinButton(props: { actions: SessionActions }) {
       // The painted box stays the kebab's 20; the slop lifts its height to the press floor without widening the slot (cb7863397c).
       hitSlop={sidebarPinHitSlop()}
       testID={a.pinned() ? "sidebar-session-unpin" : "sidebar-session-pin"}
-      class={cx("size-5 items-center justify-center rounded-(--radius-small) mr-0.5", hovered() && "bg-surface2")}
+      class={cx("size-5 items-center justify-center rounded-(--radius-row-6) mr-0.5", hovered() && "bg-surface2")}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       onPress={a.togglePin}
