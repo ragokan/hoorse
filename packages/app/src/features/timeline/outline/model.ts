@@ -72,6 +72,17 @@ export function promptTickMagnification(slotDistance: number): number {
   return (1 + Math.cos((Math.PI * distance) / OUTLINE_MAGNIFY_RADIUS)) / 2;
 }
 
+/** The last prompt before the loaded transcript: the one a loaded turn with no prompt of its own belongs to. */
+export function newestUnloadedPromptID(prompts: readonly ChatPrompt[], transcriptIDs: readonly string[]): string | null {
+  const loaded = new Set(transcriptIDs);
+  let unloaded: string | null = null;
+  for (const prompt of prompts) {
+    if (loaded.has(prompt.messageID)) break;
+    unloaded = prompt.messageID;
+  }
+  return unloaded;
+}
+
 /**
  * The prompt whose turn the reader is inside: the last indexed prompt at or before the anchor message
  * (the one at the rail's reading line), in transcript order. IDs do not sort in transcript order
@@ -84,20 +95,15 @@ export function resolveActivePromptID(
   prompts: readonly ChatPrompt[],
   anchorMessageID: string | null,
   transcriptIDs: readonly string[] = [],
-  /** The ids of `prompts`: a caller that asks as the reader scrolls keeps the set. */
+  /** The ids of `prompts` and the newest one not loaded: a caller that asks as the reader scrolls keeps both. */
   promptIDs: ReadonlySet<string> = new Set(prompts.map((prompt) => prompt.messageID)),
+  unloaded: () => string | null = () => newestUnloadedPromptID(prompts, transcriptIDs),
 ): string | null {
   if (anchorMessageID === null) return null;
   const position = transcriptIDs.indexOf(anchorMessageID);
   if (position >= 0) {
     for (let at = position; at >= 0; at--) if (promptIDs.has(transcriptIDs[at]!)) return transcriptIDs[at]!;
-    const loaded = new Set(transcriptIDs);
-    let unloaded: string | null = null;
-    for (const prompt of prompts) {
-      if (loaded.has(prompt.messageID)) break;
-      unloaded = prompt.messageID;
-    }
-    return unloaded;
+    return unloaded();
   }
   let active: string | null = null;
   for (const prompt of prompts) {

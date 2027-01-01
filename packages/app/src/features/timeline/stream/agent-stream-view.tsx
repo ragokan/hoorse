@@ -74,6 +74,7 @@ import {
 import {
   CHAT_OUTLINE_MIN_PANEL_WIDTH,
   chatColumnRailGutters,
+  newestUnloadedPromptID,
   resolveActivePromptID,
 } from "../outline/model";
 import { HistoryChangedError, readPromptIndex, visiblePromptIndex, type KeptPromptIndex } from "../outline/prompt-index";
@@ -676,7 +677,8 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const onRowLayout = (id: string, height: number) => {
     if (rowHeights.get(id) === height) return;
     rowHeights.set(id, height);
-    if (readingPosition) showReadingLine(readingPosition);
+    // A measurement on its way reads the line with this height once it lands.
+    if (readingPosition && !measuring) showReadingLine(readingPosition);
   };
   const onReadingScroll = (viewportHeight: number) => {
     readingViewportHeight = viewportHeight;
@@ -685,12 +687,14 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   };
   model.onRowLayout = onRowLayout;
   const promptIDs = computed(() => new Set(prompts().map((prompt) => prompt.messageID)));
+  // A long turn's prompt is often on a page not loaded yet: kept, or each new reading line would walk every prompt for it.
+  const unloadedPromptID = computed(() => newestUnloadedPromptID(prompts(), timeline.messageIDs()));
   const activePromptID = computed(() => {
     const allPrompts = prompts();
     if (!allPrompts.length) return null;
     return nearBottom()
       ? allPrompts[allPrompts.length - 1]!.messageID
-      : resolveActivePromptID(allPrompts, readingLineMessageID(), timeline.messageIDs(), promptIDs());
+      : resolveActivePromptID(allPrompts, readingLineMessageID(), timeline.messageIDs(), promptIDs(), unloadedPromptID);
   });
   effect(() => {
     if (railShown()) untracked(measureReading);
