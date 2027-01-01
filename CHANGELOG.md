@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.13 (unreleased)
+## 0.1.13 (2027-01-01)
 
 - **Corners:** Settings › Appearance has a choice of how round the app is: Default, Nested, Sharp, Round or Pills. Default looks as before, and each device keeps its own.
 - **Resuming after the Claude limit:** a session that resumed by itself while the limit was still on could stay stopped. It now waits for the next reset and tries again.
