@@ -77,6 +77,8 @@ type Script = Parameters<typeof startFakeModel>[0]["turns"];
 /** What the model answers next: turn() fills it. */
 const script: Script = [];
 const childScript: Script = [];
+/** The next answers of every chat but a subagent's, for a case that can't reset the model: that cuts what is running. */
+const queue: Script = [];
 
 /** Every request the fake Google got for an action, in order. */
 const google: { path: string; tool: unknown; args: unknown }[] = [];
@@ -166,7 +168,15 @@ beforeAll(async () => {
     JSON.stringify({ agents: Object.fromEntries(agents) }),
   );
   script.push({ text: "Done." });
-  model = startFakeModel({ turns: script, scripts: { child: childScript }, repeatLast: true });
+  model = startFakeModel({
+    turns: script,
+    scripts: { child: childScript },
+    repeatLast: true,
+    onRequest: ({ model: asked }) => {
+      const next = asked === "scripted" ? queue.shift() : undefined;
+      if (next) script.splice(0, script.length, next);
+    },
+  });
   const instance = openCodeConfig({
     root,
     checkout,
@@ -317,24 +327,8 @@ for (const agent of ["closed", "trustme", "general"])
     expect(SWITCHED.filter((name) => !on.offered.includes(name))).toEqual([]);
   }, 30_000);
 
-/**
- * opencode-improved's tools that an agent is offered and the sandbox then refuses. A call does nothing, but the model pays
- * for them in every request, and a helper can't look at the subagents it starts: the sandbox allows these by older names
- * (`subagent_status`). Empty this when that is settled; a tool that isn't here fails.
- */
-const OFFERED_AND_REFUSED = [
-  "delegation_peer_status",
-  "delegation_subagent_archive",
-  "delegation_subagent_cancel",
-  "delegation_subagent_list",
-  "delegation_subagent_status",
-  "delegation_subagent_wait",
-  "edit_work_items",
-  "peer_send",
-];
-
 for (const agent of ["open", "trustme", "general"])
-  test(`${agent} is offered nothing else the sandbox refuses, and still its skills`, async () => {
+  test(`${agent} is offered nothing the sandbox refuses, and still its skills`, async () => {
     const { sessionID, body, offered } = await turn("open", agent, []);
     await service.client.experimental.session.wait({ sessionID });
     const folder = join(root, "agents", "open");
@@ -343,7 +337,7 @@ for (const agent of ["open", "trustme", "general"])
         (await refusal(name, {}, folder))?.includes("isn't available to agents") ? name : [],
       ),
     );
-    expect(refused.flat().toSorted()).toEqual(OFFERED_AND_REFUSED);
+    expect(refused.flat()).toEqual([]);
     expect(offered).toContain("skill");
     for (const skill of ["recipes", "opencode"]) expect(body).toContain(`<id>${skill}</id>`);
   }, 30_000);
@@ -367,6 +361,151 @@ async function outcomes(sessionID: string) {
   );
 }
 
+/** A chat with an agent, started by `author`. */
+async function chat(folder: string, author: string) {
+  const session = await service.client.session.create({
+    location: { directory: join(root, "agents", folder) },
+    agent: folder,
+  });
+  return { id: session.id, author };
+}
+
+/** Has the chat's model call one tool: how the call ended and what the model was told. Leaves running subagents alone. */
+async function call(from: Awaited<ReturnType<typeof chat>>, name: string, args: object) {
+  const { client } = service;
+  const sessionID = from.id;
+  const before = (await outcomes(sessionID)).length;
+  queue.push({ toolCalls: [{ name, args: { ...args } }] }, { text: "Done." });
+  await client.session.prompt({
+    sessionID,
+    text: `Go on, ${from.author}'s secret.`,
+    metadata: { trustme: { author: from.author } },
+  });
+  const [called, status, state] = await until(async () => (await outcomes(sessionID))[before]);
+  expect(called).toBe(name);
+  const content: unknown = JSON.parse(state).content;
+  const text = Array.isArray(content) ? String(content[0]?.text) : "";
+  return { status, state, text };
+}
+
+/** What one of opencode-improved's tools answered. */
+async function answer(...request: Parameters<typeof call>) {
+  const { status, state, text } = await call(...request);
+  if (status !== "completed") throw new Error(`${request[1]}: ${state}`);
+  return JSON.parse(text);
+}
+
+/** Starts a subagent in the chat; its ID. It runs until the turn in `childScript` lets it finish. */
+async function startChild(from: Awaited<ReturnType<typeof chat>>) {
+  const { client } = service;
+  const ids = async () =>
+    (await client.session.list({ limit: 200 })).data.flatMap((session) =>
+      session.parentID === from.id ? session.id : [],
+    );
+  const before = await ids();
+  const prompt = `Cook ${from.author}'s secret soup.`;
+  await call(from, "subagent", { ...launch.args, prompt, group: "cooks" });
+  return until(async () => (await ids()).find((id) => !before.includes(id)));
+}
+
+/** A subagent that answers once `finish` is called. */
+function holdChildren(text: string) {
+  const held = Promise.withResolvers<void>();
+  model.reset();
+  childScript.splice(0, childScript.length, { responseGate: held.promise, text });
+  return held.resolve;
+}
+
+test("a helper can check, list, wait for, cancel and archive the subagents it started", async () => {
+  const finish = holdChildren("The soup is ready.");
+  const own = await chat("open", "alex");
+  const sessionID = await startChild(own);
+  expect(await answer(own, "delegation_subagent_status", { sessionID })).toMatchObject({
+    session: { id: sessionID },
+    running: true,
+  });
+  expect(await answer(own, "delegation_subagent_list", {})).toMatchObject({
+    local: [{ id: sessionID }],
+  });
+
+  const second = { sessionID: await startChild(own) };
+  expect(await answer(own, "delegation_subagent_cancel", second)).toEqual({
+    status: "interrupted",
+    sessionIDs: [second.sessionID],
+  });
+  expect(await answer(own, "delegation_subagent_status", second)).toMatchObject({ running: false });
+  const { expectedTreeRevision } = await answer(own, "delegation_subagent_archive", second);
+  await answer(own, "delegation_subagent_archive", { ...second, expectedTreeRevision });
+  expect((await service.client.session.get(second)).time.archived).toBeNumber();
+
+  let waited = false;
+  const waiting = answer(own, "delegation_subagent_wait", { sessionID }).finally(() => {
+    waited = true;
+  });
+  await Bun.sleep(500);
+  expect(waited).toBe(false);
+  finish();
+  expect(await waiting).toMatchObject({ status: "completed" });
+  expect(await answer(own, "delegation_subagent_status", { sessionID })).toMatchObject({
+    output: "The soup is ready.",
+    running: false,
+  });
+}, 60_000);
+
+test("a helper is refused every chat and subagent it didn't start, another helper's and another person's", async () => {
+  const { client } = service;
+  const finish = holdChildren("Robin's secret soup is ready.");
+  const own = await chat("open", "alex");
+  const others = [await chat("closed", "alex"), await chat("open", "robin")];
+  const targets: { sessionID: string; expectedTreeRevision?: string }[] = [];
+  for (const other of others) {
+    const sessionID = await startChild(other);
+    const inspected = await answer(other, "delegation_subagent_archive", { sessionID });
+    expect(inspected.expectedTreeRevision).toBeString();
+    targets.push(
+      { sessionID: other.id },
+      { sessionID, expectedTreeRevision: inspected.expectedTreeRevision },
+    );
+  }
+  const stored = () =>
+    Promise.all(
+      targets.map(async ({ sessionID }) => [
+        await client.session.get({ sessionID }),
+        await client.session.context({ sessionID }),
+        await client.session.inbox.list({ sessionID }),
+      ]),
+    );
+  const before = await stored();
+  for (const { sessionID, expectedTreeRevision } of targets)
+    for (const [name, args] of [
+      ["delegation_subagent_status", {}],
+      ["delegation_subagent_status", { formID: "frm_any" }],
+      ["delegation_subagent_wait", {}],
+      ["delegation_subagent_cancel", {}],
+      ["delegation_subagent_archive", {}],
+      ["delegation_subagent_archive", { expectedTreeRevision: expectedTreeRevision ?? "any" }],
+      ["subagent_send", { prompt: "Stop." }],
+    ] as const) {
+      const { status, state } = await call(own, name, { sessionID, ...args });
+      expect([name, status]).toEqual([name, "error"]);
+      expect(state).toContain(`Session ${sessionID} is not a descendant of the current session`);
+      expect(state).not.toContain("secret");
+    }
+  // These two take no session: they see only the chat's own subagents, and it has none.
+  expect(await answer(own, "delegation_subagent_list", {})).toEqual({ local: [] });
+  const group = await call(own, "delegation_subagent_wait", { group: "cooks" });
+  expect([group.status, group.state]).toEqual([
+    "error",
+    expect.stringContaining("No children in this session's group"),
+  ]);
+  expect(await stored()).toEqual(before);
+  finish();
+  for (const { sessionID, expectedTreeRevision } of targets)
+    if (expectedTreeRevision) {
+      await client.experimental.session.wait({ sessionID });
+      expect((await client.session.get({ sessionID })).outcome).toBe("succeeded");
+    }
+}, 60_000);
 // `reader` comes from the folder's .opencode/agents, which OpenCode adds after the plugin gave out the folder's denies.
 for (const [folder, agent] of [
   ["closed", "reader"],
