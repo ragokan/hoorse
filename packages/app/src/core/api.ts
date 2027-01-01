@@ -643,16 +643,6 @@ export class OpenCodeApi {
 
 
 }
-/** Wire reads may return the same JSON record with a different order of object keys. */
-function stableJSON(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableJSON);
-  if (!value || typeof value !== "object") return value;
-  const record = value as Record<string, unknown>;
-  return Object.fromEntries(Object.keys(record).sort().map((key) => [key, stableJSON(record[key])]));
-}
-
-export const sameJSON = (left: unknown, right: unknown) => JSON.stringify(stableJSON(left)) === JSON.stringify(stableJSON(right));
-
 export interface MarkVersion {
   epoch: string;
   revision: number;

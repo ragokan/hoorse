@@ -1,4 +1,4 @@
-import { compareText } from "../../../core";
+import { compareText, sameValue } from "../../../core";
 import type {
   CommandCenterContribution,
   CommandCenterContributionSnapshot,
@@ -46,22 +46,6 @@ function sameContributions(
   right: readonly CommandCenterContribution[],
 ): boolean {
   return left.length === right.length && left.every((item, index) => item === right[index]);
-}
-
-/** Structural equality of plain data (fast-deep-equal): functions and other objects compare by identity. */
-function sameValue(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-  if (Array.isArray(left)) {
-    const other = right as unknown[];
-    return left.length === other.length && left.every((item, index) => sameValue(item, other[index]));
-  }
-  if (Object.getPrototypeOf(left) !== Object.prototype || Object.getPrototypeOf(right) !== Object.prototype) return false;
-  const a = left as Record<string, unknown>;
-  const b = right as Record<string, unknown>;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
 }
 
 /** Registrations rebuild `run` each time; anything else that differs changes the row. */

@@ -7,6 +7,7 @@ export * from "./ids";
 export * from "./version";
 export * from "./time";
 export * from "./collate";
+export * from "./same-value";
 export * from "./transport";
 export * from "./api";
 export * from "./media";

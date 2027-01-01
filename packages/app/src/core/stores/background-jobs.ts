@@ -5,9 +5,10 @@ import type { JobInfo, ShellGetOutput, ShellOutputOutput } from "@opencode/clien
 import { JobInfo as JobInfoSchema, JobUpdatePayload } from "@hoorse/protocol/app-validation";
 import { ArkErrors } from "arktype/runtime";
 import type { Accessor } from "nsh";
-import { sameJSON, type OpenCodeApi } from "../api";
+import type { OpenCodeApi } from "../api";
 import { compareText } from "../collate";
 import { ExtResource, HostResources, type ReadState, type Retainable } from "../ext/resource";
+import { sameValue } from "../same-value";
 import type { HostStore } from "./host-store";
 
 export type { JobInfo } from "@opencode/client";
@@ -25,7 +26,7 @@ export function applyJobUpdate(jobs: readonly JobInfo[], update: JobInfo): reado
   if (previous.time.started === update.time.started && previous.status !== "running") return jobs;
   // Compares structurally, so the same job with its keys in another order is no update.
   const normalized = JobInfoSchema(previous);
-  if (!(normalized instanceof ArkErrors) && sameJSON(normalized, update)) return jobs;
+  if (!(normalized instanceof ArkErrors) && sameValue(normalized, update)) return jobs;
   const next = [...jobs];
   next[index] = update;
   const finished = next.filter((job) => job.status !== "running");

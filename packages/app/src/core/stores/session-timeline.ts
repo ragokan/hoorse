@@ -2,9 +2,10 @@
 // app), live events applied through the reducer (streaming text/reasoning/tool deltas included),
 // and display rows/stream items derived with per-message memoization.
 import { batch, signal, untracked, type Accessor } from "nsh";
-import { errorMessage, isConnectionEnded, isNotFound, sameJSON, type Page } from "../api";
+import { errorMessage, isConnectionEnded, isNotFound, type Page } from "../api";
 import { isOpenCodeUnavailableOrStarting } from "../model/host-availability";
 import { keepMediaBytes } from "../media";
+import { sameValue } from "../same-value";
 import type { EventFrame } from "../transport";
 import type { AssistantContent, AssistantMessage, IdleMessage, InboxItem, MessageInfo, OpenCodeEvent, SessionInfo, SessionStatus } from "../types";
 import {
@@ -780,11 +781,11 @@ export class SessionTimeline {
       const { info: heldInfo } = held;
       if (info.id !== heldInfo.id || info.time.created !== heldInfo.time.created ||
           info.time.updated !== heldInfo.time.updated || info.time.archived !== heldInfo.time.archived ||
-          !sameJSON(info.location, heldInfo.location) || !sameJSON(info.revert, heldInfo.revert)) return null;
+          !sameValue(info.location, heldInfo.location) || !sameValue(info.revert, heldInfo.revert)) return null;
       if (info.time.busy !== undefined && (info.time.idle === undefined || info.time.busy > info.time.idle)) return null;
       const heldNewest = messages.at(-1);
       const probeNewest = newest.data[0];
-      if (!heldNewest || heldNewest.id !== probeNewest?.id || !sameJSON(heldNewest.time, probeNewest.time)) return null;
+      if (!heldNewest || heldNewest.id !== probeNewest?.id || !sameValue(heldNewest.time, probeNewest.time)) return null;
       return { data: [...messages].reverse(), cursor: { next: this.olderCursor } };
     } catch {
       // The ordinary read that follows reports a real failure.
