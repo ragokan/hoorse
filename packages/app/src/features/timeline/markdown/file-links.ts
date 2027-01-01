@@ -547,6 +547,11 @@ export function linkInlineCode(
   return { document: linkedBlocks === document.blocks ? document : { ...document, blocks: linkedBlocks }, ...metadata };
 }
 
+/** Whether `proseTextPattern` can match in the text at all: each of its links has a slash, a file's extension, a session id or a `$`. */
+export function mayHoldMention(text: string): boolean {
+  return /[\\/$]|\.[a-zA-Z]|ses_/.test(text);
+}
+
 /** A prose text split at the pattern's matches, each a link to itself; null when it has none. */
 function linkMentions(
   text: string,
@@ -554,6 +559,7 @@ function linkMentions(
   found: Set<string>,
   titleOf: (url: string) => string | undefined,
 ): TextViewInline[] | null {
+  if (!mayHoldMention(text)) return null;
   const parts: TextViewInline[] = [];
   let at = 0;
   for (const match of text.matchAll(pattern)) {

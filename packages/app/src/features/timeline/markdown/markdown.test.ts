@@ -6,7 +6,7 @@ import { TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import { matchCommandLink } from "./command-links";
 import type { HostStore } from "../../../core";
-import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, type FileLinkTitleAsk } from "./file-links";
+import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, mayHoldMention, type FileLinkTitleAsk } from "./file-links";
 import { engineSource, engineSourceCacheStats, ENGINE_SOURCE_CACHE_LIMIT, ENGINE_SOURCE_CACHE_CHARS } from "./engine-source";
 import { readableHtml } from "./reply-html";
 import { revealHiddenCode, revealMarkdownForCopy } from "./hidden-code";
@@ -860,6 +860,14 @@ describe("prose-links.test", () => {
     expect(matches(pattern!, `ask ${SES} or @session:${SES} done`)).toEqual([SES, `@session:${SES}`]);
     expect(matches(pattern!, `x${SES} and ${SES}extra`)).toEqual([]);
     expect(sessionMentionPattern(new Set(["not-a-session"]))).toBeNull();
+  });
+
+  test("a text the cheap check rules out holds no link", () => {
+    const skill = skillMentionPattern("run $check", new Set(["check"]))!;
+    const pattern = proseTextPattern(new Set([SES]), skill);
+    const linked = ["src/a.ts:12", "dir\\sub\\a.ts", "backoff.ts", "README.MD", "~/x/y", "http://localhost:3000", "https://[::1]/x", SES, `@session:${SES}`, "$check"];
+    for (const text of linked) expect([text, matches(pattern, text), mayHoldMention(`see ${text} now`)]).toEqual([text, [text], true]);
+    for (const text of ["run npm test", "Done. It works, as v1.2 did.", "a session, e. g. this one"]) expect([text, mayHoldMention(text)]).toEqual([text, false]);
   });
 
   test("the combined pattern covers paths and sessions together", () => {
