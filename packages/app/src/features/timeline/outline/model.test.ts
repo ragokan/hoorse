@@ -1,9 +1,10 @@
 // resolveActivePromptID: the rail's current prompt, found in transcript order. Message ids do not sort in
 // transcript order: an automation prompt is `msg_aut_*`, which sorts after every `msg_2…` id, so an id-order
 // scan stops at it and pins the tick to the prompt before it for the rest of the chat.
+// stripTicks: on a long chat's strip a point picks the tick drawn nearest.
 // createChatOutlineHoverIntent: the rail opens 150 ms after the pointer rests on a tick, then follows it until it leaves.
 import { describe, expect, test } from "nsh/test";
-import { createChatOutlineHoverIntent, resolveActivePromptID, type ChatPrompt } from "./model";
+import { createChatOutlineHoverIntent, resolveActivePromptID, stripTicks, type ChatPrompt } from "./model";
 
 const prompts = (ids: string[]): ChatPrompt[] =>
   ids.map((messageID) => ({ messageID, timestamp: "2026-01-01T00:00:00.000Z", preview: messageID }));
@@ -63,6 +64,38 @@ describe("resolveActivePromptID", () => {
     expect(resolveActivePromptID(ordinary, "msg_2004")).toBe("msg_2003");
     expect(resolveActivePromptID(ordinary, "msg_2000")).toBeNull();
     expect(resolveActivePromptID(ordinary, "msg_2009", [])).toBe("msg_2007");
+  });
+});
+
+describe("stripTicks", () => {
+  test("a point on a drawn tick picks that tick, at every count whose ticks are a pixel apart", () => {
+    const missed: string[] = [];
+    for (const pixel of [1, 1 / 2, 1 / 3])
+      for (const pane of [341, 433 / 0.8, 777, 1103.5])
+        for (let count = 101; count * pixel <= pane * 0.8; count += 7) {
+          const height = Math.min(pane * 0.8, count * 8);
+          const top = (pane - height) / 2;
+          const slot = height / count;
+          const ticks = stripTicks({ count, slot, top, pixel });
+          for (let index = 0; index < count; index++) {
+            // Where a 2 pt pill laid out in its slot is drawn, on whole pixels.
+            const drawn = Math.round((top + (index + 0.5) * slot - 1) / pixel) * pixel + 1 - Math.round(top / pixel) * pixel;
+            if (Math.abs(ticks.middle(index) - drawn) > 1e-6 || ticks.indexAt(Math.fround(drawn)) !== index) missed.push(`${count} in ${pane} at ${pixel}: ${index}`);
+          }
+        }
+    expect(missed.length).toBe(0);
+  });
+
+  test("any point picks a tick drawn nearest to it, and the ends reach the first and the last prompt", () => {
+    for (const count of [101, 400, 1283, 5000]) {
+      const ticks = stripTicks({ count, slot: 433 / count, top: 54.125, pixel: 1 / 2 });
+      for (let y = 0; y <= 433; y += 0.25) {
+        const nearest = Math.min(...Array.from({ length: count }, (_, index) => Math.abs(ticks.middle(index) - y)));
+        expect(Math.abs(ticks.middle(ticks.indexAt(y)) - y)).toBe(nearest);
+      }
+      expect(ticks.middle(ticks.indexAt(0))).toBe(ticks.middle(0));
+      expect(ticks.indexAt(433)).toBe(count - 1);
+    }
   });
 });
 

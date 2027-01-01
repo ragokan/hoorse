@@ -72,6 +72,25 @@ export function promptTickMagnification(slotDistance: number): number {
   return (1 + Math.cos((Math.PI * distance) / OUTLINE_MAGNIFY_RADIUS)) / 2;
 }
 
+/**
+ * A long chat's ticks as they are drawn, each on whole pixels (`pixel`: one's size in points), from the top of a strip
+ * laid out at `top`: a tick's middle, and the tick a point is on. That is the one drawn nearest, the last of several
+ * in one place, so the pointer picks the tick it sees and reaches the last prompt however thin the ticks are.
+ */
+export function stripTicks(strip: { count: number; slot: number; top: number; pixel: number }) {
+  const { count, slot, top, pixel } = strip;
+  const snap = (y: number) => Math.round(y / pixel) * pixel;
+  // A pill at rest is 2 pt high; its top is what goes on a whole pixel.
+  const middle = (index: number) => snap(top + (index + 0.5) * slot - 1) + 1 - snap(top);
+  const indexAt = (y: number) => {
+    // Rounding moves a middle by a pixel at most: this tick is above the point, and the distance falls from it on.
+    let index = Math.min(count - 1, Math.max(0, Math.floor((y - pixel) / slot) - 1));
+    while (index < count - 1 && Math.abs(middle(index + 1) - y) <= Math.abs(middle(index) - y)) index++;
+    return index;
+  };
+  return { middle, indexAt };
+}
+
 /** The last prompt before the loaded transcript: the one a loaded turn with no prompt of its own belongs to. */
 export function newestUnloadedPromptID(prompts: readonly ChatPrompt[], transcriptIDs: readonly string[]): string | null {
   const loaded = new Set(transcriptIDs);

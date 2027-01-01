@@ -2,6 +2,7 @@
 // Run: nsh test src/features/timeline/dev/timeline.entry-c.test.tsx
 import { describe, expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
+import { stripTicks } from "../outline/model";
 import { last, openTimeline, scrollUpTo, textOf, inView } from "./test-support";
 
 await warmUp("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
@@ -588,6 +589,21 @@ describe("timeline.outline.test", () => {
       await app.waitUntil(() => value() === "1 of 180");
       await app.keyboard.press("ArrowDown");
       expect(value()).toBe("2 of 180");
+    }, 180);
+  }, 60_000);
+
+  test("a press on a drawn tick jumps to its prompt, with the ticks on uneven pixels", async () => {
+    await withRailFixture(async (app) => {
+      const value = () => app.accessibility(STRIP)?.value?.split(":")[0];
+      await app.waitUntil(() => value() === "180 of 180");
+      await app.setViewport(1100, 371);
+      await app.waitUntil(() => app.layout(STRIP)!.height < 300);
+      // 80% of the pane's height, in its middle.
+      const ticks = stripTicks({ count: 180, slot: (0.8 * 371) / 180, top: 37.1, pixel: 1 });
+      for (const index of [169, 166, 152, 149, 132]) {
+        await app.press(STRIP, { position: { x: 10, y: ticks.middle(index) } });
+        await app.waitUntil(() => value() === `${index + 1} of 180`);
+      }
     }, 180);
   }, 60_000);
 

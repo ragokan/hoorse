@@ -11,6 +11,7 @@ import {
   createChatOutlineHoverIntent,
   OUTLINE_MAGNIFY_RADIUS,
   promptTickMagnification,
+  stripTicks,
   type ChatOutlineHoverIntent,
   type ChatPrompt,
 } from "./model";
@@ -180,7 +181,7 @@ function OutlineStrip(props: ChatOutlineRailProps) {
   const height = () => Math.min(paneHeight() * 0.8, props.prompts.length * SLOT_HEIGHT);
   const top = () => (paneHeight() - height()) / 2;
   const slot = () => height() / props.prompts.length;
-  const snap = (y: number) => Math.round(y * pixelRatio()) / pixelRatio();
+  const ticks = computed(() => stripTicks({ count: props.prompts.length, slot: slot(), top: top(), pixel: 1 / pixelRatio() }));
   const last = () => props.prompts.length - 1;
   const activeIndex = computed(() => props.prompts.findIndex((prompt) => prompt.messageID === props.activeMessageID));
   // A staged revert takes prompts from the end: the focus stays on one that is left.
@@ -196,16 +197,9 @@ function OutlineStrip(props: ChatOutlineRailProps) {
   });
   const apartInOrder = computed(() => [...drawnApart()].sort((left, right) => left - right));
 
-  // The tick at the pointer's pixel, `y` from the strip's top. A pixel over several is the last one's whose middle it
-  // reaches, so the pointer reaches the last prompt however thin the ticks are.
-  const indexAt = (y: number) => {
-    const pixel = 1 / pixelRatio();
-    const end = (Math.floor(y / pixel) + 1) * pixel + snap(top()) - top();
-    return Math.min(last(), Math.max(0, Math.ceil((end - Math.min(slot(), pixel) / 2) / slot()) - 1));
-  };
   let pointed: number | null = null;
   const pointAt = (y: number) => {
-    const index = indexAt(y);
+    const index = ticks().indexAt(y);
     if (index === pointed) return;
     pointed = index;
     intent.pointAt(index);
@@ -240,7 +234,7 @@ function OutlineStrip(props: ChatOutlineRailProps) {
           onFocusOut={() => focus(null)}
           onPress={(event) => {
             // No clicks: Return, Space or a screen reader's press, which have no place on the rail.
-            props.onJumpToPrompt(props.prompts[event.clickCount ? indexAt(event.position.y) : current()]!.messageID);
+            props.onJumpToPrompt(props.prompts[event.clickCount ? ticks().indexAt(event.position.y) : current()]!.messageID);
             focus(null);
           }}
         >
@@ -250,13 +244,12 @@ function OutlineStrip(props: ChatOutlineRailProps) {
             style={{ top: -RESTING_PILL_HEIGHT, bottom: -RESTING_PILL_HEIGHT }}
             draw={(cx) => {
               // As the ticks' views are: a pill per tick, each on whole pixels, the later ones over the earlier.
-              const origin = snap(top()) - RESTING_PILL_HEIGHT;
               for (let index = 0; index <= last(); index++) {
                 if (drawnApart().has(index)) continue;
                 const active = index === activeIndex();
                 cx.fillStyle = active ? token("foreground-muted") : `${token("foreground").slice(0, 7)}24`; // `bg-foreground/14`
                 cx.beginPath();
-                cx.roundRect(4, snap(top() + (index + 0.5) * slot() - RESTING_PILL_HEIGHT / 2) - origin, active ? ACTIVE_PILL_WIDTH : RESTING_PILL_WIDTH, RESTING_PILL_HEIGHT, RESTING_PILL_HEIGHT / 2);
+                cx.roundRect(4, ticks().middle(index) + RESTING_PILL_HEIGHT / 2, active ? ACTIVE_PILL_WIDTH : RESTING_PILL_WIDTH, RESTING_PILL_HEIGHT, RESTING_PILL_HEIGHT / 2);
                 cx.fill();
               }
             }}
