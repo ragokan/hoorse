@@ -20,7 +20,13 @@ export function WorkColumn(props: { hostId: string; sessionId: string; /** The c
         style={{ paddingTop: safeInsets().top }}
         testID="work-pane"
       >
-        <View desktop={{ windowDrag: true }} class="shrink-0 flex-row items-center px-[18px] select-none" style={{ height: HEADER_INNER_HEIGHT }}>
+        {/* The chat's header row beside it (ScreenHeader): one height and one line under both. */}
+        <View
+          desktop={{ windowDrag: true }}
+          class="shrink-0 flex-row items-center border-b border-border px-[18px] select-none"
+          style={{ height: HEADER_INNER_HEIGHT }}
+          testID="work-pane-title"
+        >
           <UiText size="sm" class={cx(weightClass("medium"), "text-foreground")}>
             Work
           </UiText>

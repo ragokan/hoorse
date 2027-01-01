@@ -135,6 +135,10 @@ test("1280 pt beside a 220 pt sidebar: the card is its own column, the Work butt
   // The card fills the pane under its 44 pt title.
   expect([card.x, card.y, card.width, card.height]).toEqual([pane.x, pane.y + 44, pane.width, pane.height - 44]);
   expect(app.shows("id:work-pane >> text:Work")).toBe(true);
+  // The line under the title goes on from the one under the chat's header.
+  const title = app.layout("id:work-pane-title")!;
+  expect(title.y + title.height).toBe(header.y + header.height);
+  expect(app.viewStyle("id:work-pane-title")?.borderWidths).toEqual([0, 0, 1, 0]);
   // The transcript centres in what is left of the chat: beside the column, not under it.
   const stream = app.layout("id:agent-stream")!;
   expect(stream.x + stream.width).toBeLessThanOrEqual(column.x + 1);

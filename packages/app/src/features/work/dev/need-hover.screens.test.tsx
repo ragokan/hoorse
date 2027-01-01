@@ -1,5 +1,5 @@
 // Screens of the Work card's Attention row hover: at rest and hovered, in the column (Standard 240 and Narrow 200),
-// the popover, the side-panel tab and the phone sheet. Saved to artifacts/need-hover/.
+// the popover and the phone sheet. Saved to artifacts/need-hover/.
 //   nsh test --target web src/features/work/dev/need-hover.screens.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { readPng } from "../../timeline/dev/png";

@@ -141,8 +141,8 @@ and 720 pt are the content width beside the sidebar it needs (`workColumnThresho
 is 992 pt. Below it, the header's Work button opens a popover. The button also hides and shows the column; see [Kept state](#kept-state).
 
 The column is a pane of its own (`features/work/column.tsx`), like the sidebar and the side panel: full height, 4 pt beside
-the chat, on the page's fill with no outline or shadow, under a 44 pt row titled Work. The chat's header ends with the
-chat. Where the window has no panes ([design](design.md#surfaces-and-alignment)) a line stands in for the gap.
+the chat, on the page's fill with no outline or shadow, under a 44 pt row titled Work with the same line under
+it as the chat's header. That header ends with the chat. Where the window has no panes ([design](design.md#surfaces-and-alignment)) a line stands in for the gap.
 The maintainer chose this over a filled, a floating and a plain box.
 
 Settings › Appearance › Layout › Work column width (per device, `workWidth` in the saved appearance settings; hidden on
