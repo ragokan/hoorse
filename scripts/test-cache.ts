@@ -56,7 +56,7 @@ const sha256 = (data: string | Uint8Array) =>
   new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
 /** The workspace's own version: a manifest's `version` (and bun.lock's per workspace), the `@hoorse/*` pins and nsh.json's `build`. */
-const OWN_VERSION = {
+const OWN_VERSION: Record<string, RegExp | undefined> = {
   "package.json": /^( {2}"version": | {4}"@hoorse\/[\w-]+": )"\d+\.\d+\.\d+"/gm,
   "bun.lock": /^( {6}"version": | {8}"@hoorse\/[\w-]+": )"\d+\.\d+\.\d+"/gm,
   "nsh.json": /^( {2}"version": "| {2}"build": )[\d.]+/gm,
@@ -68,7 +68,7 @@ const OWN_VERSION = {
  * file in that test's own closure.
  */
 function inputDigest(rel: string, bytes: Uint8Array | string) {
-  const own = OWN_VERSION[rel.slice(rel.lastIndexOf("/") + 1) as keyof typeof OWN_VERSION];
+  const own = OWN_VERSION[rel.slice(rel.lastIndexOf("/") + 1)];
   if (own) {
     const text = typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes);
     return sha256(text.replace(own, "$1"));

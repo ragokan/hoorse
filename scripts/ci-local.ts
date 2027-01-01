@@ -372,20 +372,20 @@ export const JOBS: Job[] = [
   {
     name: "plugin-units",
     inputs: [`${PLUGIN}/`],
-    steps: [["plugin units", PLUGIN, 1, PLUGIN_UNITS]],
+    steps: [["plugin units", PLUGIN, 2, PLUGIN_UNITS]],
   },
   {
     name: "plugin-e2e",
     inputs: [`${PLUGIN}/`],
     minutes: 40,
-    steps: [["plugin e2e", PLUGIN, 5, PLUGIN_E2E]],
+    steps: [["plugin e2e", PLUGIN, 6, PLUGIN_E2E]],
   },
   {
     name: "harness",
     inputs: [...SERVER, "test-utils/", "trustme/"],
     steps: [
       ["harness types", "", 0, "bun check -i -p tsconfig.harness.json"],
-      ["OpenCode harness", "", 1, HARNESS],
+      ["OpenCode harness", "", 2, HARNESS],
     ],
   },
   {
@@ -1476,7 +1476,10 @@ async function orchestrate(o: Run & { runId: string; record: string }) {
   // The formatter and the scrub guard need no dependencies, and one install serves every other job.
   const bare = (job: Job) => job.name === "format" || job.name === "scrub";
   for (const job of plan.run.filter(bare)) void start(job);
-  const rest = plan.run.filter((job) => !bare(job));
+  // The widest first: they are the longest, and CPU slots go to who asks first. Started all at once, the jobs took 40% more CPU
+  // and the longest was no sooner done.
+  const width = (job: Job) => Math.max(...job.steps.map((step) => step[2]));
+  const rest = plan.run.filter((job) => !bare(job)).toSorted((a, b) => width(b) - width(a));
   const setUp =
     rest.length && (await start({ name: "install", inputs: "code", steps: [] }, install));
   const installed = setUp && setUp.status === "pass";

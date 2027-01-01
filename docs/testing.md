@@ -884,7 +884,7 @@ script that parses command output after an interrupt must check it
 The gate runs build and test commands and their descendants at [utility QoS](#shared-machine).
 A step holds CPU slots for the cores it was measured to keep busy (12 slots, or
 `HOORSE_CI_CPU_SLOTS` on a smaller Mac; the app build holds 2, the app sweep 4 and then follows the
-CPU by itself, plugin e2e 5 for its six workers, or 3 for its local half when other hosts take the rest, a Bun suite 1), and every step that
+CPU by itself, plugin e2e 6 for its eight workers, most Bun suites 1), jobs start widest first, and every step that
 holds slots waits while less than 3 GB of memory is free, so the user's apps keep their share of
 the machine. The daemon files mostly wait on real services (0.8 cores at three at a time), so
 they run eight at a time. Each Bun suite passes `--timings` `--update-timings` with its own table
