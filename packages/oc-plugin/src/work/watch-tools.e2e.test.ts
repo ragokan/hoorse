@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { object } from "../delegation/values.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { JsonValue } from "@opencode/client";
 import { requests } from "../../test-utils/fixtures";
 import { startOpenCode, type OpenCodeService } from "../../test-utils/opencode";
+import { removeSessions, sharedPool } from "../../test-utils/shared-fixture";
 import { startFakeModel, type ModelTurn } from "../../test-utils/opencode-model";
 import { installFakeGh, type FakeGhReply } from "./fake-gh.js";
 import { readWork, type WorkRecord } from "./shared.js";
@@ -17,16 +18,6 @@ type AssistantTool = Extract<
   Extract<HistoryItem, { type: "assistant" }>["content"][number],
   { type: "tool" }
 >;
-
-const roots: string[] = [];
-const services: OpenCodeService[] = [];
-const models: ReturnType<typeof startFakeModel>[] = [];
-
-afterEach(async () => {
-  for (const service of services.splice(0)) await service.stop();
-  for (const model of models.splice(0)) await model.stop();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
 
 const PLUGIN_SOURCE = `import nativePlugin, { setup } from ${JSON.stringify(
   resolve(import.meta.dir, "../index.ts"),
@@ -49,11 +40,18 @@ export default { ...nativePlugin, async setup(ctx) {
   return setup({ ...ctx, storage }, { rpc: [{
     methods: {
       "test.watch_index.list": { input: { type: "object", additionalProperties: true }, output: {} },
+      "test.watch_index.clear": { input: { type: "object", additionalProperties: true }, output: {} },
       "test.watch_index.fail": { input: { type: "object", additionalProperties: true }, output: {} },
       "test.watch_index.seed": { input: { type: "object", additionalProperties: true }, output: {} },
     },
     handlers: {
       async "test.watch_index.list"() { return { entries: await watchIndex({ storage }).list() }; },
+      async "test.watch_index.clear"() {
+        failIndex = false;
+        const index = watchIndex({ storage });
+        for (const { sessionID, ref } of await index.list()) await index.remove(sessionID, ref);
+        return {};
+      },
       async "test.watch_index.fail"({ fail }) { failIndex = Boolean(fail); return {}; },
       async "test.watch_index.seed"({ sessionID, own }) {
         const index = watchIndex({ storage });
@@ -74,30 +72,71 @@ function script(...calls: { name: string; args: Record<string, unknown> }[]): Mo
   return calls.flatMap((call) => [{ toolCalls: [call] }, { text: "Done" }]);
 }
 
-async function start(options: { turns: ModelTurn[]; gh?: Record<string, FakeGhReply> }) {
+interface Case {
+  turns: ModelTurn[];
+  gh: Record<string, FakeGhReply>;
+}
+
+/** One service for the file's cases: each scripts its own model turns and `gh`, in its own folder. */
+async function startShared() {
   const root = await mkdtemp(join(tmpdir(), "work-watch-e2e-"));
-  roots.push(root);
   await Bun.write(join(root, "server.mjs"), PLUGIN_SOURCE);
-  let path: string | undefined;
-  if (options.gh) {
-    const fake = installFakeGh(join(root, "bin"), options.gh);
-    path = fake.env.PATH;
-  }
-  const model = startFakeModel({ turns: options.turns });
-  models.push(model);
+  const bin = join(root, "bin");
+  const turns: ModelTurn[] = [];
+  const model = startFakeModel({ turns });
   const service = await startOpenCode({
     config: {
       ...model.config,
       permissions: [{ action: "*", resource: "*", effect: "allow" }],
     },
     plugins: [root],
-    ...(path ? { plain: { env: { PATH: path } } } : {}),
+    plain: { env: { PATH: installFakeGh(bin, {}).env.PATH } },
   });
-  services.push(service);
-  const api = requests(service);
-  const session = await service.client.session.create({
-    location: { directory: service.directory },
-  });
+  let cases = 0;
+  return {
+    service,
+    api: requests(service),
+    async script({ turns: next, gh }: Case) {
+      model.reset();
+      turns.splice(0, turns.length, ...next);
+      installFakeGh(bin, gh);
+      const directory = join(service.root, `project-${++cases}`);
+      await mkdir(directory);
+      return directory;
+    },
+    async close() {
+      try {
+        await service.stop();
+      } finally {
+        await model.stop();
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+const shared = sharedPool<Awaited<ReturnType<typeof startShared>>, never>({
+  start: startShared,
+  close: (fixture) => fixture.close(),
+  // The watch index is the host's own, so a case must not find the last one's entries.
+  async reset({ api, service }) {
+    await api.rpc(service.directory, "test.watch_index.clear", {});
+  },
+  quiesce: (fixture) => removeSessions(fixture.service.client),
+});
+const handedOut: Awaited<ReturnType<typeof startShared>>[] = [];
+
+afterEach(async () => {
+  for (const fixture of handedOut.splice(0)) await shared.release(fixture);
+});
+
+async function start(options: Case) {
+  const fixture = await shared();
+  handedOut.push(fixture);
+  const directory = await fixture.script(options);
+  const service: OpenCodeService = { ...fixture.service, directory };
+  const { api } = fixture;
+  const session = await service.client.session.create({ location: { directory } });
   const sessionID = session.id;
   return {
     service,
@@ -105,7 +144,7 @@ async function start(options: { turns: ModelTurn[]; gh?: Record<string, FakeGhRe
     sessionID,
     stored: async () => readWork(await service.client.session.get({ sessionID })),
     entries: async () => {
-      const reply = object(await api.rpc(service.directory, "test.watch_index.list", {}));
+      const reply = object(await api.rpc(directory, "test.watch_index.list", {}));
       if (!Array.isArray(reply.entries)) throw new Error("Missing watch entries");
       return reply.entries.map(object);
     },

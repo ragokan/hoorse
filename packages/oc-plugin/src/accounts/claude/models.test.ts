@@ -1,28 +1,18 @@
 import { expect, test } from "bun:test";
-import { Database } from "bun:sqlite";
-import { startIsolated, until, type IsolatedOptions } from "./isolated";
+import { startIsolated, until } from "./isolated";
+import {
+  catalog,
+  connections,
+  efforts,
+  expectCatalog,
+  launchesWithoutProxy,
+  models,
+  setSavedCatalog,
+  settled,
+  start,
+  type Service,
+} from "./models-fixture";
 
-// cc-proxy's models.json as deployed: the picker list `cc-proxy run` injects into SDK launches.
-const models: NonNullable<IsolatedOptions["models"]> = {
-  list: [
-    { model: "claude-opus-5-5", label: "Claude Opus 5.5", behavesAs: "claude-opus-5-5" },
-    { model: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", behavesAs: "claude-sonnet-5-5" },
-    { model: "claude-haiku-5-5", label: "Claude Haiku 5.5", behavesAs: "claude-haiku-5-5" },
-    { model: "claude-fable-5-2", label: "Claude Fable 5.2", behavesAs: "claude-fable-5-1" },
-  ],
-};
-const efforts = ["low", "medium", "high", "xhigh", "max"];
-type ModelList = typeof models;
-const listing = (list: ModelList) =>
-  list.list.map((model) => ({
-    id: model.model,
-    name: model.label,
-    context: model.contextWindow ?? 1_000_000,
-    variants: efforts,
-  }));
-const pluginStorageKey = (id: string, key: string) =>
-  `plugin:${Array.from(id, (char) => char.charCodeAt(0).toString(16).padStart(4, "0")).join("")}:${key}`;
-const catalogKey = pluginStorageKey("opencode.provider.claude-agent", "models");
 // What a probe of plain `claude` saved on the hosts: Claude Code's built-in aliases, each with a
 // learned window (CM1, on the main host), so only the list itself tells it apart.
 const aliases = {
@@ -32,97 +22,6 @@ const aliases = {
     { id: "haiku", name: "Haiku", efforts, contextWindow: 1_000_000 },
   ],
 };
-
-// No providers["claude-agent"] block: the list must come from cc-proxy alone.
-async function start(env?: Record<string, string>, list = models) {
-  return startIsolated({
-    models: list,
-    env,
-    config: {
-      model: "claude-agent/claude-opus-5-5#xhigh",
-    },
-  });
-}
-
-type Service = Awaited<ReturnType<typeof start>>;
-
-async function catalog(service: Service) {
-  const query = `?location[directory]=${encodeURIComponent(service.root)}`;
-  const response: {
-    data: {
-      providerID: string;
-      id: string;
-      name: string;
-      limit: { context: number };
-      variants?: { id: string }[];
-      status?: string;
-    }[];
-  } = await service.call(`/api/model${query}`);
-  return response.data
-    .filter((model) => model.providerID === "claude-agent" && model.status !== "deprecated")
-    .map((model) => ({
-      id: model.id,
-      name: model.name,
-      context: model.limit.context,
-      variants: (model.variants ?? []).map((variant) => variant.id),
-    }));
-}
-
-async function defaultModel(service: Service) {
-  const query = `?location[directory]=${encodeURIComponent(service.root)}`;
-  const response: {
-    data: { providerID: string; id: string } | null;
-  } = await service.call(`/api/model/default${query}`);
-  return response.data && `${response.data.providerID}/${response.data.id}`;
-}
-
-// Waits for the expected catalog, then returns whatever is there so a failure shows the actual list.
-async function settled(service: Service, list = models, timeout = 20_000) {
-  const end = Date.now() + timeout;
-  let current = await catalog(service);
-  while (Date.now() < end && JSON.stringify(current) !== JSON.stringify(listing(list))) {
-    await Bun.sleep(100);
-    current = await catalog(service);
-  }
-  return current;
-}
-
-async function expectCatalog(service: Service, list = models) {
-  expect(await settled(service, list)).toEqual(listing(list));
-  await until(async () => (await defaultModel(service)) === "claude-agent/claude-opus-5-5");
-  expect(await defaultModel(service)).toBe("claude-agent/claude-opus-5-5");
-}
-
-// Model probes are the launches without a routing marker, so cc-proxy sees them without --session.
-async function probes(service: Service) {
-  return (await service.records(".proxy")).filter((record) => !record.argv.includes("--session"))
-    .length;
-}
-
-async function integration(service: Service) {
-  const query = `?location[directory]=${encodeURIComponent(service.root)}`;
-  const response: {
-    data: { connections: { type: string; id?: string; status?: unknown }[] };
-  } = await service.call(`/api/integration/claude-agent${query}`);
-  return response.data.connections;
-}
-async function connections(service: Service) {
-  return (await integration(service)).map((connection) => connection.id);
-}
-async function connectionProblems(service: Service) {
-  return (await integration(service)).filter((connection) => connection.status !== undefined);
-}
-
-function setSavedCatalog(database: Database, value: unknown) {
-  database.run("DELETE FROM kv WHERE key = ?", [catalogKey]);
-  if (value !== undefined)
-    database.run("INSERT INTO kv (key, value, time_created, time_updated) VALUES (?, ?, ?, ?)", [
-      catalogKey,
-      JSON.stringify(value),
-      Date.now(),
-      Date.now(),
-    ]);
-}
 
 // Chats with Opus 5.5 when listed, else with what the stale list offers, as a user would.
 async function chat(service: Service) {
@@ -138,21 +37,6 @@ async function chat(service: Service) {
   await service.call(`/api/experimental/session/${session}/wait`, {});
   const result: { data: { outcome: string } } = await service.call(`/api/session/${session}`);
   expect(result.data.outcome).toBe("succeeded");
-}
-
-// The launcher, its feeder and cc-proxy exec in place, so a proxied Claude keeps cc-proxy's PID.
-// A launch that missed setup's ccProxyPath resolves cc-proxy by name and hits the PATH shadow.
-async function launchesWithoutProxy(service: Service) {
-  const proxied = new Set((await service.records(".proxy")).map((record) => record.pid));
-  const direct = (await service.records()).filter((record) => !proxied.has(record.pid)).length;
-  const fallback = (
-    await Bun.file(service.env.S1_LOG + ".fallback")
-      .text()
-      .catch(() => "")
-  )
-    .split("\n")
-    .filter(Boolean).length;
-  return direct + fallback;
 }
 
 test("a cold start with an empty saved catalog lists cc-proxy's models with their context", async () => {
@@ -220,57 +104,6 @@ test("a model cc-proxy adds later gets its context by the next start", async () 
     );
     await service.restart();
     await expectCatalog(service, added);
-  } finally {
-    await service.cleanup();
-  }
-}, 180_000);
-
-test("a startup probe that cc-proxy fails is left to the next start, without a connection switch", async () => {
-  const service = await start();
-  try {
-    await expectCatalog(service);
-    const before = { probes: await probes(service), connections: await connections(service) };
-    await Bun.write(service.env.S1_FAIL_PROBES, "1");
-    await service.restart((database) => setSavedCatalog(database, undefined));
-    // OpenCode activates a Location, and with it the startup probe, on its first request.
-    await until(async () => {
-      await catalog(service);
-      return (await Bun.file(service.env.S1_FAIL_PROBES).text()) === "0";
-    });
-    // A retry would fail the same way: OpenCode reports the failure on the connection and nothing probes again.
-    await until(async () => (await connectionProblems(service)).length > 0);
-    expect(await catalog(service)).toEqual([]);
-    expect({ probes: await probes(service), connections: await connections(service) }).toEqual({
-      probes: before.probes + 1,
-      connections: before.connections,
-    });
-    await service.restart();
-    await expectCatalog(service);
-    expect(await launchesWithoutProxy(service)).toBe(0);
-  } finally {
-    await service.cleanup();
-  }
-}, 180_000);
-
-test("a startup probe that outran setup's ccProxyPath with no saved list probes again through cc-proxy", async () => {
-  // The launcher gives up before the slowed setup publishes ccProxyPath.
-  const service = await start({
-    OPENCODE_IMPROVED_CC_PROXY_WAIT_MS: "300",
-    S1_SETUP_DELAY_MS: "2000",
-  });
-  try {
-    await expectCatalog(service);
-    await service.restart((database) => setSavedCatalog(database, undefined));
-    await expectCatalog(service);
-    // The one launch that missed the path fell back to `cc-proxy` by name: the PATH shadow.
-    expect(await launchesWithoutProxy(service)).toBe(1);
-    // With a saved list the same miss is left to the next start, so no switch hides the models.
-    const before = await connections(service);
-    await service.restart();
-    await expectCatalog(service);
-    await until(async () => (await launchesWithoutProxy(service)) === 2);
-    await expectCatalog(service);
-    expect(await connections(service)).toEqual(before);
   } finally {
     await service.cleanup();
   }

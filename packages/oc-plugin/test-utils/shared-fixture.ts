@@ -1,3 +1,4 @@
+import type { OpenCodeClient } from "@opencode/client";
 import { afterAll } from "bun:test";
 
 /**
@@ -58,4 +59,23 @@ export function sharedPool<F extends object, O>(sharing: Sharing<F, O>) {
     else if (!(await sharing.quiesce(fixture))) retired.add(fixture);
   };
   return shared;
+}
+
+/**
+ * A `quiesce` for a service whose cases leave only sessions behind: stops every session and removes
+ * it with its automations; whether the service is empty again.
+ */
+export async function removeSessions(client: OpenCodeClient) {
+  const sessions = (await client.session.list({})).data;
+  for (const { id } of sessions) {
+    for (const row of await client.experimental.automation.list({ sessionID: id }))
+      await client.experimental.automation.delete({ automationID: row.id });
+    await client.session.interrupt({ sessionID: id, resume: false });
+  }
+  for (const { id } of sessions)
+    await client.session.remove({ sessionID: id }).catch((error) => {
+      // Removing a parent removed its child already.
+      if (error._tag !== "SessionNotFoundError") throw error;
+    });
+  return (await client.session.list({})).data.length === 0;
 }

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile, rm, readFile, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, readFile, readdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -142,6 +142,8 @@ export async function startIsolated(options: IsolatedOptions = {}) {
     await rm(root, { recursive: true, force: true });
     throw error;
   }
+  const configFile = join(service.root, "config/opencode/opencode.json");
+  const startConfig = await readFile(configFile, "utf8");
   async function call(path: string, body?: unknown) {
     const response = await fetch(`${service.url}${path}`, {
       method: body === undefined ? "GET" : "POST",
@@ -167,6 +169,12 @@ export async function startIsolated(options: IsolatedOptions = {}) {
       .filter(Boolean)
       .map((line) => JSON.parse(line));
   }
+  /** Loads the plugin in the root Location and waits until cc-proxy's Claude models are listed. */
+  async function claudeReady() {
+    const query = `?location[directory]=${encodeURIComponent(root)}`;
+    await call(`/api/integration${query}`);
+    await until(async () => JSON.stringify(await call(`/api/model${query}`)).includes('"sonnet"'));
+  }
   return {
     root,
     env,
@@ -175,13 +183,22 @@ export async function startIsolated(options: IsolatedOptions = {}) {
     },
     call,
     records,
-    /** Loads the plugin in the root Location and waits until cc-proxy's Claude models are listed. */
-    async claudeReady() {
-      const query = `?location[directory]=${encodeURIComponent(root)}`;
-      await call(`/api/integration${query}`);
-      await until(async () =>
-        JSON.stringify(await call(`/api/model${query}`)).includes('"sonnet"'),
-      );
+    claudeReady,
+    /**
+     * Start the next case of a shared service as a fresh start would: the fakes' logs empty and their
+     * switches back, the config as first written, and the Location loaded anew.
+     */
+    async reset() {
+      for (const name of await readdir(root))
+        if (name.startsWith("claude.jsonl")) await rm(join(root, name), { force: true });
+      await writeFile(env.S1_PROXY_STATE, "online");
+      await writeFile(env.S1_FAIL_PROBES, "0");
+      await writeFile(env.S1_RESULT_ERROR, "");
+      await writeFile(env.S1_OUTPUT_TOKENS, "");
+      online = true;
+      await writeFile(configFile, startConfig);
+      await service.client.location.reload();
+      await claudeReady();
     },
     /** Creates a Claude Sonnet session in the root Location; `body` adds or overrides fields. */
     async claudeSession(body: Record<string, unknown> = {}): Promise<string> {
