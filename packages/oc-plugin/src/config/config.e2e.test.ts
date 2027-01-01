@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { startSettings } from "./fixtures/service";
+import { sharedSettings } from "./fixtures/service";
 import { events } from "./fixtures/events";
 import { waitFor } from "../../test-utils/bun";
+
+const settings = sharedSettings();
 
 const source = `{
   // This comment and untouched spacing are user-owned.
@@ -24,7 +26,7 @@ const source = `{
 `;
 
 test("native agent model overrides are editable and native disabled config controls visibility", async () => {
-  await using service = await startSettings("{}");
+  await using service = await settings("{}");
   let current = await service.call<{ revision: string }>("config.read");
   await service.call("config.write", {
     expectedRevision: current.revision,
@@ -64,7 +66,7 @@ test("native agent model overrides are editable and native disabled config contr
 }, 30_000);
 
 test("config.read exposes provenance and secret names without their values", async () => {
-  await using service = await startSettings(source);
+  await using service = await settings(source);
   const result = await service.call("config.read");
   expect(JSON.stringify(result)).not.toContain("CONFIG_SECRET_");
   expect(result).toEqual(
@@ -95,7 +97,7 @@ test("config.read exposes provenance and secret names without their values", asy
 }, 30_000);
 
 test("config.read ignores Markdown Agent documents rejected by native validation", async () => {
-  const service = await startSettings(source);
+  const service = await settings(source);
   const file = path.join(service.root, "config/opencode/agents/worker.md");
   await mkdir(path.dirname(file));
   await Bun.write(file, "---\ndescription: rejected\nsteps: -1\n---\nInvalid Agent.\n");
@@ -120,7 +122,7 @@ test("config.read ignores Markdown Agent documents rejected by native validation
 }, 30_000);
 
 test("config.write checks revisions, preserves exact bytes and keeps secrets", async () => {
-  const service = await startSettings(source);
+  const service = await settings(source);
   const subscription = await events(service);
   try {
     const initial = await service.call<{ revision: string }>("config.read");
@@ -174,7 +176,7 @@ test("config.write checks revisions, preserves exact bytes and keeps secrets", a
 }, 30_000);
 
 test("config.write reports a safe read-only failure and can retry the unchanged revision", async () => {
-  const service = await startSettings(source);
+  const service = await settings(source);
   const directory = path.dirname(service.file);
   const directoryMode = (await stat(directory)).mode & 0o777;
   const fileMode = (await stat(service.file)).mode & 0o777;
@@ -211,7 +213,7 @@ test("config.write reports a safe read-only failure and can retry the unchanged 
 }, 30_000);
 
 test("config.read identifies an overriding native Markdown Agent source", async () => {
-  const service = await startSettings(source);
+  const service = await settings(source);
   const file = path.join(service.root, "config/opencode/agents/worker.md");
   await mkdir(path.dirname(file));
   await Bun.write(

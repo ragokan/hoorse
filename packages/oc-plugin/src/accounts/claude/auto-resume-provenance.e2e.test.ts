@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { isRecord } from "../../shared/record";
-import { provenanceFixture, pluginRPC, provenanceState } from "./fixtures/provenance";
+import { pluginRPC, provenanceState, sharedProvenance } from "./fixtures/provenance";
 import { until } from "./isolated";
+
+const shared = sharedProvenance();
 
 // These tests seed only the durable spent budget. They exercise native admission
 // and real delegation tools, not actual Claude quota refusal. The existing native
@@ -12,7 +14,7 @@ const parentWork = { opencodeImprovedInput: { type: "parent-work", kind: "parent
 
 for (const delivery of ["steer", "queue"] as const) {
   test(`local subagent_send (${delivery}) marks parent work and resets a spent budget`, async () => {
-    const fixture = await provenanceFixture();
+    const fixture = await shared();
     const { source, destination } = fixture;
     try {
       const parent = await source.client.session.create({
@@ -78,7 +80,7 @@ for (const delivery of ["steer", "queue"] as const) {
 // The kinds themselves are classified by isNewWorkInput (src/runtime/input-provenance.test.ts);
 // this proves a prompt's metadata reaches the real prompt hook.
 test("review A1-R: native prompt admission preserves a spent budget for automatic input", async () => {
-  const fixture = await provenanceFixture();
+  const fixture = await shared();
   const { source } = fixture;
   try {
     const session = await source.client.session.create({
@@ -106,7 +108,7 @@ test("review A1-R: native prompt admission preserves a spent budget for automati
 }, 60_000);
 
 test("review A1-R: a real native synthetic continuation preserves the spent budget", async () => {
-  const fixture = await provenanceFixture();
+  const fixture = await shared();
   const { source } = fixture;
   try {
     const session = await source.client.session.create({
@@ -133,7 +135,7 @@ test("review A1-R: a real native synthetic continuation preserves the spent budg
 }, 60_000);
 
 test("review A1-R: a real native scheduled wake preserves the spent budget", async () => {
-  const fixture = await provenanceFixture();
+  const fixture = await shared();
   const { source } = fixture;
   try {
     const session = await source.client.session.create({
@@ -169,7 +171,7 @@ test("review A1-R: a real native scheduled wake preserves the spent budget", asy
 }, 60_000);
 
 test("review A1-R: an actual unmarked user prompt still resets the spent budget", async () => {
-  const fixture = await provenanceFixture();
+  const fixture = await shared();
   const { source } = fixture;
   try {
     const session = await source.client.session.create({
