@@ -10,8 +10,9 @@ import { reach } from "./ci-reach";
 
 /** A GitHub job and the gate jobs it runs the tests of. */
 export const GITHUB_JOBS = { plugin: ["plugin-units", "plugin-e2e"], app: ["app"] } as const;
-/** What the workflow runs by path and no job's code imports. */
-const WORKFLOW = /^(\.github\/|test-utils\/|scripts\/(ci-|bun-version))/;
+/** What the workflow runs by path and no job's code imports. This planner is not among them: it tests nothing. */
+export const WORKFLOW =
+  /^(\.github\/|test-utils\/opencode-binary\.ts$|scripts\/(ci-private-deps\.sh|bun-version\.txt)$)/;
 
 export type Plan = Record<keyof typeof GITHUB_JOBS, boolean>;
 
