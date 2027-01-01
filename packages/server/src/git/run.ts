@@ -170,7 +170,7 @@ export async function currentBranch(root: string): Promise<string | null> {
 }
 
 /** The folder's repository root (symlinks resolved), or null when it is not inside a work tree. */
-export async function findRepositoryRoot(directory: string): Promise<string | null> {
+async function findRepositoryRoot(directory: string): Promise<string | null> {
   if (!directory || !path.isAbsolute(directory)) return null;
   let resolved: string;
   try {
