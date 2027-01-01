@@ -3,11 +3,8 @@
 import { compareText } from "../../core/collate";
 import { describeTrigger, latestRunChild, outcomeLabels, type AutomationInfo } from "../../core/ext";
 import { formatTimeOfDay } from "../../core";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "../../core/time";
 import { sameDirectory, type AgentView } from "../agents/types";
-
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 
 /** The visible agent a schedule runs in, or undefined (a folder the caller can't see). */
 export function agentOfSchedule(

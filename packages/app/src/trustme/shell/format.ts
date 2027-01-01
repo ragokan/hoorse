@@ -1,10 +1,8 @@
 // Plain text helpers for the sidebar rows: the relative time and the second line of an agent row.
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "../../core/time";
 import type { PersonView } from "../people/types";
 import type { AgentView } from "../agents/types";
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 
 /** "now", "5 min", "2 h", "1 day", then "3 weeks" for the age of a message. Empty for a time that is not known. */

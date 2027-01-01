@@ -3,6 +3,7 @@
 // daemon for its main conversation (`trustme.agent.main`) and navigates to that session.
 import { cleanup, computed, signal, View } from "nsh";
 import { useCore, type HostStore } from "../../core";
+import { MINUTE_MS } from "../../core/time";
 import { UiText } from "../../ui";
 import { trustmeHost } from "../people/host";
 import { trustmePeople } from "../people/store";
@@ -13,8 +14,6 @@ import { AgentList } from "../shell/list";
 import { setNewAgentOpener } from "../shell/new-agent";
 import { openNewAgent } from "./new-agent";
 import { trustmeAgents } from "./store";
-
-const MINUTE_MS = 60_000;
 
 export function TrustmeSidebar() {
   const core = useCore();

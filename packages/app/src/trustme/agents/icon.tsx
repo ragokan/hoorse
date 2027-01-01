@@ -88,7 +88,7 @@ function ResultMark(props: { host: HostStore | undefined; directory: string; ses
     const agent = store?.find(props.directory);
     return agent && !agentPicture(agent) ? agent : undefined;
   };
-  const state = (host: HostStore, agent: AgentView) => (props.sessionId ? host.sessionStatusModel(props.sessionId).bucket : agentState(host, agent));
+  const state = (host: HostStore, agent: AgentView) => (props.sessionId ? host.sessionBucket(props.sessionId) : agentState(host, agent));
   return (
     <If when={found()} else={props.children}>
       {(agent) => <Face agent={agent()} state={state(props.host!, agent())} size={16} />}

@@ -15,7 +15,7 @@ const agent = (name: string, activity: Partial<AgentView["activity"]> = {}): Age
 
 /** The state of an agent on a host whose main conversation is in `live`. */
 const stateOn = (live: StatusBucket, connected = true) => {
-  const host = { connected: () => connected, sessionStatusModel: () => ({ bucket: live }) } as unknown as HostStore;
+  const host = { connected: () => connected, sessionBucket: () => live } as unknown as HostStore;
   return (entry: AgentView) => agentState(host, entry.mainSessionId === undefined ? { ...entry, mainSessionId: "ses" } : entry);
 };
 const state = stateOn("idle");
@@ -39,7 +39,7 @@ test("an agent's state is its conversation's when that says more: failed, waitin
 test("the words and the groups: Needs you, Ready, Working, Resting", () => {
   expect(AGENT_GROUPS.map((group) => group.label)).toEqual(["Needs you", "Ready", "Working", "Resting"]);
   expect((["needs_input", "attention", "running", "idle"] as const).map(agentStateLabel)).toEqual(["Needs you", "Ready", "Working", "Resting"]);
-  const host = { connected: () => true, sessionStatusModel: () => ({ bucket: "idle" }) } as unknown as HostStore;
+  const host = { connected: () => true, sessionBucket: () => "idle" } as unknown as HostStore;
   const groups = [agent("A", { needsYou: 1, running: true }), agent("B", { unread: 1 }), agent("C", { running: true, unread: 1 }), agent("D")].map((entry) => agentGroup(host, entry));
   expect(groups).toEqual(["needs", "review", "progress", "available"]);
 });

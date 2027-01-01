@@ -968,11 +968,6 @@ export class HostStore {
     return nodeOwnBucket(session, nested ?? Boolean(session.parentID), this.statusSources(id));
   }
 
-  /** `sessionBucket` in the shape src/trustme reads. */
-  sessionStatusModel(id: string): { bucket: StatusBucket } {
-    return { bucket: this.sessionBucket(id) };
-  }
-
   sessionNeedsInput(id: string): boolean {
     return nodeNeedsInput({
       permissions: this.sessionPermissions(id),

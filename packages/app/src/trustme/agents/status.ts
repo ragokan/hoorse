@@ -16,7 +16,7 @@ export const AGENT_GROUPS: readonly { id: AgentGroup; label: string }[] = [
 export function agentBucket(host: HostStore, agent: AgentView): StatusBucket {
   if (!host.connected()) return "unknown";
   if (!agent.mainSessionId) return "idle";
-  return host.sessionStatusModel(agent.mainSessionId).bucket;
+  return host.sessionBucket(agent.mainSessionId);
 }
 
 /** A turn is running: the daemon says so, or the live session status does (it is the faster of the two). */

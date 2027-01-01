@@ -45,7 +45,6 @@ export interface EventsHandle {
 }
 
 export type DirectoryListing = Awaited<ReturnType<DaemonClient["listDirectory"]>>;
-export type DirectoryEntry = DirectoryListing["entries"][number];
 export type FileContent = Awaited<ReturnType<DaemonClient["readFile"]>>;
 /** The daemon's reply to `createDirectory`; `path` is the new folder. */
 export type FileEntryResponse = Omit<Awaited<ReturnType<DaemonClient["createDirectory"]>>, "requestId">;

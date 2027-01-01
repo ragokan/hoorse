@@ -94,7 +94,7 @@ export function ChatsAndFiles(props: ChatsAndFilesProps) {
               label="Main chat"
               selected={props.sessionId() === mainId()}
               agent={props.agent()}
-              bucket={() => (props.host.connected() && mainId() ? props.host.sessionStatusModel(mainId()!).bucket : "idle")}
+              bucket={() => (props.host.connected() && mainId() ? props.host.sessionBucket(mainId()!) : "idle")}
               onPress={props.onMain}
               testID="trustme-chats-main"
             />
@@ -104,7 +104,7 @@ export function ChatsAndFiles(props: ChatsAndFilesProps) {
                   label={chatTitle(chat())}
                   selected={props.sessionId() === chat().id}
                   agent={props.agent()}
-                  bucket={() => (props.host.connected() ? props.host.sessionStatusModel(chat().id).bucket : "unknown")}
+                  bucket={() => (props.host.connected() ? props.host.sessionBucket(chat().id) : "unknown")}
                   onPress={() => props.onOpen(chat().id)}
                   onClose={() => props.onCloseChat(chat().id)}
                   testID={"trustme-chats-" + chat().id}

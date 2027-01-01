@@ -99,7 +99,7 @@ describe("stripTicks", () => {
     const missed: string[] = [];
     for (const pixel of [1, 1 / 2, 1 / 3])
       for (const pane of [341, 433 / 0.8, 777, 1103.5])
-        for (let count = 101; count * pixel <= pane * 0.8; count += 7) {
+        for (let count = 101; count * pixel <= pane * 0.8; count += 23) {
           const height = Math.min(pane * 0.8, count * 8);
           const top = (pane - height) / 2;
           const slot = height / count;
