@@ -302,6 +302,8 @@ export function MessageInput(props: MessageInputProps) {
     Math.max(crampedHeight(), (props.inlineCapacity ?? Infinity) - headerHeight() - belowEditor() - (household ? geometry().bottom : geometry().top) - geometry().bottom - 2
       - (hasAttachments() ? attachmentHeight() + 12 : 0)),
   );
+  // As much of the draft's first line as may show on one line of a phone.
+  const draftStart = computed(() => /^.{0,200}/u.exec(text())![0]);
   const canExpand = () => {
     if (!isCompact() || fullscreen() || !props.setFullscreen || sending() || !text()) return false;
     // From three lines. The input reports its whole wrapped height without the visible cap; the midpoint allows for
@@ -398,8 +400,9 @@ export function MessageInput(props: MessageInputProps) {
               </Text>
             </View>
           </If>
-          {/* The placeholder laid out as the editor lays its text: its height, and one line's. Never the draft, whose copy
-              would be laid out again with every key. */}
+          {/* Laid out as the editor lays its text: the placeholder, for its height, or the draft's start, for its first
+              line's (a script's lines can be half as tall again). Never the whole draft, whose copy would be laid out again
+              with every key. */}
           <If when={!fullscreen() && ((isCompact() && !!props.setFullscreen) || (isNative && !text()))}>
             <View class="pointer-events-none absolute inset-x-0 top-0 max-md:pr-9" accessibilityElementsHidden>
               <Text
@@ -408,9 +411,11 @@ export function MessageInput(props: MessageInputProps) {
                   const first = e.lines[0];
                   if (first) lineHeightInPoints.set(first.bounds.size.height);
                 }}
-                onLayout={(e) => placeholderHeight.set(e.bounds.size.height)}
+                onLayout={(e) => {
+                  if (!untracked(text)) placeholderHeight.set(e.bounds.size.height);
+                }}
               >
-                {props.placeholder + "\u200b"}
+                {(draftStart() || props.placeholder) + "\u200b"}
               </Text>
             </View>
           </If>
