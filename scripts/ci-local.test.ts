@@ -30,6 +30,7 @@ import {
   keyer,
   planGate,
   keySuffix,
+  pruneCargoTargets,
   pruneShared,
   recordRunInputs,
   reserveRunDirectory,
@@ -320,6 +321,27 @@ describe("the shared cache", () => {
     expect(readdirSync(join(root, "store/ci-web-export"))).toEqual(["new"]);
     expect(readdirSync(join(root, "store"))).toEqual(["ci-web-export"]);
     expect(readdirSync(root).toSorted()).toEqual(["store", "tools"]);
+  });
+
+  test("Rust targets past the cap go, but for the run's own, which goes only when it is past it alone", () => {
+    const root = temp();
+    const kb = 1024;
+    const target = (name: string, size: number) => {
+      mkdirSync(join(root, name), { recursive: true });
+      writeFileSync(join(root, name, "lib.rlib"), Buffer.alloc(size * kb, 1));
+      return join(root, name);
+    };
+    target("old-1", 400);
+    target("old-2", 400);
+    const own = target("own", 400);
+    pruneCargoTargets(own, 2000 * kb);
+    expect(readdirSync(root).toSorted()).toEqual(["old-1", "old-2", "own"]);
+    pruneCargoTargets(join(root, "never-built"), 1000 * kb);
+    expect(readdirSync(root).toSorted()).toEqual(["old-1", "old-2", "own"]);
+    pruneCargoTargets(own, 1000 * kb);
+    expect(readdirSync(root)).toEqual(["own"]);
+    pruneCargoTargets(own, 100 * kb);
+    expect(readdirSync(root)).toEqual([]);
   });
 
   test("the pinned Bun in the cache is used as it is, with no download", () => {

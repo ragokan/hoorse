@@ -98,8 +98,8 @@ sweep on each slot at once (one `rb.sh --host <h>` run per slot, from as many wo
 target. A host's own `RUSTC_WRAPPER` (sccache) is dropped inside the shim, as `rb.sh` does: with one set,
 mbx is bypassed (a warm store built in 73 s, not 4). Without a binary, jobs compile as before. A
 target that cargo built without mbx rebuilds in full on its first build with it (the fingerprint
-changes), so switch between gates, not during one. mbx prunes its own store (10 GiB by default;
-`mbx gc`).
+changes), so switch between gates, not during one. mbx prunes its own store (to 5% of the disk
+by default, 46 GiB on a 1 TB Mac; `mbx gc --max-size 10GiB` trims it further).
 
 sccache, tried first, is path-bound where it matters: crates with build scripts hash `OUT_DIR`, which
 sits in the target directory. In a target at a new path it hit 81% (272 s, load 12-25); at the same path,
@@ -133,6 +133,8 @@ while its run waits for a slot cancels the wait.
 
 ## Pruning
 
-Each CI run prunes under the gate lock: shared-cache stores unused for 14 days and abandoned
-stages. Tools (each Bun version stays under its own `bun-<version>`), Bun's install cache and the
-tested OpenCode binaries are never pruned.
+Each CI run prunes under the gate lock: shared-cache stores unused for 14 days, abandoned stages and,
+once the gate's Rust targets pass 20 GB together, every target but the one the run built in. Each NSH or
+manifest change starts a new target of about 8 GB, and old ones can look fresh when a gate starts, so it
+goes by size and not by age. Tools (each Bun version stays under its own `bun-<version>`), Bun's install
+cache and the tested OpenCode binaries are never pruned.

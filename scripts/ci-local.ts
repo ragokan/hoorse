@@ -1298,6 +1298,19 @@ function prune() {
 }
 
 const CARGO_CAP = 20 * 1024 ** 3;
+const diskSize = (dir: string) => Number(output(["du", "-sk", dir])?.split(/\s/)[0] ?? 0) * 1024;
+
+/**
+ * Every NSH or manifest change starts a new Rust target beside the last one. Past the cap only the run's own
+ * stays, and one that is past it alone goes too, so the next build starts cold. A run that built nothing has no
+ * target of its own and removes none.
+ */
+export function pruneCargoTargets(own: string, cap = CARGO_CAP) {
+  const base = dirname(own);
+  if (!fs.existsSync(own) || diskSize(base) <= cap) return;
+  for (const entry of list(base)) if (entry !== basename(own)) remove(join(base, entry));
+  if (diskSize(own) > cap) remove(own);
+}
 
 /**
  * CI's shared-cache stores unused for 14 days and abandoned stages. A run prunes under the gate
@@ -1313,7 +1326,7 @@ export function pruneShared(root = SHARED) {
   old(join(root, "store"), 1, stage);
   // The shared Rust target grows with every run's own crates; past the cap it restarts cold.
   const cargo = join(root, "cargo-target");
-  if (Number(output(["du", "-sk", cargo])?.split(/\s/)[0] ?? 0) * 1024 > CARGO_CAP) remove(cargo);
+  if (diskSize(cargo) > CARGO_CAP) remove(cargo);
   for (const kind of list(join(root, "store")).filter((entry) => !entry.startsWith(".")))
     old(join(root, "store", kind), 14);
   old(join(root, "stage-results/nsh-types"), 14);
@@ -1464,7 +1477,12 @@ async function orchestrate(o: Run & { runId: string; record: string }) {
   }
   for (let count = 0; count < pending.length; count = pending.length)
     await Promise.allSettled(pending);
-  if (!interrupted) process.exit(finish() === "pass" ? 0 : 1);
+  if (interrupted) return;
+  const result = finish();
+  // The devcache's targets are rb.sh's too, and it may be building in one.
+  const target = cargoTargetDir(tree, nshVersion);
+  if (target.startsWith(homedir())) pruneCargoTargets(target);
+  process.exit(result === "pass" ? 0 : 1);
 }
 
 // ---------------------------------------------------------------------------------------------
