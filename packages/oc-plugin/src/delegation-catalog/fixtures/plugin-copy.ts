@@ -74,8 +74,11 @@ async function waitForSubagent(
   while (Date.now() < deadline) {
     const plugins = await server.request("/api/plugin");
     if (plugins.data.length >= 2) {
-      const tool = await subagentTool(server);
-      if (matches(tool.description)) return tool;
+      // The config change restarts every plugin of the folder, the probe too: until it is back its RPC is unavailable.
+      const tool = await subagentTool(server).catch((error: unknown) => {
+        if (!String(error).includes('"rpc.unavailable"')) throw error;
+      });
+      if (tool && matches(tool.description)) return tool;
     }
     await Bun.sleep(50);
   }
