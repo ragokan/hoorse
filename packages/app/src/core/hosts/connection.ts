@@ -436,20 +436,10 @@ export class HostConnection implements HostLink {
     getDirectorySuggestions: (input) => this.forward((inner) => inner.getDirectorySuggestions(input)),
     requestDownloadToken: (cwd, path) => this.forward((inner) => inner.requestDownloadToken(cwd, path)),
     subscribeFile: (input, onUpdate) => this.subscribeFile(input, onUpdate),
-    gitRepos: (directory, options) => this.forward((inner) => inner.gitRepos(directory, options)),
-    gitStatus: (directory) => this.forward((inner) => inner.gitStatus(directory)),
-    gitUnreachableCommits: (directory) => this.forward((inner) => inner.gitUnreachableCommits(directory)),
-    gitDiff: (input) => this.forward((inner) => inner.gitDiff(input)),
-    gitBranches: (directory, options) => this.forward((inner) => inner.gitBranches(directory, options)),
-    gitCommits: (directory, options) => this.forward((inner) => inner.gitCommits(directory, options)),
-    gitCommitDiff: (directory, sha) => this.forward((inner) => inner.gitCommitDiff(directory, sha)),
-    gitStage: (directory, input) => this.forward((inner) => inner.gitStage(directory, input)),
-    gitUnstage: (directory, input) => this.forward((inner) => inner.gitUnstage(directory, input)),
-    gitDiscard: (directory, input) => this.forward((inner) => inner.gitDiscard(directory, input)),
-    gitCommit: (directory, input) => this.forward((inner) => inner.gitCommit(directory, input)),
-    gitCheckoutBranch: (directory, input) => this.forward((inner) => inner.gitCheckoutBranch(directory, input)),
-    gitStash: (directory, input) => this.forward((inner) => inner.gitStash(directory, input)),
-    gitSync: (directory, action) => this.forward((inner) => inner.gitSync(directory, action)),
+    gitClient: () => {
+      if (!this.inner) throw notConnected();
+      return this.inner.gitClient();
+    },
     eventsState: () => this.inner?.eventsState?.() ?? null,
     // Follow a replaced client (its tunnel starts over).
     onEventsState: (listener) =>
@@ -623,7 +613,7 @@ export class HostConnection implements HostLink {
     const client = new DaemonClient({
       ...(routed ?? { url, ...(sockets ? { webSocketFactory: sockets } : {}) }),
       clientId,
-      // What the Hoorse app sends; see README.
+      // Every platform sends it; the daemon does not branch on it.
       clientType: "mobile",
       appVersion: APP_VERSION,
       clientInfo,

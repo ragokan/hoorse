@@ -20,6 +20,7 @@ import type {
   FileContent,
   FileDeleteResponse,
   FileEntryResponse,
+  GitClient,
   FileSubscription,
   FileVersion,
   EventsTunnelState,
@@ -315,47 +316,24 @@ export class FakeTransport implements HostTransport {
   /** Open Devices subscriptions (the daemon keeps one per socket). */
   connectedClientSubscriptions = 0;
 
-  gitRepos(directory: string, options?: { refresh?: boolean }) {
-    return Promise.resolve(this.git.logRead("repos", directory, this.git.repos(directory, options)));
-  }
-  gitStatus(directory: string) {
-    return Promise.resolve(this.git.logRead("status", directory, this.git.status(directory)));
-  }
-  gitUnreachableCommits(directory: string) {
-    return Promise.resolve(this.git.unreachableCommits(directory));
-  }
-  gitDiff(input: { directory: string; path: string; originalPath?: string; staged: boolean; context?: number; ignoreWhitespace?: boolean }) {
-    return Promise.resolve(this.git.diff(input));
-  }
-  gitBranches(directory: string, options?: { search?: string; limit?: number }) {
-    return Promise.resolve(this.git.branches(directory, options));
-  }
-  gitCommits(directory: string, options?: { base?: string; limit?: number }) {
-    return Promise.resolve(this.git.logRead("commits", directory, this.git.commits(directory), options?.limit));
-  }
-  gitCommitDiff(directory: string, sha: string) {
-    return Promise.resolve(this.git.commitDiff(directory, sha));
-  }
-  gitStage(directory: string, input: { paths?: string[]; all?: boolean }) {
-    return Promise.resolve(this.git.stage(directory, input));
-  }
-  gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }) {
-    return Promise.resolve(this.git.unstage(directory, input));
-  }
-  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }) {
-    return Promise.resolve(this.git.discard(directory, input));
-  }
-  gitCommit(directory: string, input: { message: string; amend?: boolean }) {
-    return Promise.resolve(this.git.commit(directory, input));
-  }
-  gitCheckoutBranch(directory: string, input: { branch: string; create?: boolean; startPoint?: string }) {
-    return Promise.resolve(this.git.checkoutBranch(directory, input));
-  }
-  gitStash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }) {
-    return Promise.resolve(this.git.stash(directory, input));
-  }
-  gitSync(directory: string, action: "fetch" | "pull" | "push") {
-    return Promise.resolve(this.git.sync(directory, action));
+  gitClient(): GitClient {
+    const git = this.git;
+    return {
+      listGitRepos: async (directory, options) => git.logRead("repos", directory, git.repos(directory, options)),
+      getGitStatus: async (directory) => git.logRead("status", directory, git.status(directory)),
+      getUnreachableCommits: async (directory) => git.unreachableCommits(directory),
+      getGitDiff: async (input) => git.diff(input),
+      listGitBranches: async (directory, options) => git.branches(directory, options),
+      listGitCommits: async (directory, options) => git.logRead("commits", directory, git.commits(directory), options?.limit),
+      getGitCommitDiff: async (directory, sha) => git.commitDiff(directory, sha),
+      stageGitPaths: async (directory, input) => git.stage(directory, input),
+      unstageGitPaths: async (directory, input) => git.unstage(directory, input),
+      discardGitPaths: async (directory, input) => git.discard(directory, input),
+      commitGitChanges: async (directory, input) => git.commit(directory, input),
+      checkoutGitBranch: async (directory, input) => git.checkoutBranch(directory, input),
+      stashGitChanges: async (directory, input) => git.stash(directory, input),
+      syncGit: async (directory, action) => git.sync(directory, action),
+    };
   }
   /** `DaemonClient.observeConnectedClients`: the list after a beat, then each change. */
   observeConnectedClients(listener: (state: ConnectedClientsState) => void): () => void {
@@ -502,6 +480,8 @@ export class FakeTransport implements HostTransport {
         name: entry.name,
         path: listed === "." ? entry.name : `${listed}/${entry.name}`,
         kind: entry.kind,
+        size: 0,
+        modifiedAt: "",
       }));
     return { path: listed, entries };
   }
@@ -1213,8 +1193,8 @@ export class FakeTransport implements HostTransport {
     const data = event.data as Record<string, any>;
     const id = typeof data?.sessionID === "string" ? data.sessionID : undefined;
     if (id) {
-      const current = this.timelines.get(id) ?? { messages: [], pending: [], info: this.sessions.get(id) };
-      const next = applySessionEvent(current, event, id);
+      const current = this.timelines.get(id) ?? { messages: [], pending: [] };
+      const next = applySessionEvent({ ...current, info: this.sessions.get(id) }, event, id);
       this.timelines.set(id, next);
       if (next.info && this.sessions.has(id)) this.sessions.set(id, next.info);
     }
@@ -1228,6 +1208,9 @@ export class FakeTransport implements HostTransport {
       if (timeline) this.timelines.set(sessionID, { ...timeline, info: next });
     };
     switch (event.type) {
+      case "session.usage.updated":
+        patch(id!, (info) => ({ ...info, cost: data.cost, tokens: data.tokens }));
+        break;
       case "session.execution.started":
         this.active.add(id!);
         patch(id!, (info) => ({ ...info, time: { ...info.time, busy: now, updated: now } }));

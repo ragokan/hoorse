@@ -25,19 +25,9 @@ export interface PanelTarget {
   [field: string]: unknown;
 }
 
-/** A value that survives JSON: what a tab's state may hold. */
-export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
-
 export interface PanelTab {
   id: string;
   target: PanelTarget;
-  /** The tab's own state: its kind's to read and write, saved with the tab. */
-  state?: JsonValue;
-}
-
-/** Files' own state, which no closable tab holds. */
-export interface FixedTabStates {
-  files?: JsonValue;
 }
 
 export interface FolderSidePanel {
@@ -49,8 +39,6 @@ export interface FolderSidePanel {
   previewTabId: string | null;
   /** The column is showing. */
   open: boolean;
-  /** Files' own state (sort, collapsed sections). */
-  fixedTabStates?: FixedTabStates;
 }
 
 export const FILES_TAB_ID = "files";
@@ -85,6 +73,14 @@ export function isFixedTabId(tabId: string): boolean {
  */
 export function orderedTabIds(panel: FolderSidePanel, shownFixedTabs: ReadonlySet<string> = NO_FIXED_TABS): string[] {
   return [FILES_TAB_ID, GIT_TAB_ID, ...(shownFixedTabs.has(WORK_TAB_ID) ? [WORK_TAB_ID] : []), ...panel.tabs.map((t) => t.id)];
+}
+
+/** What a tab shows: a fixed tab's own target, or its saved one (reactive). */
+export function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
+  if (tabId === FILES_TAB_ID) return { kind: "files" };
+  if (tabId === GIT_TAB_ID) return { kind: "changes" };
+  if (tabId === WORK_TAB_ID) return { kind: "work" };
+  return sidePanel(scope).tabs.find((t) => t.id === tabId)?.target ?? null;
 }
 
 function createTabId(): string {
@@ -126,7 +122,6 @@ function save() {
       activeTabId: isFixedTabId(panel.activeTabId) || ids.has(panel.activeTabId) ? panel.activeTabId : FILES_TAB_ID,
       previewTabId: panel.previewTabId && ids.has(panel.previewTabId) ? panel.previewTabId : null,
       open: panel.open,
-      ...(panel.fixedTabStates && Object.keys(panel.fixedTabStates).length ? { fixedTabStates: panel.fixedTabStates } : {}),
     };
   }
   void writeJson(STORAGE_KEYS.sidePanel, { version: 1, width: s.width, panels });
@@ -314,35 +309,6 @@ export function addSidePanelTabs(scope: SidePanelScope, targets: readonly PanelT
   return ids;
 }
 
-/** A tab's own state (reactive). */
-export function sidePanelTabState(scope: SidePanelScope, tabId: string): JsonValue | undefined {
-  const panel = sidePanel(scope);
-  if (tabId === FILES_TAB_ID) return panel.fixedTabStates?.files;
-  return panel.tabs.find((t) => t.id === tabId)?.state;
-}
-
-/** Stores a tab's own state, saved with the panel. */
-export function setSidePanelTabState(scope: SidePanelScope, tabId: string, tabState: JsonValue | undefined): void {
-  setPanel(scope, (panel) => {
-    if (isFixedTabId(tabId)) {
-      if (tabId !== FILES_TAB_ID) return panel;
-      if (panel.fixedTabStates?.files === tabState) return panel;
-      const fixedTabStates: FixedTabStates = { ...panel.fixedTabStates };
-      if (tabState === undefined) delete fixedTabStates.files;
-      else fixedTabStates.files = tabState;
-      return { ...panel, fixedTabStates };
-    }
-    const at = panel.tabs.findIndex((t) => t.id === tabId);
-    const tab = panel.tabs[at];
-    if (!tab || tab.state === tabState) return panel;
-    const tabs = panel.tabs.slice();
-    const next: PanelTab = { id: tab.id, target: tab.target };
-    if (tabState !== undefined) next.state = tabState;
-    tabs[at] = next;
-    return { ...panel, tabs };
-  });
-}
-
 export function selectSidePanelTab(scope: SidePanelScope, tabId: string): void {
   setPanel(scope, (panel) =>
     panel.activeTabId === tabId || !orderedTabIds(panel, shownFixedForUntracked(scope)).includes(tabId) ? panel : { ...panel, activeTabId: tabId },
@@ -419,24 +385,6 @@ export function shownSidePanelWidth(folderWidth: number): number {
   return clampSidePanelWidth({ requestedWidth: state().width, folderWidth });
 }
 
-/** Forgets a folder (archived). */
-export function purgeSidePanel(scope: SidePanelScope): void {
-  const s = state();
-  const key = scopeKey(scope);
-  setSidePanelSheetOpen(scope, false);
-  const shown = untracked(shownFixedTabs);
-  if (shown.has(key)) {
-    const nextShown = new Map(shown);
-    nextShown.delete(key);
-    shownFixedTabs.set(nextShown);
-  }
-  if (!(key in s.panels)) return;
-  const panels = { ...s.panels };
-  delete panels[key];
-  state.set({ ...s, panels });
-  save();
-}
-
 /**
  * Reads the saved panels and width. Idempotent. A malformed record, or text that isn't JSON, is
  * discarded whole and its key removed.
@@ -463,53 +411,6 @@ export async function loadSidePanels(): Promise<void> {
   batch(() => state.set({ panels: { ...panels, ...state().panels }, width: saved.width }));
 }
 
-// ── Tab state schemas ───────────────────────────────────────────────────────────────────────────
-
-export interface TabStateSpec<S> {
-  /** The stored JSON as `S`, or null/undefined when it is not one (an older shape, a corrupt save). */
-  parse: (raw: unknown) => S | null | undefined;
-  /** The state of a tab with none stored, or with one `parse` refused. */
-  fallback: S;
-}
-
-/** A typed view of tabs' state for one kind (a schema and a default). */
-export interface TabStateBag<S> {
-  /** The tab's state (reactive): the stored value when `parse` accepts it, else `fallback`. */
-  get(scope: SidePanelScope, tabId: string): S;
-  /** Stores `next` (it must survive JSON: plain objects, arrays, strings, numbers, booleans, null). */
-  set(scope: SidePanelScope, tabId: string, next: S): void;
-  /** Stores `update(current)`. */
-  update(scope: SidePanelScope, tabId: string, update: (current: S) => S): void;
-  /** Forgets it: `get` gives `fallback` again. */
-  reset(scope: SidePanelScope, tabId: string): void;
-}
-
-/**
- * Defines a kind's tab state:
- * `const filesState = defineTabState({ parse: parseFilesState, fallback: DEFAULT_FILES_STATE })`,
- * then `filesState.get(scope, tabId)` in the tab and `filesState.set(scope, tabId, next)` on a change.
- */
-export function defineTabState<S>(spec: TabStateSpec<S>): TabStateBag<S> {
-  const read = (scope: SidePanelScope, tabId: string): S => {
-    const raw = sidePanelTabState(scope, tabId);
-    if (raw === undefined) return spec.fallback;
-    let parsed: S | null | undefined;
-    try {
-      parsed = spec.parse(raw);
-    } catch {
-      parsed = undefined;
-    }
-    return parsed === null || parsed === undefined ? spec.fallback : parsed;
-  };
-  return {
-    get: read,
-    set: (scope, tabId, next) => setSidePanelTabState(scope, tabId, next as unknown as JsonValue),
-    update: (scope, tabId, update) =>
-      setSidePanelTabState(scope, tabId, update(untracked(() => read(scope, tabId))) as unknown as JsonValue),
-    reset: (scope, tabId) => setSidePanelTabState(scope, tabId, undefined),
-  };
-}
-
 // ── Persistence parsing ─────────────────────────────────────────────────────────────────────────
 
 /** A folder's saved panel, or null when it is malformed (storage.ts's PersistedPanelSchema). */
@@ -520,8 +421,7 @@ function parsePanel(value: unknown): FolderSidePanel | null {
     !value.tabs.every(isRecord) ||
     typeof value.activeTabId !== "string" ||
     (value.previewTabId !== null && typeof value.previewTabId !== "string") ||
-    typeof value.open !== "boolean" ||
-    (value.fixedTabStates !== undefined && !isRecord(value.fixedTabStates))
+    typeof value.open !== "boolean"
   )
     return null;
   const tabs: PanelTab[] = [];
@@ -531,11 +431,8 @@ function parsePanel(value: unknown): FolderSidePanel | null {
       typeof t.id === "string" &&
       isRecord(t.target) &&
       typeof t.target.kind === "string"
-    ) {
-      const tab: PanelTab = { id: t.id, target: t.target as PanelTarget };
-      if (t.state !== undefined) tab.state = t.state as JsonValue;
-      tabs.push(tab);
-    }
+    )
+      tabs.push({ id: t.id, target: t.target as PanelTarget });
   }
   const ids = new Set(tabs.map((t) => t.id));
   return {
@@ -543,15 +440,7 @@ function parsePanel(value: unknown): FolderSidePanel | null {
     activeTabId: isFixedTabId(value.activeTabId) || ids.has(value.activeTabId) ? value.activeTabId : FILES_TAB_ID,
     previewTabId: value.previewTabId !== null && ids.has(value.previewTabId) ? value.previewTabId : null,
     open: value.open,
-    ...(fixedTabStatesOf(value.fixedTabStates) ?? {}),
   };
-}
-
-function fixedTabStatesOf(value: unknown): { fixedTabStates: FixedTabStates } | null {
-  if (!isRecord(value)) return null;
-  const states: FixedTabStates = {};
-  if (value.files !== undefined) states.files = value.files as JsonValue;
-  return Object.keys(states).length ? { fixedTabStates: states } : null;
 }
 
 /**

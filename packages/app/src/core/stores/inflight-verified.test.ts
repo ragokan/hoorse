@@ -5,42 +5,20 @@
 // in full once. The diverged case: a part that does not start with the held text takes each delta
 // as it came (timeline-page-deltas.test.ts pins that); each scenario below keeps the
 // delta-as-came form.
-import { readyFixtureCore, until } from "../fixtures/test-helpers";
+import { isMessagePage, pageShows, readyFixtureCore, startStreamingStep, STREAMING_REPLY, streamingAt, until } from "../fixtures/test-helpers";
 import { expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport, type FakeTransport } from "../fixtures";
+import { fixtureIds } from "../fixtures";
 import type { AssistantContent, AssistantMessage, MessageInfo } from "../types";
 import type { SessionTimeline } from "./session-timeline";
 import { inflightScan } from "./inflight-text";
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false });
-  return { core, host, fake: fixtureTransport(core) };
-}
-
-const ASSISTANT = "msg_zz_streaming";
-const at = { sessionID: fixtureIds.idle, assistantMessageID: ASSISTANT };
-const isPage = (path: string) => /\/session\/[^/]+\/message$/.test(path);
-
-function step(fake: FakeTransport) {
-  fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
-}
+const ready = () => readyFixtureCore({ offlineHost: false });
 
 function assistantMsg(timeline: SessionTimeline): AssistantMessage | undefined {
-  return timeline.messages().find((item) => item.id === ASSISTANT) as AssistantMessage | undefined;
+  return timeline.messages().find((item) => item.id === STREAMING_REPLY) as AssistantMessage | undefined;
 }
 const shownKind = (timeline: SessionTimeline, kind: "text" | "reasoning") =>
   assistantMsg(timeline)?.content.filter((part) => part.type === kind).map((part) => (part.type === "text" || part.type === "reasoning" ? part.text : ""));
-
-/** Answers page reads with the assistant message as `edit` makes it. Returns the removal. */
-function pageShows(fake: FakeTransport, edit: (message: AssistantMessage) => AssistantMessage) {
-  return fake.addRoute(async (call, next) => {
-    if (call.method !== "GET" || !isPage(call.path)) return undefined;
-    const answer = await next();
-    const body = answer.body as { encoding: "json"; data: { data: MessageInfo[] } };
-    const data = body.data.data.map((item) => (item.id === ASSISTANT ? edit(item as AssistantMessage) : item));
-    return { ...answer, body: { ...body, data: { ...body.data, data } } };
-  });
-}
 
 /**
  * Streams `kind` from its start for `chunks` deltas of `chunk` after `opening`, like Default's
@@ -51,9 +29,9 @@ async function grown(kind: "text" | "reasoning", chunks: number, chunk = "w1234 
   const timeline = host.openSession(fixtureIds.idle);
   await until(() => timeline.state() === "ready", "the timeline");
   let text = "Slow stream 1: ";
-  step(fake);
-  fake.emit(`session.${kind}.started`, { ...at, ordinal: 0 });
-  const delta = (value: string) => fake.emit(`session.${kind}.delta`, { ...at, ordinal: 0, delta: value });
+  startStreamingStep(fake);
+  fake.emit(`session.${kind}.started`, { ...streamingAt, ordinal: 0 });
+  const delta = (value: string) => fake.emit(`session.${kind}.delta`, { ...streamingAt, ordinal: 0, delta: value });
   // The first delta carries the opening, as a stream that ran before this read began would.
   for (let index = 0; index < chunks; index++) {
     const piece = index === 0 ? text + chunk : chunk;
@@ -62,7 +40,7 @@ async function grown(kind: "text" | "reasoning", chunks: number, chunk = "w1234 
   }
   expect(shownKind(timeline, kind)).toEqual([text]);
   const persist = (value: string) => {
-    const message = fake.timelines.get(fixtureIds.idle)!.messages.find((item) => item.id === ASSISTANT) as AssistantMessage | undefined;
+    const message = fake.timelines.get(fixtureIds.idle)!.messages.find((item) => item.id === STREAMING_REPLY) as AssistantMessage | undefined;
     if (message) message.content = [{ type: kind, text: value } as AssistantContent];
   };
   return { core, host, fake, timeline, delta, text, persist };
@@ -157,7 +135,7 @@ for (const kind of ["text", "reasoning"] as const) {
       delta("one ");
       delta("two");
       expect(shownKind(timeline, kind)).toEqual([`${replaced}one two`]);
-      fake.emit(`session.${kind}.ended`, { ...at, ordinal: 0, text: `${text}one two` });
+      fake.emit(`session.${kind}.ended`, { ...streamingAt, ordinal: 0, text: `${text}one two` });
       expect(shownKind(timeline, kind)).toEqual([`${text}one two`]);
     } finally {
       core.dispose();
@@ -176,11 +154,11 @@ test("keeps a page's replacement text after a resumed read names the chat, delta
       content: message.content.map((part) => (part.type === "text" ? ({ ...part, text: replaced } as AssistantContent) : part)),
     }));
     fake.frame({ type: "resumed", added: { discovery: false, folders: [], sessions: [fixtureIds.idle] } });
-    await until(() => timeline.messages().some((m) => m.id === ASSISTANT) && shownKind(timeline, "text")?.[0] === replaced, "the resumed read");
+    await until(() => timeline.messages().some((m) => m.id === STREAMING_REPLY) && shownKind(timeline, "text")?.[0] === replaced, "the resumed read");
     show();
     delta("one ");
     expect(shownKind(timeline, "text")).toEqual([`${replaced}one `]);
-    fake.emit("session.text.ended", { ...at, ordinal: 0, text: `${text}one ` });
+    fake.emit("session.text.ended", { ...streamingAt, ordinal: 0, text: `${text}one ` });
     expect(shownKind(timeline, "text")).toEqual([`${text}one `]);
   } finally {
     core.dispose();
@@ -196,18 +174,18 @@ test("a stale page's cut is restored by the held text, the delta during the read
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     const remove = fake.addRoute(async (call, next) => {
-      if (call.method !== "GET" || !isPage(call.path)) return undefined;
+      if (call.method !== "GET" || !isMessagePage(call.path)) return undefined;
       const answer = await next();
       const body = answer.body as { encoding: "json"; data: { data: MessageInfo[] } };
       const data = body.data.data.map((item) =>
-        item.id === ASSISTANT ? { ...(item as AssistantMessage), content: [{ type: "text", text: stale } as AssistantContent] } : item,
+        item.id === STREAMING_REPLY ? { ...(item as AssistantMessage), content: [{ type: "text", text: stale } as AssistantContent] } : item,
       );
       await held;
       return { ...answer, body: { ...body, data: { ...body.data, data } } };
     });
-    const before = fake.calls.filter((call) => isPage(call.path)).length;
+    const before = fake.calls.filter((call) => isMessagePage(call.path)).length;
     const load = timeline.load();
-    await until(() => fake.calls.filter((call) => isPage(call.path)).length > before, "the page read");
+    await until(() => fake.calls.filter((call) => isMessagePage(call.path)).length > before, "the page read");
     delta("during ");
     release();
     remove();
@@ -229,7 +207,7 @@ test("a stale page's cut is restored by the held text, the delta during the read
 test("a committed revert's re-read resets the known length and holds the stage until it lands", async () => {
   const { core, timeline, fake, delta, text } = await grown("text", 40);
   try {
-    const boundary = [...timeline.messages()].reverse().find((m) => m.type === "user" && m.id < ASSISTANT) ?? timeline.messages().find((m) => m.type === "user");
+    const boundary = [...timeline.messages()].reverse().find((m) => m.type === "user" && m.id < STREAMING_REPLY) ?? timeline.messages().find((m) => m.type === "user");
     expect(boundary).toBeDefined();
     fake.emit("session.revert.staged", { sessionID: fixtureIds.idle, revert: { messageID: boundary!.id } });
     await until(() => timeline.stagedRevert(), "the staged revert");
@@ -265,7 +243,7 @@ test("a text ended that replaces the held text: the next delta compares in full 
     // the shown length and skip the comparison entirely.
     const endedText = "Fast" + text.slice(4);
     expect(endedText.length).toBe(text.length);
-    fake.emit("session.text.ended", { ...at, ordinal: 0, text: endedText });
+    fake.emit("session.text.ended", { ...streamingAt, ordinal: 0, text: endedText });
     expect(shownKind(timeline, "text")).toEqual([endedText]);
     const before = scans();
     delta("more ");
@@ -300,14 +278,14 @@ test("a delta landing during loadOlder's read: the post-write reset makes the ne
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     const remove = fake.addRoute(async (call, next) => {
-      if (call.method !== "GET" || !isPage(call.path)) return undefined;
+      if (call.method !== "GET" || !isMessagePage(call.path)) return undefined;
       const answer = await next();
       await held;
       return answer;
     });
-    const before = fake.calls.filter((call) => isPage(call.path)).length;
+    const before = fake.calls.filter((call) => isMessagePage(call.path)).length;
     const loading = timeline.loadOlder();
-    await until(() => fake.calls.filter((call) => isPage(call.path)).length > before, "the older read");
+    await until(() => fake.calls.filter((call) => isMessagePage(call.path)).length > before, "the older read");
     delta("during ");
     release();
     remove();

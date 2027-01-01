@@ -5,7 +5,7 @@
 import { findNode, readyFixtureCore, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
 import { createFixtureCore, FakeCallError, FakeLink, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
-import { buildSidebarProjects, canMarkNodeDone, hostBadges, nodeQuietness, sessionTree } from "./sidebar";
+import { buildSidebarProjects, canMarkNodeDone, hostBadges, nodeBucket, sessionTree } from "./sidebar";
 import { projectOptions } from "../model/projects";
 import type { SessionNode } from "../model/tree";
 import type { Core } from "../core";
@@ -269,9 +269,9 @@ describe("rows without a sidebar model", () => {
     const tree = sessionTree(core.hosts());
     const parent = findNode(tree, fixtureIds.parent)!;
     const idle = findNode(tree, fixtureIds.idle)!;
-    expect(nodeQuietness(core.hosts(), parent)).toBe("waiting");
+    expect(nodeBucket(core.hosts(), parent, "quietness")).toBe("waiting");
     expect(canMarkNodeDone(core.hosts(), parent)).toBe(false);
-    expect(nodeQuietness(core.hosts(), idle)).toBe("idle");
+    expect(nodeBucket(core.hosts(), idle, "quietness")).toBe("idle");
     expect(canMarkNodeDone(core.hosts(), idle)).toBe(true);
     // A background shell keeps the row from being quiet, though the session itself allows it.
     fixtureTransport(core).startBackgroundShell(fixtureIds.idle);

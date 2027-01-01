@@ -2,7 +2,7 @@
 // (the keyboard's height over the surface and its animation's duration) and `safeArea()`. NSH reports
 // where the keyboard goes as it starts moving, and the views here animate there natively over the
 // keyboard's own duration. Layout that should simply end at the keyboard uses
-// `env(keyboard-inset-height)` (README › Mobile).
+// `env(keyboard-inset-height)`.
 //
 // A fill view here is a translate view that stops translating, on Android as on iOS.
 import { context, createAnimatedValue, Easing, effect, keyboardFrame, safeArea, untracked, View, type JSX, type StyleProp, type ViewStyle } from "nsh";

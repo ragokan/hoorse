@@ -510,7 +510,7 @@ function SessionComposer(props: ComposerProps) {
             attachmentBusy={attachments.busy()}
             onPaste={attachments.paste}
             controls={householdChrome().codingTools ? <AgentControls model={controls.model} /> : undefined}
-            rightContent={householdChrome().codingTools ? <ContextWindowMeter usage={contextUsage()} cost={info()?.cost} /> : undefined}
+            rightContent={householdChrome().codingTools ? <ContextWindowMeter usage={contextUsage()} cost={host()?.sessionCost(sessionId)} /> : undefined}
             fullscreen={fullscreen}
             setFullscreen={props.setFullscreen}
             fullscreenError={<SendError message={sendError()} />}

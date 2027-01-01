@@ -8,10 +8,11 @@ import {
   projectIconDataUri,
   projectIconDataUriFor,
   projectIdentityKey,
-  resolveHostProjectColors,
-  resolveProjectColors,
+  resolveHostProjectPresentations,
   resolveProjectPresentations,
 } from "./projects";
+
+const rendair = (...hosts: Parameters<typeof resolveProjectPresentations>[0]) => resolveProjectPresentations(hosts).get("rendair")?.color;
 
 describe("project colour", () => {
   test("the Default colour keys on the project name alone", () => {
@@ -46,24 +47,24 @@ describe("project colour", () => {
   test("hosts' colours resolve per project name: the newest stamp wins, ties by host order", () => {
     const older = { ...testProject("a", "/a/rendair", "Rendair", 100), icon: { color: "red@100" } };
     const newer = { ...testProject("b", "/b/rendair", "rendair", 200), icon: { color: "teal@200" } };
-    expect(resolveProjectColors([[older], [newer]]).get("rendair")).toBe("teal");
-    expect(resolveProjectColors([[newer], [older]]).get("rendair")).toBe("teal");
+    expect(rendair([older], [newer])).toBe("teal");
+    expect(rendair([newer], [older])).toBe("teal");
     // A tie goes to the earlier host in the app's host order.
     const first = { ...older, icon: { color: "sky@100" } };
     const second = { ...older, icon: { color: "pink@100" } };
-    expect(resolveProjectColors([[first], [second]]).get("rendair")).toBe("sky");
-    expect(resolveProjectColors([[first], [second], [{ ...older, icon: { color: "purple@300" }, time: { created: 1, updated: 300, active: 300 } }]]).get("rendair")).toBe("violet");
+    expect(rendair([first], [second])).toBe("sky");
+    expect(rendair([first], [second], [{ ...older, icon: { color: "purple@300" }, time: { created: 1, updated: 300, active: 300 } }])).toBe("violet");
     // No colour stored on any host: Default, absent from the map.
-    expect(resolveProjectColors([[testProject("a", "/a/rendair", "Rendair")]]).size).toBe(0);
+    expect(resolveProjectPresentations([[testProject("a", "/a/rendair", "Rendair")]]).size).toBe(0);
   });
 
   test("a violet pick at t=100 beats a blank same-named row at t=200 (and a new host created later)", () => {
     const picked = { ...testProject("a", "/a/rendair", "Rendair", 50), icon: { color: "violet@100" } };
     const blank = testProject("b", "/b/rendair", "Rendair", 200);
-    expect(resolveProjectColors([[picked], [blank]]).get("rendair")).toBe("violet");
-    expect(resolveProjectColors([[blank], [picked]]).get("rendair")).toBe("violet");
+    expect(rendair([picked], [blank])).toBe("violet");
+    expect(rendair([blank], [picked])).toBe("violet");
     const newHost = testProject("c", "/c/rendair", "Rendair", 500);
-    expect(resolveProjectColors([[blank], [newHost], [picked]]).get("rendair")).toBe("violet");
+    expect(rendair([blank], [newHost], [picked])).toBe("violet");
     // Blank rows never compete: with no explicit presentation on any host the map stays empty (Default).
     expect(resolveProjectPresentations([[blank], [newHost]]).size).toBe(0);
   });
@@ -71,38 +72,38 @@ describe("project colour", () => {
   test("teal on A at t=300 beats B's stale red@100 whose row was edited later (time.updated 400)", () => {
     const teal = { ...testProject("a", "/a/rendair", "Rendair", 300), icon: { color: "teal@300" } };
     const staleRedEdited = { ...testProject("b", "/b/rendair", "Rendair", 400), icon: { color: "red@100" } };
-    expect(resolveProjectColors([[teal], [staleRedEdited]]).get("rendair")).toBe("teal");
-    expect(resolveProjectColors([[staleRedEdited], [teal]]).get("rendair")).toBe("teal");
+    expect(rendair([teal], [staleRedEdited])).toBe("teal");
+    expect(rendair([staleRedEdited], [teal])).toBe("teal");
   });
 
   test("a Default tombstone beats an older pick, and an older tombstone loses to a newer pick", () => {
     const older = { ...testProject("a", "/a/rendair", "Rendair", 200), icon: { color: "violet@200" } };
     const tombstone = { ...testProject("b", "/b/rendair", "Rendair", 250), icon: { color: "default@300" } };
-    expect(resolveProjectColors([[older], [tombstone]]).has("rendair")).toBe(false);
-    expect(resolveProjectColors([[tombstone], [older]]).has("rendair")).toBe(false);
+    expect(rendair([older], [tombstone])).toBeUndefined();
+    expect(rendair([tombstone], [older])).toBeUndefined();
     const cleared = resolveProjectPresentations([[older], [tombstone]]).get("rendair")!;
     expect(cleared.color).toBeUndefined();
     expect(cleared.image).toBeNull();
     expect(projectIconDataUriFor(older, cleared)).toBeNull();
     expect(projectIconDataUri({ icon: { color: "default@300", url: "https://example.com/icon.png" } })).toBe("https://example.com/icon.png");
     const newer = { ...testProject("c", "/c/rendair", "Rendair", 100), icon: { color: "sky@400" } };
-    expect(resolveProjectColors([[tombstone], [newer]]).get("rendair")).toBe("sky");
+    expect(rendair([tombstone], [newer])).toBe("sky");
   });
 
   test("an unstamped colour or image does not compete", () => {
     const legacy = { ...testProject("a", "/a/rendair", "Rendair", 400), icon: { color: "red" } };
     const legacyImage = { ...testProject("b", "/b/rendair", "Rendair", 400), icon: { override: "data:image/png;base64,AAAA" } };
     const stamped = { ...testProject("c", "/c/rendair", "Rendair", 50), icon: { color: "teal@200" } };
-    expect(resolveProjectColors([[legacy], [stamped]]).get("rendair")).toBe("teal");
-    expect(resolveProjectColors([[stamped], [legacy]]).get("rendair")).toBe("teal");
+    expect(rendair([legacy], [stamped])).toBe("teal");
+    expect(rendair([stamped], [legacy])).toBe("teal");
     expect(resolveProjectPresentations([[legacy], [legacyImage]]).size).toBe(0);
   });
 
   test("a stamp more than a day ahead of its row's update time is ignored", () => {
     const future = { ...testProject("a", "/a/rendair", "Rendair", 100), icon: { color: `violet@${100 + 365 * 86_400_000}` } };
     const normal = { ...testProject("b", "/b/rendair", "Rendair", 200), icon: { color: "teal@200" } };
-    expect(resolveProjectColors([[future], [normal]]).get("rendair")).toBe("teal");
-    expect(resolveProjectColors([[normal], [future]]).get("rendair")).toBe("teal");
+    expect(rendair([future], [normal])).toBe("teal");
+    expect(rendair([normal], [future])).toBe("teal");
   });
 
   test("the whole presentation (colour and image) resolves together by stamp", () => {
@@ -127,8 +128,8 @@ describe("project colour", () => {
     expect(projectIconDataUriFor(drawn, forCleared)).toBeNull();
   });
 
-  test("resolveHostProjectColors reads each host's projects and leaves its control folder out", () => {
-    const colors = resolveHostProjectColors([
+  test("resolveHostProjectPresentations reads each host's projects and leaves its control folder out", () => {
+    const presentations = resolveHostProjectPresentations([
       {
         controlFolder: () => "/state/control",
         projects: () => [
@@ -141,7 +142,7 @@ describe("project colour", () => {
         projects: () => [{ ...testProject("b", "/b/aurora", "Aurora", 50), icon: { color: "sky@50" } }],
       },
     ]);
-    expect(colors.get("aurora")).toBe("violet");
-    expect(colors.has("rendair")).toBe(false);
+    expect(presentations.get("aurora")?.color).toBe("violet");
+    expect(presentations.has("rendair")).toBe(false);
   });
 });

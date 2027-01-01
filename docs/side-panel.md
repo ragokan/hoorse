@@ -214,7 +214,7 @@ elsewhere also removes the tab. Every device restores and follows that host list
 read-only clients. Panel visibility and selection remain local; incoming tabs do not take focus.
 
 Local panel state holds file and ordinary session tabs,
-active/preview selection, column open flag and fixed-tab state, keyed by the exact scope. Git is a
+active/preview selection and column open flag, keyed by the exact scope. Git is a
 fixed tab, not a saved closable tab; Work visibility is memory state.
 Width is global. Sheet visibility, focus and temporary question tabs are memory-only. Side chat targets are restored from the host rather than this local storage.
 Persistence is in `packages/app/src/app/panels/side-panel-store.ts`. Do not add readers for retired layouts.

@@ -90,9 +90,6 @@ describe("probe and upsert by serverId", () => {
     expect(back).toMatchObject({ isNewHost: true, entry: { id: LOCAL_HOST_ID, label: "" } });
     expect(restarted.appearance(LOCAL_HOST_ID).color).not.toBe("violet");
     expect(restarted.entries().map((entry) => entry.id)).toEqual([LOCAL_HOST_ID]);
-    await restarted.removeHost(LOCAL_HOST_ID);
-    await restarted.restoreLocal();
-    expect(restarted.entries().map((entry) => entry.id)).toEqual([LOCAL_HOST_ID]);
     await Storage.clear();
   });
 

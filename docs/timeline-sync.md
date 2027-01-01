@@ -411,10 +411,28 @@ completion read cut off by disconnect also runs again. Replayed events still cos
 live: a completed execution rereads its messages, and a rename reloads the list.
 
 A host that comes online while its stream is idle, subscribing or disconnected holds its snapshot
-reads (the catalog, the marks, the watched folders' commands) until the stream's first `reset` or
-`resumed`, and then reads them once. That frame re-reads all of them and abandons any read already
-started, so reading at once on coming online asked everything twice and used only the second answers.
-A live, failed or `upstream_down` stream sends no such frame, and the host reads at once.
+reads (the catalog, the marks, the watched folders' commands) until the stream's first frame. A
+`reset` reads all of them once and abandons any read already started, so reading at once on coming
+online asked everything twice and used only the second answers. A `resumed` leaves them to the
+replayed events and reads only what has no event: the hidden projects, the control folder and the
+identity of every known folder, which says whether it is still on the disk. That needs a whole
+catalog, one whose last full read ended and with no catalog read since then still out or failed; a
+read the drop cut off counts as failed, and then `resumed` reads everything like a `reset`. A live,
+failed or `upstream_down` stream sends no such frame, and the host reads at once.
+
+Nothing repairs what a replay leaves wrong, so two rules bound it:
+
+- **The latest word wins, not the latest answer.** Reads overlap, and one asked before an event or
+  before a newer read can answer after it. Such an answer is left out, and what it was asked for is
+  read again where the event tells only part of it: a chat's pending cards, its record.
+- **A full read at most ten minutes old.** When a `resumed` finds the last one older
+  (`FULL_READ_AGE_MS`), the host reads everything once more, 2 seconds later so the replayed events go
+  first. The rows stay, a record that says the same keeps its object, and a failure shows nothing. A
+  short drop therefore costs a few small requests, and a mistake no event corrects lives until the
+  first reconnect after those ten minutes.
+
+OpenCode tells a chat's agent, model and permission changes only to the clients that have it open, so
+opening a chat reads its record.
 
 ### What a reconnect reads besides the chat
 
@@ -467,8 +485,11 @@ it before admission or network reads finish.
   saved (`at`, the offline note's "last updated") and the person it was saved for (`person`: Trustme's
   signed-in person, set by `HostStore.setPerson`; a replica of another person is dropped before it shows).
   History's archive needs a connection. A cold start parses
-  the value whole, so `REPLICA_CHARS` caps it at 1,572,864 characters. Reject incompatible formats,
-  including old envelopes that may contain permission metadata or form defaults. A saved replay
+  the value whole, so `REPLICA_CHARS` caps it at 1,572,864 characters. The app trusts
+  what it saved: only the version is checked, because checking every field of 300 sessions cost as much as
+  two thirds of parsing them. Raise `REPLICA_VERSION` whenever a saved shape changes, which leaves the
+  older file unread. A file that throws while it is read or shown is removed, and the host is read as on a
+  first start. A saved replay
   point needs the newest page of every chat its demand names, open or lingering. If trimming drops
   an oldest page the point needs, drop the point too. Keep Android cache data out of backups
   ([security](security.md#network-and-admission)).

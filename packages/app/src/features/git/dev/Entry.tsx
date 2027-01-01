@@ -145,9 +145,9 @@ host.on<{ commit?: string[]; amend?: string }>("git.outside", (data) => {
 // From `git.hold-status` until `git.release-status`, a status read waits.
 let releaseStatus = () => {};
 host.on("git.hold-status", () => {
-  const read = transport.gitStatus.bind(transport);
+  const client = transport.gitClient();
   const held = new Promise<void>((resolve) => (releaseStatus = resolve));
-  transport.gitStatus = (directory) => held.then(() => read(directory));
+  transport.gitClient = () => ({ ...client, getGitStatus: (directory) => held.then(() => client.getGitStatus(directory)) });
 });
 host.on("git.release-status", () => releaseStatus());
 

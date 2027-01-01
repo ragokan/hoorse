@@ -5,20 +5,6 @@
 import type { DaemonClient } from "./client/daemon-client";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import type { FileVersion } from "@hoorse/protocol/messages";
-import type {
-  GitBranchCheckoutPayload,
-  GitBranchesPayload,
-  GitCommitDiffPayload,
-  GitCommitPayload,
-  GitCommitsPayload,
-  GitDiffPayload,
-  GitMutationPayload,
-  GitStashPayload,
-  GitReposPayload,
-  GitStatusPayload,
-  GitSyncPayload,
-  GitWorktreeUnreachablePayload,
-} from "@hoorse/protocol/git";
 import type { OpenCodeEvent } from "./types";
 
 export type { ConnectedClient, FileVersion };
@@ -32,29 +18,9 @@ export type ConnectedClientsState =
   | { status: "ready"; clients: readonly ConnectedClient[] }
   | { status: "error"; message: string };
 
-export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-
 /** A native OpenCode HTTP call through the daemon tunnel. `path` is `/api/…` without a query. */
-export interface OpenCodeCall {
-  method: HttpMethod;
-  path: string;
-  /** Flat keys such as `location[directory]`; values must be strings, arrays repeat the key. */
-  query?: Record<string, string | string[]>;
-  body?: unknown;
-  headers?: Record<string, string>;
-  refresh?: boolean;
-}
-
-export type OpenCodeBody =
-  | { encoding: "json"; data: unknown }
-  | { encoding: "base64"; data: string }
-  | { encoding: "empty" };
-
-export interface OpenCodeCallResult {
-  status: number;
-  headers: Record<string, string>;
-  body: OpenCodeBody;
-}
+export type OpenCodeCall = Parameters<DaemonClient["opencode"]["call"]>[0];
+export type OpenCodeCallResult = Awaited<ReturnType<DaemonClient["opencode"]["call"]>>;
 
 export interface EventDemand {
   discovery: boolean;
@@ -78,42 +44,12 @@ export interface EventsHandle {
   release(): void;
 }
 
-export interface DirectoryEntry {
-  name: string;
-  path: string;
-  kind: "file" | "directory";
-}
-export interface DirectoryListing {
-  path: string;
-  entries: DirectoryEntry[];
-}
-export interface FileContent {
-  bytes: Uint8Array;
-  mime: string;
-  size: number;
-  path: string;
-  kind: "text" | "image" | "binary";
-  modifiedAt: string;
-  revision?: string;
-}
-
-/** The daemon's reply to `createDirectory` (`fs.entry.create.response` payload without requestId). */
-export interface FileEntryResponse {
-  cwd: string;
-  success: boolean;
-  error: string | null;
-  /** The new folder. */
-  path: string | null;
-  parentPath?: string;
-}
-
-/** The daemon's reply to `deleteEntry` (`fs.entry.delete.response` payload without requestId). */
-export interface FileDeleteResponse {
-  cwd: string;
-  path: string;
-  success: boolean;
-  error: string | null;
-}
+export type DirectoryListing = Awaited<ReturnType<DaemonClient["listDirectory"]>>;
+export type DirectoryEntry = DirectoryListing["entries"][number];
+export type FileContent = Awaited<ReturnType<DaemonClient["readFile"]>>;
+/** The daemon's reply to `createDirectory`; `path` is the new folder. */
+export type FileEntryResponse = Omit<Awaited<ReturnType<DaemonClient["createDirectory"]>>, "requestId">;
+export type FileDeleteResponse = Omit<Awaited<ReturnType<DaemonClient["deleteEntry"]>>, "requestId">;
 
 export interface DirectorySuggestionsInput {
   query: string;
@@ -124,21 +60,8 @@ export interface DirectorySuggestionsInput {
   includeDirectories?: boolean;
   matchMode?: "fuzzy" | "suffix";
 }
-export interface DirectorySuggestions {
-  directories: string[];
-  entries: { path: string; kind: "file" | "directory" }[];
-  error: string | null;
-}
-
-export interface DownloadTokenResponse {
-  cwd: string;
-  path: string;
-  token: string | null;
-  fileName: string | null;
-  mimeType: string | null;
-  size: number | null;
-  error: string | null;
-}
+export type DirectorySuggestions = Omit<Awaited<ReturnType<DaemonClient["getDirectorySuggestions"]>>, "requestId">;
+export type DownloadTokenResponse = Omit<Awaited<ReturnType<DaemonClient["requestDownloadToken"]>>, "requestId">;
 
 export interface FileSubscription {
   initial: FileVersion;
@@ -173,7 +96,27 @@ export interface BoardNotification {
   notification: { title: string; body: string; data: { serverId: string; board: string } };
 }
 
-export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?: AbortSignal; share?: boolean }): Promise<OpenCodeCallResult>;
+/** `DaemonClient`'s git methods (`git.*.request`): the exact status and staged split, bounded patches, staging, commits, branches and sync. */
+export type GitClient = Pick<
+  DaemonClient,
+  | "listGitRepos"
+  | "getUnreachableCommits"
+  | "getGitStatus"
+  | "getGitDiff"
+  | "listGitBranches"
+  | "listGitCommits"
+  | "getGitCommitDiff"
+  | "stageGitPaths"
+  | "unstageGitPaths"
+  | "discardGitPaths"
+  | "commitGitChanges"
+  | "checkoutGitBranch"
+  | "stashGitChanges"
+  | "syncGit"
+>;
+
+export interface HostTransport {
+  call(input: OpenCodeCall, options?: { signal?: AbortSignal; share?: boolean }): Promise<OpenCodeCallResult>;
   /** Sends one client-activity heartbeat to the daemon (no-op while disconnected). */
   sendHeartbeat?(payload: HeartbeatPayload): void;
   /** Ticks at the requested interval while connected, independently of socket liveness pings. */
@@ -216,31 +159,8 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   requestDownloadToken(cwd: string, path: string): Promise<DownloadTokenResponse>;
   /** Live versions of one file; `onUpdate` gets every later version (reconnects re-deliver). */
   subscribeFile(input: { cwd: string; path: string }, onUpdate: (version: FileVersion) => void): Promise<FileSubscription>;
-  /** Daemon git RPCs (`git.*.request`): the live client's methods, or the in-memory fake. */
-  gitRepos(directory: string, options?: { refresh?: boolean }): Promise<GitReposPayload>;
-  gitStatus(directory: string): Promise<GitStatusPayload>;
-  gitUnreachableCommits(directory: string): Promise<GitWorktreeUnreachablePayload>;
-  gitDiff(input: {
-    directory: string;
-    path: string;
-    originalPath?: string;
-    staged: boolean;
-    context?: number;
-    ignoreWhitespace?: boolean;
-  }): Promise<GitDiffPayload>;
-  gitBranches(directory: string, options?: { search?: string; limit?: number }): Promise<GitBranchesPayload>;
-  gitCommits(directory: string, options?: { base?: string; limit?: number }): Promise<GitCommitsPayload>;
-  gitCommitDiff(directory: string, sha: string): Promise<GitCommitDiffPayload>;
-  gitStage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
-  gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }): Promise<GitMutationPayload>;
-  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean; staged?: boolean }): Promise<GitMutationPayload>;
-  gitCommit(directory: string, input: { message: string; amend?: boolean }): Promise<GitCommitPayload>;
-  gitCheckoutBranch(
-    directory: string,
-    input: { branch: string; create?: boolean; startPoint?: string },
-  ): Promise<GitBranchCheckoutPayload>;
-  gitStash(directory: string, input: { action: "push" | "pop" | "find"; message?: string; entry?: string }): Promise<GitStashPayload>;
-  gitSync(directory: string, action: "fetch" | "pull" | "push"): Promise<GitSyncPayload>;
+  /** The daemon's git RPCs. Ask at each call: a reconnect may replace the client. Throws while there is none. */
+  gitClient(): GitClient;
   /** The host's HTTP origin for `/api/files/download?token=`; null when there is none. */
   downloadBaseUrl?(): string | null;
   /** The event stream's state (host callouts); null when unknown. */
@@ -255,10 +175,10 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
 export function daemonTransport(client: DaemonClient): HostTransport {
   return {
     call: (input, options) =>
-      client.opencode.call(input as never, {
+      client.opencode.call(input, {
         ...(options?.signal ? { signal: options.signal } : {}),
         ...(options?.share ? { share: true } : {}),
-      }) as Promise<OpenCodeCallResult>,
+      }),
     events(demand, listener) {
       const handle = client.opencode.events(
         demand,
@@ -272,17 +192,16 @@ export function daemonTransport(client: DaemonClient): HostTransport {
       );
       return { update: (next) => handle.update(next), release: () => handle.release() };
     },
-    listDirectory: (cwd, path) => client.listDirectory(cwd, path) as Promise<DirectoryListing>,
+    listDirectory: (cwd, path) => client.listDirectory(cwd, path),
     statPath: (cwd, path) => client.statPath(cwd, path),
     readFile: (cwd, path, maxBytes, onProgress) =>
       // A download shows its progress and may be 64 MiB over a slow link; a lost connection still ends it at once.
-      client.readFile(cwd, path, undefined, maxBytes, onProgress ? 15 * 60_000 : undefined, onProgress) as Promise<FileContent>,
+      client.readFile(cwd, path, undefined, maxBytes, onProgress ? 15 * 60_000 : undefined, onProgress),
     uploadFile: async (input) => {
-      const result = (await client.uploadFile(input)) as unknown as { file?: { path?: string } | null; path?: string; error?: string | null };
-      const path = result.file?.path ?? result.path;
+      const { file, error } = await client.uploadFile(input);
       // The daemon's refusal, else "Could not upload <name>.".
-      if (result.error || !path) throw new Error(result.error ?? `Could not upload ${input.fileName}.`);
-      return { path };
+      if (error || !file) throw new Error(error ?? `Could not upload ${input.fileName}.`);
+      return { path: file.path };
     },
     observeConnectedClients(listener) {
       const subscription = client.observeConnectedClients();
@@ -300,33 +219,14 @@ export function daemonTransport(client: DaemonClient): HostTransport {
       };
     },
     createDirectory: async (input) =>
-      strip(await client.createDirectory({ cwd: input.cwd, parentPath: input.parentPath, name: input.name })) as FileEntryResponse,
-    deleteEntry: async (input) => strip(await client.deleteEntry(input)) as FileDeleteResponse,
-    getDirectorySuggestions: async (input) => {
-      const payload = await client.getDirectorySuggestions(input);
-      return { directories: payload.directories ?? [], entries: payload.entries ?? [], error: payload.error ?? null };
-    },
-    requestDownloadToken: async (cwd, path) => strip(await client.requestDownloadToken(cwd, path)) as DownloadTokenResponse,
-    gitRepos: (directory, options) => client.listGitRepos(directory, options),
-    gitStatus: (directory) => client.getGitStatus(directory),
-    gitUnreachableCommits: (directory) => client.getUnreachableCommits(directory),
-    gitDiff: (input) => client.getGitDiff(input),
-    gitBranches: (directory, options) => client.listGitBranches(directory, options),
-    gitCommits: (directory, options) => client.listGitCommits(directory, options),
-    gitCommitDiff: (directory, sha) => client.getGitCommitDiff(directory, sha),
-    gitStage: async (directory, input) => ({ error: (await client.stageGitPaths(directory, input)).error ?? null }),
-    gitUnstage: async (directory, input) => ({ error: (await client.unstageGitPaths(directory, input)).error ?? null }),
-    gitDiscard: async (directory, input) => ({ error: (await client.discardGitPaths(directory, input)).error ?? null }),
-    gitCommit: (directory, input) => client.commitGitChanges(directory, input),
-    gitCheckoutBranch: (directory, input) => client.checkoutGitBranch(directory, input),
-    gitStash: async (directory, input) => {
-      const { error, entry } = await client.stashGitChanges(directory, input);
-      return { error: error ?? null, entry: entry ?? null };
-    },
-    gitSync: (directory, action) => client.syncGit(directory, action),
+      strip(await client.createDirectory({ cwd: input.cwd, parentPath: input.parentPath, name: input.name })),
+    deleteEntry: async (input) => strip(await client.deleteEntry(input)),
+    getDirectorySuggestions: async (input) => strip(await client.getDirectorySuggestions(input)),
+    requestDownloadToken: async (cwd, path) => strip(await client.requestDownloadToken(cwd, path)),
+    gitClient: () => client,
     subscribeFile: async (input, onUpdate) => {
-      const subscription = await client.subscribeFile(input, (version) => onUpdate(version as FileVersion));
-      return { initial: subscription.initial as FileVersion, unsubscribe: () => subscription.unsubscribe() };
+      const subscription = await client.subscribeFile(input, onUpdate);
+      return { initial: subscription.initial, unsubscribe: () => subscription.unsubscribe() };
     },
     sendHeartbeat: (payload) => client.sendHeartbeat(payload),
     subscribeHeartbeatTick: (listener, intervalMs) => client.subscribeHeartbeatTick(listener, intervalMs),

@@ -9,7 +9,8 @@ import { isSettledPage } from "../cache/tail-store";
 import { memoryTailStorage } from "../cache/tail-storage";
 import type { Core } from "../core";
 import { createFixtureCore, FakeCallError, fixtureIds, fixtureLink, fixtureTransport, disposeFixtureCores } from "../fixtures";
-import { LINGERING_SESSIONS, type HostStore } from "./host-store";
+import { LINGERING_SESSIONS } from "./chat-holds";
+import type { HostStore } from "./host-store";
 import { AWAY_CHARS, MESSAGE_PAGE_SIZE, type SessionTimeline } from "./session-timeline";
 import type { MessageInfo, SessionInfo } from "../types";
 
@@ -43,7 +44,7 @@ test("a chat left while it runs stays live until the first change of the screens
   await until(() => running.state() === "ready", "the running chat");
   running.release();
   // Its events are the only copy of its reply so far: the timeline stays open, with its rows.
-  expect(host.heldSessions()).toEqual([fixtureIds.working]);
+  expect(host.chats.heldSessions()).toEqual([fixtureIds.working]);
   expect(host.timeline(fixtureIds.working)?.messages().length).toBeGreaterThan(0);
 
   // A chat left while idle stays resident (its newest page):
@@ -57,10 +58,10 @@ test("a chat left while it runs stays live until the first change of the screens
   // The run ends: the chat stays until the screens change, then closes.
   end(core, fixtureIds.working);
   await sleep(10);
-  expect(host.heldSessions()).toEqual([fixtureIds.working]);
+  expect(host.chats.heldSessions()).toEqual([fixtureIds.working]);
   const next = host.openSession(fixtureIds.idle);
   await sleep(10);
-  expect(host.heldSessions()).toEqual([]);
+  expect(host.chats.heldSessions()).toEqual([]);
   expect(host.timeline(fixtureIds.working)).toBeUndefined();
   next.release();
 });
@@ -76,11 +77,11 @@ test("a screen that opens a held chat takes it back with its rows, without a sec
   expect(again).toBe(first);
   expect(again.messages().length).toBeGreaterThan(0);
   await sleep(20);
-  expect(host.heldSessions()).toEqual([]);
+  expect(host.chats.heldSessions()).toEqual([]);
   expect(pageReads(core, fixtureIds.working)).toBe(before);
   // Left again while it still runs, it is held again.
   again.release();
-  expect(host.heldSessions()).toEqual([fixtureIds.working]);
+  expect(host.chats.heldSessions()).toEqual([fixtureIds.working]);
 });
 
 test("at most six chats left while they run stay live, and the oldest leaves first", async () => {
@@ -96,15 +97,15 @@ test("at most six chats left while they run stay live, and the oldest leaves fir
   }
   await sleep(10);
   // Leaving the seventh while it runs pushes out the first.
-  expect(host.heldSessions()).toEqual(running.slice(1));
+  expect(host.chats.heldSessions()).toEqual(running.slice(1));
   expect(host.timeline(running[0]!)).toBeUndefined();
 });
 
 test("a phone keeps its running root chats live, never subagents, at most six", async () => {
   const { core, host } = await phone();
-  await until(() => host.heldSessions().length === RUNNING_ROOTS.length, "the running chats held");
-  expect([...host.heldSessions()].sort()).toEqual([...RUNNING_ROOTS].sort());
-  expect(host.heldSessions()).not.toContain(fixtureIds.childRunning);
+  await until(() => host.chats.heldSessions().length === RUNNING_ROOTS.length, "the running chats held");
+  expect([...host.chats.heldSessions()].sort()).toEqual([...RUNNING_ROOTS].sort());
+  expect(host.chats.heldSessions()).not.toContain(fixtureIds.childRunning);
   // Each reads its newest page, so a switch to it shows its rows at once.
   await until(() => RUNNING_ROOTS.every((id) => host.timeline(id)?.state() === "ready"), "the held chats read");
   const withRows = [fixtureIds.working, fixtureIds.waitingRetry, fixtureIds.longTimeline];
@@ -113,36 +114,36 @@ test("a phone keeps its running root chats live, never subagents, at most six", 
   // A chat that starts running joins (its run moves it to the top of the sidebar); beyond six the
   // oldest held leaves.
   start(core, fixtureIds.idle);
-  await until(() => host.heldSessions().includes(fixtureIds.idle), "the chat that started");
-  expect(host.heldSessions()).toHaveLength(LINGERING_SESSIONS);
+  await until(() => host.chats.heldSessions().includes(fixtureIds.idle), "the chat that started");
+  expect(host.chats.heldSessions()).toHaveLength(LINGERING_SESSIONS);
   start(core, fixtureIds.done);
-  await until(() => host.heldSessions().includes(fixtureIds.done), "the second chat that started");
-  expect(host.heldSessions()).toHaveLength(LINGERING_SESSIONS);
-  expect(host.heldSessions()).toContain(fixtureIds.idle);
+  await until(() => host.chats.heldSessions().includes(fixtureIds.done), "the second chat that started");
+  expect(host.chats.heldSessions()).toHaveLength(LINGERING_SESSIONS);
+  expect(host.chats.heldSessions()).toContain(fixtureIds.idle);
   // The six newest running, which a change of the screens keeps as they are: the chat that ran
   // longest ago left.
   const newest = [...RUNNING_ROOTS, fixtureIds.idle, fixtureIds.done]
     .sort((left, right) => host.session(right)!.time.updated - host.session(left)!.time.updated)
     .slice(0, LINGERING_SESSIONS);
-  expect([...host.heldSessions()].sort()).toEqual([...newest].sort());
+  expect([...host.chats.heldSessions()].sort()).toEqual([...newest].sort());
   host.openSession(fixtureIds.readyToReview).release();
   await sleep(20);
-  expect([...host.heldSessions()].sort()).toEqual([...newest].sort());
+  expect([...host.chats.heldSessions()].sort()).toEqual([...newest].sort());
 });
 
 test("a phone under Low Data Mode or Data Saver keeps no running chat live until it is off", async () => {
   let reduced = true;
   const { core, host } = await phone({ reduced: () => reduced });
   await sleep(50);
-  expect(host.heldSessions()).toEqual([]);
+  expect(host.chats.heldSessions()).toEqual([]);
   // A chat left while it runs still stays, as everywhere.
   const left = host.openSession(fixtureIds.working);
   await until(() => left.state() === "ready", "the chat");
   left.release();
-  expect(host.heldSessions()).toEqual([fixtureIds.working]);
+  expect(host.chats.heldSessions()).toEqual([fixtureIds.working]);
   reduced = false;
   start(core, fixtureIds.idle);
-  await until(() => host.heldSessions().length === RUNNING_ROOTS.length + 1, "the running chats held");
+  await until(() => host.chats.heldSessions().length === RUNNING_ROOTS.length + 1, "the running chats held");
 });
 
 test("a held chat whose read fails is let go, and not held again until its run ends", async () => {
@@ -154,33 +155,33 @@ test("a held chat whose read fails is let go, and not held again until its run e
         return undefined;
       }),
   });
-  await until(() => host.heldSessions().length === RUNNING_ROOTS.length - 1, "the others held");
+  await until(() => host.chats.heldSessions().length === RUNNING_ROOTS.length - 1, "the others held");
   await sleep(50);
-  expect(host.heldSessions()).not.toContain(fixtureIds.working);
+  expect(host.chats.heldSessions()).not.toContain(fixtureIds.working);
   expect(host.timeline(fixtureIds.working)).toBeUndefined();
   fail = false;
   // Another chat starting looks at the running chats again: the refused one stays out.
   start(core, fixtureIds.idle);
-  await until(() => host.heldSessions().includes(fixtureIds.idle), "the chat that started");
-  expect(host.heldSessions()).not.toContain(fixtureIds.working);
+  await until(() => host.chats.heldSessions().includes(fixtureIds.idle), "the chat that started");
+  expect(host.chats.heldSessions()).not.toContain(fixtureIds.working);
   // Its run ends and a new one starts: it is held again.
   end(core, fixtureIds.working);
   await sleep(10);
   start(core, fixtureIds.working);
-  await until(() => host.heldSessions().includes(fixtureIds.working), "the chat held again");
+  await until(() => host.chats.heldSessions().includes(fixtureIds.working), "the chat held again");
 });
 
 test("a chat that starts running while the host is away is held once it is back", async () => {
   const { core, host } = await phone();
-  await until(() => host.heldSessions().length === RUNNING_ROOTS.length, "the running chats held");
+  await until(() => host.chats.heldSessions().length === RUNNING_ROOTS.length, "the running chats held");
   fixtureLink(core).setStatus("offline");
   start(core, fixtureIds.idle);
   await sleep(20);
-  expect(host.heldSessions()).not.toContain(fixtureIds.idle);
+  expect(host.chats.heldSessions()).not.toContain(fixtureIds.idle);
   // Statuses are unknown while it is away: nothing held leaves.
-  expect(host.heldSessions()).toHaveLength(RUNNING_ROOTS.length);
+  expect(host.chats.heldSessions()).toHaveLength(RUNNING_ROOTS.length);
   fixtureLink(core).setStatus("online");
-  await until(() => host.heldSessions().includes(fixtureIds.idle), "the chat that started meanwhile");
+  await until(() => host.chats.heldSessions().includes(fixtureIds.idle), "the chat that started meanwhile");
 });
 
 /** Opens the idle chat once, so its page is kept, and closes the app. */
@@ -386,7 +387,7 @@ test("a chat left with no screen keeps at most about 512 KB of messages, but alw
   expect(idsOf(run)).toEqual([...done, ...running.map((message) => message.id)]);
   run.release();
   await sleep(10);
-  expect(host.heldSessions()).toContain("ses_away_run");
+  expect(host.chats.heldSessions()).toContain("ses_away_run");
   expect(idsOf(run)).toEqual(running.map((message) => message.id));
 });
 test("the pages read into memory take at most WARM_CHARS together, newest first, and leave when a chat opens", async () => {
@@ -399,7 +400,7 @@ test("the pages read into memory take at most WARM_CHARS together, newest first,
     await until(() => timeline.state() === "ready", id);
     timeline.release();
     // Saved now: the saves of a chat's page are otherwise spaced out.
-    await first.host.flushTails();
+    await first.host.saved.flushTails();
     await until(() => storage.values.has(`opencode-tails:local:tail:${id}`), `the kept page of ${id}`);
   }
   first.core.dispose();
@@ -412,16 +413,16 @@ test("the pages read into memory take at most WARM_CHARS together, newest first,
 
   const { core, host } = await phone({ storage });
   await sleep(20);
-  host.warmStored(ids);
+  host.chats.warmStored(ids);
   await sleep(60);
   const updated = (id: string) => host.session(id)!.time.updated;
   const fit = Math.floor(WARM_CHARS / PAGE_CHARS);
   expect(fit).toBeLessThan(ids.length);
   // The newest chats first: the rest are read at their switch.
-  const taken = ids.filter((id) => host.takeWarmed(id, updated(id)) !== null);
+  const taken = ids.filter((id) => host.chats.takeWarmed(id, updated(id)) !== null);
   expect(taken).toEqual(ids.slice(0, fit));
   // A later call with the older chats only warms what fits again.
-  host.warmStored(ids.slice(fit));
+  host.chats.warmStored(ids.slice(fit));
   await sleep(60);
-  expect(ids.slice(fit).filter((id) => host.takeWarmed(id, updated(id)) !== null)).toEqual(ids.slice(fit, fit + fit));
+  expect(ids.slice(fit).filter((id) => host.chats.takeWarmed(id, updated(id)) !== null)).toEqual(ids.slice(fit, fit + fit));
 });

@@ -89,7 +89,7 @@ export interface HostEntry {
   hostname?: string;
   /**
    * When this host was first saved (ISO): the oldest host is the default of the sidebar surfaces
-   * (`entriesByAge`, `hostsByAge`). The local host is there from the first launch, so it reads as
+   * (`hostsByAge`). The local host is there from the first launch, so it reads as
    * the epoch (`LOCAL_HOST_CREATED_AT`). A merged host keeps the earliest; a host saved before
    * this field reads as the time it was loaded.
    */
@@ -265,9 +265,6 @@ export class HostRegistry {
   readonly entries: Accessor<HostEntry[]> = () =>
     this.includeLocal && !this.localRemovedSignal() ? [this.local(), ...this.remotes()] : this.remotes();
 
-  /** Every host, oldest first (tracked): the first is the default. */
-  readonly entriesByAge: Accessor<HostEntry[]> = () => sortHostsByAge(this.entries(), (entry) => entry);
-
   entry(id: string): HostEntry | undefined {
     return this.entries().find((entry) => entry.id === id);
   }
@@ -395,7 +392,7 @@ export class HostRegistry {
   /**
    * Removes a host from this device (the "Remove host" action; any host, the local one
    * too). Its label, appearance and clientId go with it. The local host stays removed until Add
-   * host reaches this machine's daemon again (`upsertHost`) or `restoreLocal()`.
+   * host reaches this machine's daemon again (`upsertHost`).
    */
   async removeHost(id: string): Promise<void> {
     await this.ready;
@@ -415,15 +412,6 @@ export class HostRegistry {
       await this.restoreRemovalMetadata(id, clientId, appearance);
       throw error;
     }
-    this.emit();
-  }
-
-  /** Shows the local host again after `removeHost("local")`. */
-  async restoreLocal(): Promise<void> {
-    await this.ready;
-    if (!this.localRemovedSignal()) return;
-    this.localRemovedSignal.set(false);
-    await this.save();
     this.emit();
   }
 

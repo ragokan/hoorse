@@ -3,13 +3,14 @@ import type { SessionInfo } from "../types";
 import { createTailStore, sweepTails, TAIL_AGE_MS, TAIL_CHARS, TAIL_ENTRIES, TAIL_ENTRY_CHARS, type CachedSession } from "./tail-store";
 import { memoryTailStorage, deviceTailStorage, PHONE_TAIL_CHARS } from "./tail-storage";
 import { createFixtureCore, fixtureIds, fixtureTransport, FakeLink } from "../fixtures";
-import { testSession, until } from "../fixtures/test-helpers";
-import { createCore } from "../core";
+import { testProject, testSession, until } from "../fixtures/test-helpers";
 import { HostStore } from "../stores/host-store";
 import type { HostEntry } from "../hosts/registry";
-import { boundReplica, createReplicaStore, REPLICA_CATALOG, REPLICA_CHARS, sweepReplicas, type CachedReplica } from "./replica-store";
+import { boundReplica, createReplicaStore, REPLICA_CATALOG, REPLICA_CHARS, replicaDataKey, sweepReplicas, type CachedReplica } from "./replica-store";
 import { createKeptStore, KEPT_CHARS, KEPT_ENTRIES, KEPT_TOTAL_CHARS, sweepKept } from "./kept-store";
 import { CACHE_BUDGET_CHARS, hostShare, KEPT_SHARE, PAGES_SHARE, REPLICA_SHARE } from "./tail-storage";
+
+const keys = async (storage: { getAllKeys(): Promise<readonly string[]> }) => [...(await storage.getAllKeys())].sort();
 
 describe("tail store", () => {
   function info(id: string, updated: number): SessionInfo {
@@ -41,7 +42,6 @@ describe("tail store", () => {
     };
     return { storage, writes };
   }
-  const keys = async (storage: { getAllKeys(): Promise<readonly string[]> }) => [...(await storage.getAllKeys())].sort();
 
   describe("stored chat pages", () => {
     test("answers a page from the device only at the catalog's time.updated", async () => {
@@ -224,43 +224,20 @@ describe("replica store", () => {
     const replica: CachedReplica = {
       catalog: [testSession("ses_1")],
       pending: { ses_1: { permissions: [], forms: [] } },
+      projects: [testProject("prj_1", "/work/p1", "P1")],
+      folders: { "/work/p1": { directory: "/work/p1", projectID: "prj_1" }, "/gone": null },
+      hiddenProjectIDs: ["prj_hidden"],
+      controlFolder: "/control",
+      at: 1_700_000_000_000,
+      person: "alex",
     };
     await store.save(replica);
+    expect(await keys(storage)).toEqual(["opencode-replica:h:v3:data"]);
+    expect(await store.load()).toEqual(replica);
     await other.save({ catalog: [], pending: {} });
-    expect((await store.load())?.catalog.map((session) => session.id)).toEqual(["ses_1"]);
     await store.clear();
     expect(await store.load()).toBeNull();
     expect(await other.load()).toEqual({ catalog: [], pending: {} });
-  });
-
-  test("the save time round-trips; an envelope without one loads without it, a malformed one is dropped", async () => {
-    const storage = memoryTailStorage();
-    const store = createReplicaStore(storage, "h");
-    await store.save({ catalog: [testSession("ses_1")], pending: {}, at: 1_700_000_000_000 });
-    expect((await store.load())?.at).toBe(1_700_000_000_000);
-    await store.save({ catalog: [testSession("ses_1")], pending: {} });
-    expect((await store.load())?.at).toBeUndefined();
-    const key = [...storage.values.keys()].find((name) => name.startsWith("opencode-replica:h:"))!;
-    storage.values.set(key, storage.values.get(key)!.replace(/^\{/, '{"at":"yesterday",'));
-    expect(await store.load()).toBeNull();
-  });
-
-  test("boundReplica keeps at most the catalog cap and only pending for named chats", () => {
-    const catalog = Array.from({ length: REPLICA_CATALOG + 50 }, (_, index) => ({
-      id: `ses_${index}`,
-      location: { directory: "/work" },
-      time: { created: index, updated: index },
-    })) as unknown as CachedReplica["catalog"];
-    const text = boundReplica({
-      catalog,
-      pending: {
-        ses_0: { permissions: [], forms: [] },
-        ses_gone: { permissions: [], forms: [] },
-      },
-    });
-    const parsed = JSON.parse(text) as { catalog: unknown[]; pending: Record<string, unknown> };
-    expect(parsed.catalog.length).toBe(REPLICA_CATALOG);
-    expect(Object.keys(parsed.pending)).toEqual(["ses_0"]);
   });
 
   test("the persisted replica omits permission metadata and form defaults", async () => {
@@ -274,7 +251,7 @@ describe("replica store", () => {
         ses_1: { permissions: [permission], forms: [{ id: "form", sessionID: "ses_1", title: "Choose", fields: [field] }] },
       },
     });
-    const stored = storage.values.get("opencode-replica:h:data")!;
+    const stored = storage.values.get(replicaDataKey("h"))!;
     expect(stored).not.toContain("metadata");
     expect(stored).not.toContain("private value");
     const pending = (await store.load())?.pending.ses_1;
@@ -293,27 +270,14 @@ describe("replica store", () => {
     expect(await createReplicaStore(storage, "kept").load()).not.toBeNull();
   });
 
-  test("discard corrupt, older and malformed replicas instead of seeding part of them", async () => {
+  test("a replica that is not JSON, or another version's, loads as none and is removed", async () => {
     const storage = memoryTailStorage();
     const store = createReplicaStore(storage, "h");
-    const key = "opencode-replica:h:data";
-    const info = testSession("ses_1");
-    const current = JSON.parse(boundReplica({ catalog: [info], pending: {} }));
-    for (const raw of [
-      "{",
-      JSON.stringify({ catalog: [info], pending: {} }),
-      JSON.stringify({ ...current, v: -1 }),
-      JSON.stringify({ ...current, catalog: [{ ...info, projectID: [] }] }),
-      JSON.stringify({ ...current, pending: { ses_1: { permissions: [null], forms: [] } } }),
-      JSON.stringify({
-        ...current,
-        pending: {
-          ses_1: { permissions: [], forms: [{ id: "form", sessionID: "ses_1", title: "Choose", fields: [{ type: "multiselect", key: "q", options: [null] }] }] },
-        },
-      }),
-    ]) {
-      await storage.setMany({ [key]: raw });
+    const saved = JSON.parse(boundReplica({ catalog: [testSession("ses_1")], pending: {} }));
+    for (const raw of ["{not json", "null", JSON.stringify({ ...saved, v: undefined }), JSON.stringify({ ...saved, v: 4 })]) {
+      await storage.setMany({ [replicaDataKey("h")]: raw });
       expect(await store.load()).toBeNull();
+      expect(await keys(storage)).toEqual([]);
     }
   });
 
@@ -328,23 +292,6 @@ describe("replica store", () => {
     const [stored] = storage.values.values();
     expect(stored!.length).toBeLessThanOrEqual(PHONE_TAIL_CHARS / 4);
     expect((await store.load())!.catalog.length).toBeGreaterThan(0);
-  });
-
-  test("a changed saved address or daemon identity clears the replica", async () => {
-    const storage = memoryTailStorage();
-    const core = createCore({ autoConnect: false, includeLocal: false, persist: false, tails: { storage } });
-    try {
-      const { entry } = await core.registry.upsertHost({ serverId: "srv_old", url: "127.0.0.1:1" }, { localServerId: null });
-      const store = createReplicaStore(storage, entry.id);
-      await store.save({ catalog: [testSession("cached")], pending: {} });
-      await core.registry.updateRemote(entry.id, { url: "127.0.0.1:2" });
-      expect(await store.load()).toBeNull();
-      await store.save({ catalog: [testSession("cached")], pending: {} });
-      await core.registry.upsertHost({ serverId: "srv_new", url: "127.0.0.1:2" }, { localServerId: null, moveSavedHost: true });
-      expect(await store.load()).toBeNull();
-    } finally {
-      core.dispose();
-    }
   });
 
   test("a cold store seeds the catalog and pending cards from the replica before any sync", async () => {

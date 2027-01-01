@@ -2,10 +2,11 @@
 // delegated child's question reads Working, a root's Needs You), pool usage limits, background
 // shells, Mark as done, and folder identities (missing folders hide quiet rows; another spelling
 // stays its own folder).
-import { findNode, readyFixtureCore, until } from "../fixtures/test-helpers";
+import { effect } from "nsh";
+import { findNode, readyFixtureCore, sleep, testSession, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
 import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS, disposeFixtureCores } from "../fixtures";
-import { buildSidebarFolders, buildSidebarProjects, createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
+import { buildSidebarFolders, buildSidebarProjects, createSidebarModel, nodeBucket, sessionTree } from "./sidebar";
 import { folderIdentityKey, sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
@@ -53,10 +54,10 @@ describe("question audience (native ancestry)", () => {
     expect(host.questionAudience(fixtureIds.childDone)).toBe(true);
     expect(host.sessionBucket(fixtureIds.childDone)).toBe("running");
     expect(host.sessionNeedsInput(fixtureIds.childDone)).toBe(false);
-    expect(host.sessionStatusModel(fixtureIds.childDone).bucket).toBe("running");
+    expect(host.sessionBucket(fixtureIds.childDone)).toBe("running");
     // A parent's row doesn't show its child's routed question as Needs You.
     const parent = findNode(sessionTree(core.hosts()), fixtureIds.parent)!;
-    expect(rollupBuckets(core.hosts(), [parent]).get(parent)).not.toBe("needs_input");
+    expect(nodeBucket(core.hosts(), parent)).not.toBe("needs_input");
     expect(fake.calls.some((call) => JSON.stringify(call).includes("question_audience"))).toBe(false);
 
     // A session the catalog doesn't hold keeps its questions as human input.
@@ -91,7 +92,7 @@ describe("usage limits", () => {
     expect(limit?.retryAt).toBeGreaterThanOrEqual(before + 60_000);
     expect(limit?.retryAt).toBeLessThanOrEqual(Date.now() + 60_000);
     expect(host.sessionBucket(fixtureIds.idle)).toBe("usage_limited");
-    expect(host.sessionStatusModel(fixtureIds.idle).bucket).toBe("usage_limited");
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("usage_limited");
 
     // The next execution clears it.
     await fake.streamTurn(fixtureIds.idle);
@@ -111,11 +112,11 @@ describe("background shells", () => {
     expect(host.runningJobs().map((job) => job.title)).toEqual(["bun run dev"]);
     expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
     // The badge model reads the same running job.
-    expect(host.sessionStatusModel(fixtureIds.idle).label).toBe("Waiting");
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
     // The session itself still allows Mark as done; its row is not quiet.
     expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
     const row = findNode(sessionTree(core.hosts()), fixtureIds.idle)!;
-    expect(rollupBuckets(core.hosts(), [row], "quietness").get(row)).toBe("waiting");
+    expect(nodeBucket(core.hosts(), row, "quietness")).toBe("waiting");
     fake.stopBackgroundShell(job);
     await until(() => host.runningJobs().length === 0, "the shell to stop");
     expect(host.sessionBucket(fixtureIds.idle)).toBe("idle");
@@ -133,7 +134,7 @@ describe("shell commands past five idle minutes", () => {
     const review = fixtureIds.readyToReview; // finished 25 minutes ago, unread
     fake.startBackgroundShell(review, "bun run dev");
     await until(() => host.sessionRunningJobs(review).length === 1, "the shell");
-    expect(host.sessionStatusModel(review).label).toBe("Ready to review");
+    expect(host.sessionBucket(review)).toBe("attention");
     expect(activityOf(host, review)).toBe("attention");
     expect(host.subtreeWorking(review)).toBe(false);
 
@@ -177,10 +178,7 @@ describe("shell commands past five idle minutes", () => {
     await until(() => host.sessionRunningJobs(childDone).length === 1, "the shell");
     await until(() => !host.subtreeWorking(parent), "the subtree to finish");
     // Read again after each change: a tree node keeps the session it was built from.
-    const bucket = () => {
-      const row = findNode(sessionTree(core.hosts()), parent)!;
-      return rollupBuckets(core.hosts(), [row]).get(row);
-    };
+    const bucket = () => nodeBucket(core.hosts(), findNode(sessionTree(core.hosts()), parent)!);
     expect(bucket()).toBe("attention");
     await host.markRead(parent);
     await until(() => bucket() === "waiting", "the read parent to wait");
@@ -296,14 +294,142 @@ describe("Mark as done", () => {
     const tree = sessionTree(core.hosts());
     const parent = findNode(tree, fixtureIds.parent)!;
     expect(host.canMarkDone(fixtureIds.parent)).toBe(true);
-    expect(rollupBuckets(core.hosts(), [parent], "quietness").get(parent)).toBe("waiting");
+    expect(nodeBucket(core.hosts(), parent, "quietness")).toBe("waiting");
     // The finished child is quiet: the parent's subtree minus the working child would be.
     const childDone = findNode(tree, fixtureIds.childDone)!;
-    expect(rollupBuckets(core.hosts(), [childDone], "quietness").get(childDone)).toBe("idle");
+    expect(nodeBucket(core.hosts(), childDone, "quietness")).toBe("idle");
+  });
+});
+
+describe("one host's statuses", () => {
+  test("stay the same object while nothing changed, and a change keeps every other session's row", async () => {
+    const { host } = await ready({ offlineHost: false });
+    await until(() => host.doneSupported() && host.sessionUsageLimit(fixtureIds.failed) !== undefined, "the statuses' reads");
+    const before = host.statuses.current();
+    expect(host.statuses.current()).toBe(before);
+    host.upsertSession({ ...host.session(fixtureIds.idle)!, title: "Renamed" });
+    const after = host.statuses.current();
+    expect(after).not.toBe(before);
+    const changed = [...after.rows].filter(([id, row]) => before.rows.get(id) !== row).map(([id]) => id);
+    // The running sessions are read again each time: their retry has no host-wide signal.
+    expect(changed.filter((id) => host.sessionStatus(id)?.type === "idle")).toEqual([fixtureIds.idle]);
+  });
+
+  test("a run's start and its end each change them once: the record read again after the event says the same", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const id = fixtureIds.readyToReview;
+    await sleep(100);
+    let changes = -1;
+    effect(() => void (host.sessions(), changes++));
+    let cost: number | undefined;
+    effect(() => void (cost = host.sessionCost(id)));
+    const reads = () => fake.calls.filter((call) => call.path === `/api/session/${id}`).length;
+    for (const [event, count] of [["session.execution.started", 1], ["session.execution.succeeded", 2]] as const) {
+      const before = reads();
+      fake.emit(event, { sessionID: id });
+      expect(changes).toBe(count);
+      // OpenCode's own `time.updated` is a few milliseconds off the event's, and the record knows what the run cost.
+      const record = fake.sessions.get(id)!;
+      const updated = record.time.updated - 4;
+      fake.sessions.set(id, { ...record, cost: count / 2, time: { ...record.time, updated } });
+      await until(() => reads() > before && host.session(id)?.time.updated === updated, "the record's read");
+      expect(changes).toBe(count);
+      expect(host.sessions().find((session) => session.id === id)?.time.updated).toBe(updated);
+      expect(cost).toBe(count / 2);
+    }
+
+    fake.sessions.set(id, { ...fake.sessions.get(id)!, title: "Renamed elsewhere" });
+    host.queueRefresh(id);
+    await until(() => host.session(id)?.title === "Renamed elsewhere", "a record that says something else");
+    expect(changes).toBe(3);
+  });
+
+  test("two rows that change places within the same second are told", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const [first, second] = [testSession("ses_first", { time: { created: 1, updated: NOW + 5400 } }), testSession("ses_second", { time: { created: 1, updated: NOW + 5000 } })];
+    for (const session of [first, second]) {
+      fake.sessions.set(session.id, session);
+      host.upsertSession(session);
+    }
+    let top: string[] = [];
+    effect(() => void (top = host.sessions().slice(0, 2).map((session) => session.id)));
+    expect(top).toEqual([first.id, second.id]);
+    fake.sessions.set(second.id, { ...second, time: { created: 1, updated: NOW + 5900 } });
+    host.queueRefresh(second.id);
+    await until(() => host.session(second.id)?.time.updated === NOW + 5900, "the record's read");
+    expect(top).toEqual([second.id, first.id]);
+  });
+
+  test("a row read through a tree taken before its session changed keeps the session's status now", async () => {
+    const { host } = await ready({ offlineHost: false });
+    const id = fixtureIds.readyToReview;
+    const before = findNode(host.statuses.tree(), id)!;
+    const session = host.session(id)!;
+    host.upsertSession({ ...session, time: { ...session.time, viewed: session.time.idle! + 1 } });
+    const statuses = host.statuses.current();
+    expect(statuses.bucket(before)).toBe("idle");
+    expect(statuses.bucket(findNode(host.statuses.tree(), id)!)).toBe("idle");
+  });
+  test("a child whose parent leaves the catalog counts its own unread, though its record did not change", async () => {
+    const { host } = await ready({ offlineHost: false });
+    const { parent } = fixtureIds;
+    const child = testSession("ses_left", { parentID: parent, time: { created: 1, updated: NOW, idle: NOW } });
+    host.upsertSession(child);
+    const activity = () => host.settledActivities([host.session(child.id)!])[0];
+    expect(activity()).toBe(null);
+    await host.deleteSession(parent);
+    expect(activity()).toBe("attention");
+  });
+});
+
+describe("a session's cost", () => {
+  const usage = (cost: number) => ({ sessionID: fixtureIds.working, cost, tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } } });
+
+  test("follows usage events without waking anything that reads the sessions, and a read of the record", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const model = createSidebarModel(core);
+    const costs: (number | undefined)[] = [];
+    let sidebar = 0;
+    effect(() => void costs.push(host.sessionCost(fixtureIds.working)));
+    effect(() => {
+      host.sessions();
+      model.statusGroups();
+      host.settledActivities();
+      sidebar++;
+    });
+    const timeline = host.openSession(fixtureIds.working);
+    await until(() => timeline.state() === "ready", "the chat");
+    let stream = 0;
+    effect(() => void (timeline.stream(), stream++));
+    await sleep(100);
+    const before = { sidebar, stream };
+    fake.emit("session.usage.updated", usage(1.5));
+    fake.emit("session.usage.updated", usage(2.25));
+    expect(costs.slice(-2)).toEqual([1.5, 2.25]);
+    expect({ sidebar, stream }).toEqual(before);
+
+    fake.sessions.set(fixtureIds.working, { ...fake.sessions.get(fixtureIds.working)!, cost: 3 });
+    host.queueRefresh(fixtureIds.working);
+    await until(() => host.sessionCost(fixtureIds.working) === 3, "the record's read");
+    timeline.release();
   });
 });
 
 describe("sidebar model", () => {
+  test("Mark as done leaves out a session the list does not show: its project is hidden", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    await until(() => host.doneSupported(), "the done marks");
+    const model = createSidebarModel(core);
+    const node = () => findNode(model.tree(), fixtureIds.idle)!;
+    await until(() => model.canMarkDone(node()), "the row");
+    const project = model.allProjects().find((entry) => entry.nodes.some((row) => row.session.id === fixtureIds.idle))!;
+    await host.hideProject(project.id);
+    expect(model.canMarkDone(node())).toBe(false);
+  });
+
   test("Mark as done needs a quiet row and subtree; missing folders drop quiet rows", async () => {
     const { core, host } = await ready({ offlineHost: false });
     await until(() => host.doneSupported(), "the done marks");
@@ -313,7 +439,6 @@ describe("sidebar model", () => {
     }).find((node) => node.session.id === id);
     await until(() => row(fixtureIds.idle) !== undefined, "the rows");
     expect(model.canMarkDone(row(fixtureIds.idle)!)).toBe(true);
-    expect(model.quietness(row(fixtureIds.parent)!)).toBe("waiting");
     expect(model.canMarkDone(row(fixtureIds.parent)!)).toBe(false);
     expect(model.canMarkDone(row(fixtureIds.working)!)).toBe(false);
     fixtureTransport(core).setFolderMissing(FOLDERS.notes);

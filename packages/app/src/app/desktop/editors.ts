@@ -3,7 +3,7 @@
 // command, the tool in its app bundle, then LaunchServices (`open -b <bundle id>`), which finds the app
 // wherever it is installed but carries no line; only when all fail does "Zed isn't installed" show.
 //
-// NSH differences (README "Open in editor"):
+// NSH differences:
 // - Commands run only when nsh.json `process.execute` grants them by exact name or path. It grants
 //   `zed`, the /Applications Zed bundle tool and `open`; `~/Applications/<bundle tool>` and a
 //   tool found on the login shell's PATH name places a grant can't, so those candidates run through the

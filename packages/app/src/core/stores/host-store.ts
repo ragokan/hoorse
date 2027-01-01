@@ -3,14 +3,17 @@
 // every action. Reads the catalog (sessions + active + sessions.pending.list; projects.list
 // folded; hidden; info) and applies the discovery-tier events. Also holds the app's
 // per-session status inputs beyond the catalog: question audiences (native ancestry), usage
-// limits, running jobs, folder identities, and whether the host is this Mac's daemon.
+// limits, running jobs, folder identities, and whether the host is this Mac's daemon. The open chats are in
+// chat-holds.ts, what the device keeps between launches in saved-catalog.ts, the statuses in host-status.ts.
 import { batch, signal, untracked, type Accessor } from "nsh";
 import type { FormCancelled, FormReplied } from "@opencode/client";
 import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
 import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
+import { sameValue } from "../same-value";
 import { ApiError, OpenCodeApi, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
+import { HostStatuses } from "./host-status";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
 import { createDevicesApi, type DevicesApi } from "./devices";
@@ -31,13 +34,11 @@ import {
 import type {
   AgentAttachment,
   CatalogProject,
-  CommandInfo,
   FormAnswer,
   FsEntry,
   InboxDelivery,
   PermissionRule,
   SkillAttachment,
-  SkillInfo,
   FormInfo,
   InboxItem,
   MessageInfo,
@@ -66,22 +67,15 @@ import {
   canMarkSessionDone,
   nodeNeedsInput,
   nodeOwnBucket,
-  nodeOwnStatusModel,
   sessionAnnotation,
   sessionDoneStay,
   sessionIsDone as isDone,
-  sessionStatusModel,
   sessionActivity,
   jobsSource,
-  settleActivities,
-  subtreesWorking,
-  withDescendants,
   type ActivityState,
   type QuestionAudience,
   type SessionUsageLimit,
-  type SettlingActivity,
   type StatusBucket,
-  type StatusModel,
   type StatusSources,
 } from "../model/status";
 import { chooseProject, projectOptions, retainProjectIcons } from "../model/projects";
@@ -105,7 +99,7 @@ import {
   homeFromTildeSearch,
   joinDirectoryPath,
 } from "../model/add-project";
-import { archivedSessions, type SessionNode, type SidebarFolderIdentity } from "../model/tree";
+import { archivedSessions, sameFolderIdentity, type SessionNode, type SidebarFolderIdentity } from "../model/tree";
 import {
   FORK_REPLY_UNAVAILABLE,
   ForkTranscriptError,
@@ -132,25 +126,15 @@ import { SessionTodos, todoScanSlot, type TodoScanSlot } from "./session-todos";
 import type { Page } from "../api";
 import { findProjectByID, foldWorktreeProjects, hasProjectID } from "../client/opencode/project-worktrees";
 import { buildSessionNotification, sessionAssistantPreview, type SessionAttention } from "../notifications";
-import { SessionTimeline } from "./session-timeline";
-import { CACHE_MESSAGES, CACHE_SAVE_INTERVAL_MS, CACHE_SAVE_QUIET_MS, isSettledPage, type CachedSession, type TailStore } from "../cache/tail-store";
-import type { CachedReplica, ReplicaStore } from "../cache/replica-store";
-import type { KeptStore } from "../cache/kept-store";
-import { createRootPreload, preloadEnvironment, WARM_CHARS, WARM_ROOTS, type PreloadEnvironment, type PreloadHost } from "../cache/preload";
+import type { PreloadEnvironment } from "../cache/preload";
+import { ChatHolds } from "./chat-holds";
+import { SavedCatalog, type SavedStores } from "./saved-catalog";
+import type { SessionTimeline } from "./session-timeline";
 import { FolderCatalog } from "./catalog-store";
 import { COMMAND_CATALOG_EVENTS, CommandCatalog } from "./command-catalog";
 import { createFilesApi, createGitApi, escapeExplorerPath, type FilesApi, type GitApi } from "./services";
 
 export type HostPhase = "disconnected" | "syncing" | "ready" | "error";
-
-/**
- * Running sessions no screen holds that stay live (opencode/index.ts `LINGERING_SESSIONS`, six):
- * left while they run, and on a phone the running root chats (`lingerLeft`).
- */
-export const LINGERING_SESSIONS = 6;
-
-/** Just-left idle chats kept resident, trimmed (`SessionTimeline.setAway`), oldest first. */
-export const RESIDENT_SESSIONS = 6;
 
 /** The plugin's hidden projects (`projects.hidden.list` / `projects.hide`): ids and a revision. */
 export interface HiddenProjectList {
@@ -170,6 +154,9 @@ interface PendingDone {
 }
 
 const PROJECTS_PLUGIN_DEADLINE_MS = 1500;
+/** A reconnect with the last full read older than this reads everything again, this long after the stream resumed. */
+export const FULL_READ_AGE_MS = 10 * 60_000;
+export const FULL_READ_DELAY_MS = 2000;
 /** How long sidebar rows wait for their folder's identity before showing anyway. */
 export const FOLDER_HOLD_MS = 5000;
 /**
@@ -187,6 +174,31 @@ export type RunningJob = JobInfo;
 interface FolderEntry {
   /** undefined: the read failed (not proof of anything). */
   identity: SidebarFolderIdentity | null | undefined;
+}
+
+/** Whether a record read again says what the held one does, but for what it cost so far and the moment the host wrote it. */
+function saysTheSame(held: SessionInfo | undefined, read: SessionInfo): boolean {
+  if (!held || Math.abs(held.time.updated - read.time.updated) > 1000) return false;
+  const { cost, tokens, time } = read;
+  return sameValue({ ...held, cost, tokens, time: { ...held.time, updated: time.updated } }, read);
+}
+
+/** The events that change a chat's pending permissions or questions. A run's end drops the permissions it asked for. */
+const INPUT_EVENTS: ReadonlySet<string> = new Set([
+  "permission.asked",
+  "permission.replied",
+  "form.created",
+  "form.replied",
+  "form.cancelled",
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+  "session.deleted",
+]);
+
+interface InputMap<V> {
+  (): ReadonlyMap<string, readonly V[]>;
+  set(value: ReadonlyMap<string, readonly V[]>): void;
 }
 
 function emptyMap<K, V>(): ReadonlyMap<K, V> {
@@ -230,7 +242,6 @@ export class HostStore {
   private readonly projectsSignal = signal<readonly CatalogProject[]>([]);
   private readonly hiddenSignal = signal<readonly string[]>([]);
   /** Whether the hidden projects hold an answer (a read's or the replica's), not the empty start: only an answer is saved. */
-  private hiddenKnown = false;
   private readonly controlFolderSignal = signal<string | null>(null);
   private readonly marks = signal<(MarkVersion & { rows: ReadonlyMap<string, MarkRow> }) | null>(null);
   private readonly marksReady = signal(false);
@@ -243,7 +254,6 @@ export class HostStore {
   private readonly phaseSignal = signal<HostPhase>("disconnected");
   private readonly errorSignal = signal<string | null>(null);
   private readonly archivedSignal = signal<readonly SessionInfo[] | undefined>(undefined);
-  private readonly timelinesVersion = signal(0);
   private readonly knownServerIdSignal = signal<string | null>(null);
   private readonly usageSignal = signal<ReadonlyMap<string, { boundary: string; value: SessionUsageLimit | null | undefined }>>(
     emptyMap(),
@@ -260,7 +270,7 @@ export class HostStore {
   private readonly folderStaged = new Map<string, FolderEntry>();
   private readonly folderRequestedAt = new Map<string, number>();
   /** The sync sequence that last requested each folder, so refreshFolders skips a read already in flight. */
-  private readonly folderRequestedSeq = new Map<string, number>();
+  private readonly folderRequestedFor = new Map<string, AbortController>();
   private readonly folderHoldTick = signal(0);
   private folderHoldTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly tunnelSignal = signal<EventsTunnelState | null>(null);
@@ -274,16 +284,7 @@ export class HostStore {
   noteOpenCodeUnavailable(sessionID: string, error: unknown): void {
     const current = untracked(this.unavailableSignal);
     if (error === null ? !current.has(sessionID) : current.get(sessionID) === error) return;
-    // A failed timeline with no screen should not be retained by the idle history cache.
-    const holder = this.timelines.get(sessionID);
-    if (error !== null && holder?.refs === 0 && this.resident.delete(sessionID)) {
-      this.closeTimeline(sessionID, holder);
-      return;
-    }
-    if (error !== null && this.lingering.has(sessionID) && !this.screenHeld(sessionID)) {
-      this.noteReadFailure(sessionID, error);
-      return;
-    }
+    if (error !== null && this.chats.dropUnread(sessionID, error)) return;
     const next = new Map(current);
     if (error === null) next.delete(sessionID);
     else next.set(sessionID, error);
@@ -298,25 +299,32 @@ export class HostStore {
     hidden: null,
   });
 
-  private readonly timelines = new Map<string, { timeline: SessionTimeline; refs: number }>();
-  /**
-   * Each open session's page budget (the app store's `pageLimits`): it
-   * halves on the tunnel's `too_large` and lasts while the session's timeline is open.
-   */
-  private readonly pageLimits = new Map<string, number>();
+  /** The open chats: the ones screens hold, and the ones kept for the next switch. */
+  readonly chats = new ChatHolds(this, { sessions: this.sessionsSignal, active: this.activeSignal, unavailable: this.unavailableSignal });
   /**
    * A page of a session's messages as the app reads it (`readPage`): through the
    * session's budget, and from `sessions.message_index` when a single message is too large.
    */
   readonly readMessagePage: ReadMessagePage = createMessagePageReader(
     (request, signal) => this.listMessagePage(request, signal),
-    this.pageLimits,
+    this.chats.pageLimits,
     (input, signal) => this.api.messageIndex(input, signal),
   );
   private readonly catalogs = new Map<string, FolderCatalog>();
   private readonly commandCatalogs = new Map<string, CommandCatalog>();
   private readonly stops: (() => void)[] = [];
-  private syncSeq = 0;
+  /** The catalog snapshot read last started; aborted when a newer one, or another host identity, takes its place. */
+  private syncReads = new AbortController();
+  /**
+   * What the catalog waits for: each read that is out, or failed, by what it reads. Only with none left, and a full
+   * read done, is the catalog whole, and the events a reconnect replays make it current (`onFrame`).
+   */
+  private readonly openReads = new Map<string, Promise<unknown>>();
+  /** When the last full read (`sync`) ended; null while one is out or was cut off. */
+  private fullReadAt: number | null = null;
+  private fullReadTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Per archive read that is out, the sessions changed since it was asked. */
+  private readonly archiveReads = new Set<Set<string>>();
   /** Sessions events touched while the catalog snapshot read is in flight (null outside it): re-read as it lands. */
   private touched: Set<string> | null = null;
   /**
@@ -326,36 +334,19 @@ export class HostStore {
    * one at the held revision or newer replaces it. Dropped as it lapses, with the session, and with the host's cache.
    */
   private readonly annotationHolds = new Map<string, { rev: number; until: number }>();
-  /** Sessions an event touched since the pending-inputs read started; its late answer must not overwrite them. */
-  private pendingGuard: Set<string> | null = null;
+  /** The events that changed a session's inputs (`INPUT_EVENTS`), counted: how many, and by session the latest one. */
+  private inputEventCount = 0;
+  private readonly inputEvents = new Map<string, number>();
   private refreshQueue = new Set<string>();
+  /** The newest read of each record, and of the running chats, while it is out. */
+  private readonly recordReads = new Map<string, Promise<unknown>>();
+  private activeRead: Promise<unknown> | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private projectsTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The newest projects read; a late plugin answer from an older read is ignored. */
+  /** The newest projects read, and the newest one that was shown (`refreshProjects`). */
   private projectsReadGeneration = 0;
+  private projectsPublished = 0;
   private disposed = false;
-  /**
-   * The chat pages this device keeps for the host (cache/tail-store.ts), or null where nothing is
-   * kept (fixtures, a Core that doesn't persist).
-   */
-  readonly tails: TailStore | null;
-  /**
-   * The cold-start replica (cache/replica-store.ts): the last synced catalog and pending cards,
-   * seeded before the first sync so a cold start shows them offline, or null where nothing is kept.
-   */
-  readonly replica: ReplicaStore | null;
-  /** The small values kept for an offline launch (cache/kept-store.ts), or null where nothing is kept. */
-  private readonly keptStore: KeptStore | null;
-  /**
-   * Who the host's answers are for (Trustme: the signed-in person), once known. What the device kept for another
-   * person is dropped, so one person's cache is never shown to the next (`setPerson`).
-   */
-  private person: string | undefined;
-  /** The person the stored replica was saved for, as loaded. */
-  private cachePerson: string | undefined;
-  private readonly cacheDropped = new Set<() => void>();
-  /** Whether a real catalog sync has landed (the replica seed stops applying then). */
-  private catalogSynced = false;
   /** Whether `session.active` has been read since the connection or its stream last changed. */
   private readonly activeReadSignal = signal(false);
   /**
@@ -364,66 +355,48 @@ export class HostStore {
    * read that empties it also publishes a new active set.
    */
   private readonly reportedRuns = new Set<string>();
-  private replicaInvalidated = false;
-  private replicaSeed: CachedReplica | null = null;
-  private replicaTimer: ReturnType<typeof setTimeout> | undefined;
-  private replicaSavedAt = 0;
-  /** The catalog changed in a way the next sync replaces anyway: written when the app hides or closes. */
-  private replicaStale = false;
   /** The session IDs of creates that got no answer, by what was asked (`createSession`). */
   private readonly unanswered = new Map<string, string>();
-  /**
-   * When the data shown was last known current (tracked): the replica's save time at a cold start, then the moment
-   * the host went away, so an offline note can say how old it is. Null until a replica or a sync gives one.
-   */
-  private readonly updatedAtSignal = signal<number | null>(null);
-  /** Open chats whose newest page changed since the last save. */
-  private tailDirty = new Set<SessionTimeline>();
-  private tailTimer: ReturnType<typeof setTimeout> | undefined;
-  private tailSavedAt = 0;
-  private preload: { pull(): void; dispose(): void } | null = null;
-  private preloadEnv: PreloadEnvironment = preloadEnvironment;
-  private readonly preloadListeners = new Set<() => void>();
-  private readonly screenReadListeners = new Set<() => void>();
-  /**
-   * Running sessions no screen holds, oldest first, each with the timeline this store keeps open for
-   * it (opencode/index.ts `lingering`): its events are the only copy of its reply so far.
-   */
-  private readonly lingering = new Map<string, SessionTimeline>();
-  /** Idle chats a screen just left, kept resident (whole loaded range) up to `RESIDENT_SESSIONS`. */
-  private readonly resident = new Map<string, SessionTimeline>();
-  /** Running root chats let go because their read failed: not held again until their run ends. */
-  private readonly refusedRunning = new Set<string>();
-  /** What `holdRunning` last looked at, so a frame that changed neither skips it. */
-  private runningSeen: { sessions: unknown; active: unknown; reduced: boolean; ready: boolean } | null = null;
-  /** The stored pages of the chats a switch is likely to open next, read into memory (`warmStored`). */
-  private warmed = new Map<string, CachedSession>();
-  private readonly warming = new Set<string>();
+  /** What this device keeps of the host for the next launch. */
+  readonly saved: SavedCatalog;
 
   constructor(
     readonly id: string,
     readonly entry: Accessor<HostEntry>,
     readonly link: HostLink,
-    options: { tails?: TailStore | null; replica?: ReplicaStore | null; kept?: KeptStore | null } = {},
+    stores: SavedStores = {},
   ) {
-    this.tails = options.tails ?? null;
-    this.replica = options.replica ?? null;
-    this.keptStore = options.kept ?? null;
+    this.saved = new SavedCatalog(
+      this,
+      {
+        sessions: this.sessionsSignal,
+        permissions: this.permissionsSignal,
+        forms: this.formsSignal,
+        projects: this.projectsSignal,
+        hidden: this.hiddenSignal,
+        controlFolder: this.controlFolderSignal,
+        folders: this.foldersSignal,
+        answered: this.foldersAnsweredSignal,
+        readErrors: this.projectReadErrors,
+      },
+      stores,
+    );
     this.api = new OpenCodeApi(link.transport);
     // Revalidated reads keep their answers with the kept values, so they follow the same person and clear rules.
-    if (this.keptStore) this.api.keepAnswers({ load: (name) => this.kept<KeptAnswer>(name), save: (name, answer) => this.keep(name, answer) });
+    if (stores.kept) this.api.keepAnswers({ load: (name) => this.kept<KeptAnswer>(name), save: (name, answer) => this.keep(name, answer) });
     this.events = new EventHub(() => link.transport);
     this.poolResumes = new PoolResumeReads(this);
+    this.statuses = new HostStatuses(this);
     this.files = createFilesApi(link.transport);
     this.git = createGitApi(this.api, this.events, link.transport);
     this.devices = createDevicesApi(link);
     this.stops.push(this.events.subscribe((frame) => this.onFrame(frame)));
     this.stops.push(link.onStatus((status) => this.onStatus(status)));
     // The preload looks again at every frame and status change (it coalesces them).
-    this.stops.push(this.events.subscribe(() => this.notifyPreload()));
-    this.stops.push(link.onStatus(() => this.notifyPreload()));
+    this.stops.push(this.events.subscribe(() => this.chats.notifyPreload()));
+    this.stops.push(link.onStatus(() => this.chats.notifyPreload()));
     this.events.start();
-    if (this.replica) void this.loadReplica();
+    void this.saved.load();
     if (link.status() === "online") this.onStatus("online");
   }
 
@@ -433,32 +406,24 @@ export class HostStore {
   }
 
   dispose() {
-    // Quitting or removing the host: the open chats' pages are saved now (a removal clears them after).
-    void this.flushTails();
-    void this.flushReplica();
-    this.preload?.dispose();
-    this.preload = null;
+    this.saved.dispose();
     this.disposed = true;
-    this.lingering.clear();
-    this.resident.clear();
-    this.warmed.clear();
+    this.chats.dispose();
     this.annotationHolds.clear();
     for (const check of this.permissionChecks.values()) check.abort();
     this.permissionChecks.clear();
     clearTimeout(this.refreshTimer);
     clearTimeout(this.projectsTimer);
+    clearTimeout(this.fullReadTimer);
     clearTimeout(this.folderHoldTimer);
     this.marksRead?.abort();
+    this.syncReads.abort();
     this.stopTunnel?.();
     this.stopTunnel = null;
     for (const stop of this.stops.splice(0)) stop();
-    for (const { timeline } of this.timelines.values()) timeline.dispose();
     for (const jobs of this.jobReads.values()) jobs.dispose();
     for (const todos of this.todoReads.values()) todos.dispose();
     for (const usage of this.windowReads.values()) usage.dispose();
-    this.timelines.clear();
-    this.timelineRevisionSignals.clear();
-    this.pageLimits.clear();
     this.catalogs.clear();
     this.commandCatalogs.clear();
     this.poolResumes.dispose();
@@ -468,8 +433,8 @@ export class HostStore {
   // ---- reads (all tracked) ----
 
   readonly phase: Accessor<HostPhase> = () => this.phaseSignal();
-  /** When the data shown was last known current, or null (tracked; see `updatedAtSignal`). */
-  readonly updatedAt: Accessor<number | null> = () => this.updatedAtSignal();
+  /** When the data shown was last known current, or null (tracked; `SavedCatalog.updatedAt`). */
+  readonly updatedAt: Accessor<number | null> = () => this.saved.updatedAt();
   readonly error: Accessor<string | null> = () => this.errorSignal();
   readonly connected: Accessor<boolean> = () => this.link.status() === "online";
   /**
@@ -489,561 +454,61 @@ export class HostStore {
   /** The app went behind or came to the front (`core.setAppState`, an `AppStateTarget` as the link is). */
   setVisible(visible: boolean): void {
     if (this.visibleSignal() !== visible) this.visibleSignal.set(visible);
-    // Saves are spaced while a stream runs; a hidden app may be closed before the next one.
-    if (!visible) void this.flushTails();
-    if (!visible && (this.replicaTimer !== undefined || this.replicaStale)) void this.flushReplica();
-    this.notifyPreload();
+    if (!visible) this.saved.appHidden();
+    this.chats.notifyPreload();
   }
 
-  /**
-   * Keeps the newest page of the host's 20 newest main chats while the app is idle (cache/preload.ts;
-   * the phones, core.ts). No-op without a tail store or when already running.
-   */
-  startPreload(env: PreloadEnvironment = preloadEnvironment): void {
-    if (!this.tails || this.preload || this.disposed) return;
-    // `stored` reads the index: open it now.
-    void this.tails.open().catch(() => {});
-    this.preloadEnv = env;
-    this.preload = createRootPreload(this.preloadHost(), env);
-    this.queueHoldRunning();
+  // ---- open chats (chat-holds.ts) and what the device keeps (saved-catalog.ts), documented there ----
+
+  openSession(sessionID: string): SessionTimeline {
+    // Its agent, model and permission rules: a change made elsewhere is told to the clients that have the chat open.
+    if (untracked(() => this.connected() && this.session(sessionID))) this.queueRefresh(sessionID);
+    return this.chats.openSession(sessionID);
   }
 
-  private notifyPreload() {
-    for (const listener of [...this.preloadListeners]) listener();
-    // The running root chats a phone holds follow the same changes (`holdRunning`).
-    this.queueHoldRunning();
+  timeline(sessionID: string): SessionTimeline | undefined {
+    return this.chats.timeline(sessionID);
   }
 
-  /**
-   * A phone's sidebar opened (opencode/index.ts `pullRoots`): read the newest root chats that
-   * changed (`pull` in cache/preload.ts), and the stored pages of the newest `WARM_ROOTS` into memory
-   * (`warmStored`), so a switch to one shows its rows in its first frame. No-op off the phones.
-   */
+  startPreload(env?: PreloadEnvironment): void {
+    this.chats.startPreload(env);
+  }
+
   pullRoots(): void {
-    if (!this.preload || this.disposed) return;
-    this.preload.pull();
-    this.warmStored(
-      untracked(() => this.rootChats())
-        .slice(0, WARM_ROOTS)
-        .map((info) => info.id),
-    );
+    this.chats.pullRoots();
   }
 
-  /**
-   * The sidebar's own chats, newest first: no subagents, archived chats or Side chats, which the sidebar
-   * lists under their owners. What the preload reads, the sidebar's pull warms and a phone keeps live
-   * while they run.
-   */
-  private rootChats(): SessionInfo[] {
-    const sideChats = this.sideChatOwners();
-    return this.sessions().filter((info) => !info.parentID && !info.time.archived && !sideChats.has(info.id));
-  }
-
-  /**
-   * Reads the stored pages of the chats a switch is likely to open next into memory
-   * (`warmStored`): a switch to one shows them in its first frame
-   * (`takeWarmed`). Read at the switch, the page came after the screen's first frame. Only pages
-   * stored at the chat's current `time.updated`, of chats not already open; a page leaves memory
-   * when a later call doesn't name its chat. The pages take at most `WARM_CHARS` together, newest
-   * first: a chat whose page would pass it is read at its switch, as before. (A chat that opens
-   * leaves the set at once, `takeWarmed`, so no open chat is ever in it.)
-   */
-  warmStored(ids: readonly string[]): void {
-    const tails = this.tails;
-    if (!tails || this.disposed) return;
-    let chars = 0;
-    const keep = ids.filter((id) => {
-      const size = tails.size(id) ?? 0;
-      if (chars + size > WARM_CHARS) return false;
-      chars += size;
-      return true;
-    });
-    this.warmed = new Map([...this.warmed].filter(([id]) => keep.includes(id)));
-    for (const id of keep) {
-      const updated = untracked(() => this.session(id))?.time.updated;
-      if (
-        updated === undefined ||
-        this.timelines.has(id) ||
-        this.warming.has(id) ||
-        this.warmed.get(id)?.info.time.updated === updated ||
-        tails.stored(id) !== updated
-      )
-        continue;
-      this.warming.add(id);
-      void tails
-        .get(id, updated)
-        .then(
-          (kept) => {
-            if (kept && !this.disposed && !this.timelines.has(id)) this.warmed.set(id, kept);
-          },
-          // Unreadable: the switch reads it again, and reports nothing either.
-          () => {},
-        )
-        .finally(() => this.warming.delete(id));
-    }
-  }
-
-  /** The page `warmStored` read for the chat, taken out of memory, when it was stored at `updated` (`seedKept`). */
-  takeWarmed(sessionID: string, updated: number): CachedSession | null {
-    const kept = this.warmed.get(sessionID);
-    this.warmed.delete(sessionID);
-    return kept?.info.time.updated === updated ? kept : null;
-  }
-
-  /**
-   * Whether opening the chat shows rows at once (upstream-adapter.ts `showsAtOnce`): it is open with
-   * messages (on a screen, held live or being warmed), or it is settled with a page kept in memory or
-   * stored at its catalog entry's `time.updated`. A phone's drawer stays over a switch to such a chat
-   * until its rows show (the sidebar's `holdMobileDrawerUntilShown`).
-   */
   showsAtOnce(sessionID: string): boolean {
-    return untracked(() => {
-      const open = this.timelines.get(sessionID)?.timeline;
-      if (open && open.messages().length > 0) return true;
-      const updated = this.session(sessionID)?.time.updated;
-      if (updated === undefined || this.activeSignal().has(sessionID)) return false;
-      const kept = this.warmed.get(sessionID);
-      // A stored page shows once `seedKept` has read it, which the drawer's hold covers.
-      if (!kept) return this.tails?.stored(sessionID) === updated;
-      return kept.messages.length > 0 && kept.info.time.updated === updated && isSettledPage(kept.messages);
-    });
+    return this.chats.showsAtOnce(sessionID);
   }
 
-  // ---- running sessions kept live (opencode/index.ts `lingerLeft`, `holdRunning`) ----
-
-   /**
-    * The running root chats a phone keeps live, newest first, at most `LINGERING_SESSIONS`
-    * (index.ts `runningRoots`): the sidebar's own chats,
-    * never subagents. None off the phones (no preload) or under Low Data Mode or Data Saver, and none
-    * whose held read failed until its run ends (`refusedRunning`).
-    */
-  private runningRoots(): string[] {
-    // While the host is away a status is unknown: the chats that started running meanwhile join once it is back.
-    if (!this.preload || this.preloadEnv.reducedData() || !this.connected()) return [];
-    const active = this.activeSignal();
-    return this.rootChats()
-      .filter((info) => active.has(info.id) && !this.refusedRunning.has(info.id) && !this.events.isSessionRemoved(info.id))
-      .slice(0, LINGERING_SESSIONS)
-      .map((info) => info.id);
-  }
-
-  /** A screen (or a row's warm) holds the session's timeline: refs beyond the one this store keeps. */
-  private screenHeld(sessionID: string): boolean {
-    const entry = this.timelines.get(sessionID);
-    return !!entry && entry.refs > (this.lingering.has(sessionID) ? 1 : 0);
-  }
-
-  /** A left session stays live while it runs (index.ts `lingerLeft`): known, not deleted, not idle. */
-  private runsLeft(sessionID: string): boolean {
-    if (this.events.isSessionRemoved(sessionID)) return false;
-    const type = this.sessionStatus(sessionID)?.type;
-    return type !== undefined && type !== "idle";
-  }
-
-  private forgetEndedRefusals() {
-    for (const id of this.refusedRunning) if (this.sessionStatus(id)?.type === "idle") this.refusedRunning.delete(id);
-  }
-
-  /** A change of what the screens hold (`select`): the held sessions are looked at again after it. */
-  private readonly queueLingerLeft = coalesced(() => {
-    if (!this.disposed) untracked(() => this.lingerLeft());
-  });
-
-  /**
-   * index.ts `lingerLeft`, at a change of what the screens hold: a held session leaves once a screen
-   * holds it again, it was deleted or it is idle (a status unknown while the stream is away keeps
-   * it); on a phone each running root chat no screen holds joins; beyond `LINGERING_SESSIONS` the
-   * oldest leave. A session joins once, so its read and its events carry it from then on.
-   *
-   * The running root chats join oldest first, so the trim drops the chat that ran longest ago. The
-   * source adds them newest first, so once seven run its trim drops the newest held chat, which joins
-   * again at the next change and is read again, one chat per change.
-   */
-  private lingerLeft() {
-    this.forgetEndedRefusals();
-    const kept = [...this.lingering.keys()].filter(
-      (id) => !this.screenHeld(id) && !this.events.isSessionRemoved(id) && this.sessionStatus(id)?.type !== "idle",
-    );
-    for (const id of this.runningRoots().reverse()) if (!this.screenHeld(id) && !kept.includes(id)) kept.push(id);
-    const next = kept.slice(Math.max(0, kept.length - LINGERING_SESSIONS));
-    for (const id of [...this.lingering.keys()]) if (!next.includes(id)) this.dropHeld(id);
-    for (const id of next) {
-      if (this.lingering.has(id)) continue;
-      const timeline = this.acquire(id);
-      this.lingering.set(id, timeline);
-      timeline.setAway(true);
-    }
-  }
-
-  private queueHoldRunning() {
-    if (this.preload && !this.disposed) this.holdRunningSoon();
-  }
-  private readonly holdRunningSoon = coalesced(() => {
-    if (!this.disposed) untracked(() => this.holdRunning());
-  });
-
-  /**
-   * index.ts `holdRunning`: a root chat that starts running joins at once, and one that ends leaves
-   * with the next change, as a session left does. It waits while the host is away: a chat that
-   * started running meanwhile joins once the host is back.
-   */
-  private holdRunning() {
-    const seen = {
-      sessions: this.sessionsSignal(),
-      active: this.activeSignal(),
-      reduced: this.preloadEnv.reducedData(),
-      ready: this.connected() && this.phaseSignal() === "ready",
-    };
-    const last = this.runningSeen;
-    if (last && last.sessions === seen.sessions && last.active === seen.active && last.reduced === seen.reduced && last.ready === seen.ready) return;
-    this.runningSeen = seen;
-    if (!seen.ready) return;
-    this.forgetEndedRefusals();
-    if (this.runningRoots().every((id) => this.lingering.has(id) || this.screenHeld(id))) return;
-    this.lingerLeft();
-  }
-
-  /** Lets a held session go (`dropLingering`'s release): its timeline closes unless a screen holds it. */
-  private dropHeld(sessionID: string) {
-    if (!this.lingering.delete(sessionID)) return;
-    const entry = this.timelines.get(sessionID);
-    if (entry) this.releaseHolder(sessionID, entry, true);
-  }
-
-  /**
-   * A read of an open chat failed, as the host answered (`SessionTimeline.load`). A held session no
-   * screen shows fails only itself (index.ts `dropLingering`): it
-   * is let go, and a running one is not held again until its run ends. A return reads it as any chat.
-   */
-  noteReadFailure(sessionID: string, failure: unknown): void {
-    if (!this.lingering.has(sessionID) || this.screenHeld(sessionID)) return;
-    console.warn(`OpenCode held chat ${sessionID} could not be read; it is let go`, failure);
-    const type = untracked(() => this.sessionStatus(sessionID))?.type;
-    if (type !== undefined && type !== "idle") this.refusedRunning.add(sessionID);
-    this.dropHeld(sessionID);
-  }
-
-  /** The sessions kept live without a screen (`lingering`), oldest first (tests, diagnostics). */
-  heldSessions(): readonly string[] {
-    return [...this.lingering.keys()];
-  }
-
-  /** An open chat started a read for the screen: the preload's read in flight stops. */
-  noteScreenRead(): void {
-    for (const listener of [...this.screenReadListeners]) listener();
-  }
-
-  private preloadHost(): PreloadHost {
-    return {
-      // Preload targets: the sidebar's own chats (`rootChats`, no Side chats), less the
-      // open ones. A chat whose family is open is not passed over: opening a subagent loads
-      // only the subagent, so its root stays a target. Chats whose reconnect reads them
-      // again for the cache (`keptReads`) are not skipped, and a page held in memory is not
-      // counted as stored (`retained`): core writes each page to the tail store as it keeps it.
-      targets: (limit) =>
-        untracked(() => {
-          const active = this.activeSignal();
-          // Opened chats hold the slots, and a preload takes only the rest (`TailStore.room`): with none free it
-          // reads only the chats that have a page, to refresh it.
-          const room = (this.tails?.room() ?? 1) > 0;
-          return this.rootChats()
-            .slice(0, limit)
-            .filter((info) => !this.timelines.has(info.id))
-            .map((info) => ({ info, running: active.has(info.id), stored: this.tails?.stored(info.id) }))
-            .filter((target) => room || target.stored !== undefined);
-        }),
-      ready: () => untracked(() => this.visibleSignal() && this.connected() && this.phaseSignal() === "ready"),
-      busy: () => [...this.timelines.values()].some(({ timeline }) => timeline.reading()),
-      read: (sessionID, limit, signal) => this.readMessagePage({ sessionID, limit, order: "desc" }, signal),
-      keep: (info, page) => {
-        const current = untracked(() => this.session(info.id));
-        if (!this.tails || current?.time.updated !== info.time.updated || this.timelines.has(info.id) || untracked(() => this.activeSignal()).has(info.id))
-          return false;
-        const messages = [...page.data].reverse().slice(-CACHE_MESSAGES);
-        void this.tails
-          .put([{ info, messages, inbox: [], hasOlder: !!page.cursor.next || page.data.length > CACHE_MESSAGES }], true)
-          .catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be written", failure));
-        return true;
-      },
-      subscribe: (listener) => {
-        this.preloadListeners.add(listener);
-        return () => this.preloadListeners.delete(listener);
-      },
-      onRead: (listener) => {
-        this.screenReadListeners.add(listener);
-        return () => this.screenReadListeners.delete(listener);
-      },
-    };
-  }
-
-  // ---- the chat pages (cache/tail-store.ts) ----
-
-  /** The page kept for the chat, only when it was stored at `updated` (the host's `time.updated`). */
-  keptTail(sessionID: string, updated: number): Promise<CachedSession | null> {
-    if (!this.tails) return Promise.resolve(null);
-    return this.tails.get(sessionID, updated).catch((failure: unknown) => {
-      console.warn("OpenCode stored chat pages could not be read", failure);
-      return null;
-    });
-  }
-
-  /**
-   * An open chat's newest page changed: it is saved after a short quiet, and while it keeps changing
-   * (a reply streaming) at most every `CACHE_SAVE_INTERVAL_MS`. A run's end (`ended`) saves after the
-   * quiet alone: the page is final, and the quiet lets the chat's catalog record land, whose
-   * `time.updated` the page is stored with.
-   */
-  noteTailChange(timeline: SessionTimeline, ended = false): void {
-    if (!this.tails || this.disposed) return;
-    this.tailDirty.add(timeline);
-    if (this.tailTimer !== undefined && !ended) return;
-    clearTimeout(this.tailTimer);
-    const wait = ended ? CACHE_SAVE_QUIET_MS : Math.max(CACHE_SAVE_QUIET_MS, this.tailSavedAt + CACHE_SAVE_INTERVAL_MS - Date.now());
-    this.tailTimer = setTimeout(() => void this.flushTails(), wait);
-  }
-
-  /** Saves every changed open chat's page now; resolves when the write settles. */
-  flushTails(): Promise<void> {
-    clearTimeout(this.tailTimer);
-    this.tailTimer = undefined;
-    return this.saveTails([...this.tailDirty]);
-  }
-
-  private saveTails(timelines: readonly SessionTimeline[]): Promise<void> {
-    if (!this.tails || !timelines.length) return Promise.resolve();
-    for (const timeline of timelines) this.tailDirty.delete(timeline);
-    const pages = timelines.flatMap((timeline) => timeline.cachedPage() ?? []);
-    if (!pages.length) return Promise.resolve();
-    this.tailSavedAt = Date.now();
-    return this.tails.put(pages).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be written", failure));
-  }
-
-  /** Deletes pages and the replica for a removed host or a changed connection identity. */
+  /** Deletes everything kept, for a removed host or a changed connection identity. */
   clearTails(): Promise<void> {
-    clearTimeout(this.tailTimer);
-    this.tailTimer = undefined;
-    this.tailDirty.clear();
-    this.warmed.clear();
+    this.chats.forgetWarmed();
     this.annotationHolds.clear();
-    clearTimeout(this.replicaTimer);
-    this.replicaTimer = undefined;
-    this.replicaInvalidated = true;
-    this.catalogSynced = false;
-    this.updatedAtSignal.set(null);
-    this.syncSeq++;
-    const seed = this.replicaSeed;
-    if (seed) {
-      batch(() => {
-        const sessions = new Map(this.sessionsSignal());
-        for (const session of seed.catalog) if (sessions.get(session.id) === session) sessions.delete(session.id);
-        this.sessionsSignal.set(sessions);
-        const answered = this.foldersAnsweredSignal();
-        const projectsSeeded = seed.projects !== undefined && this.projectsSignal() === seed.projects;
-        const controlSeeded = seed.controlFolder !== undefined && this.controlFolderSignal() === seed.controlFolder;
-        if (seed.projects !== undefined && projectsSeeded) this.projectsSignal.set([]);
-        if (seed.controlFolder !== undefined && controlSeeded) this.controlFolderSignal.set(null);
-        if (seed.hiddenProjectIDs !== undefined && this.hiddenSignal() === seed.hiddenProjectIDs) {
-          this.hiddenSignal.set([]);
-          this.hiddenKnown = false;
-        }
-        if (seed.folders !== undefined) {
-          const next = new Map(this.foldersSignal());
-          let changed = false;
-          for (const [directory, identity] of Object.entries(seed.folders)) {
-            const entry = next.get(directory);
-            if (entry && sameIdentity(entry.identity, identity)) {
-              next.delete(directory);
-              changed = true;
-            }
-          }
-          if (changed) this.foldersSignal.set(next);
-        }
-        let nextAnswered = answered;
-        if (answered.projects && projectsSeeded) nextAnswered = { ...nextAnswered, projects: false };
-        if (answered.control && controlSeeded) nextAnswered = { ...nextAnswered, control: false };
-        if (nextAnswered !== answered) this.foldersAnsweredSignal.set(nextAnswered);
-        this.clearSeededInputs();
-      });
-    }
-    this.cachePerson = undefined;
-    const replicaCleared = Promise.all([this.replica?.clear(), this.keptStore?.clear()]).then(() => undefined).catch((failure: unknown) => console.warn("OpenCode stored replica could not be removed", failure));
-    if (!this.tails) return replicaCleared;
-    return Promise.all([this.tails.clear(), replicaCleared]).then(() => undefined).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
+    this.syncReads.abort();
+    this.projectsPublished = ++this.projectsReadGeneration;
+    this.archiveReads.clear();
+    this.fullReadAt = null;
+    return this.saved.clear();
   }
 
-  /**
-   * Who the host's answers are for. A cache saved for another person goes (pages, replica and kept values) before it
-   * can show, and everything saved from here on is theirs. Trustme calls it with the signed-in person.
-   */
   setPerson(person: string): void {
-    if (this.person === person) return;
-    this.person = person;
-    if (this.cachePerson !== undefined && this.cachePerson !== person) this.dropOtherPersonsCache();
+    this.saved.setPerson(person);
   }
 
-  /** Calls `listener` when a cache saved for another person is dropped (values kept in memory go too); returns the stop. */
   onCacheDropped(listener: () => void): () => void {
-    this.cacheDropped.add(listener);
-    return () => this.cacheDropped.delete(listener);
+    return this.saved.onCacheDropped(listener);
   }
 
-  private dropOtherPersonsCache() {
-    void this.clearTails();
-    for (const listener of [...this.cacheDropped]) listener();
-  }
-
-  /** What `keep` stored under `name` for this person, or null. */
   kept<Value>(name: string): Promise<Value | null> {
-    return this.keptStore ? this.keptStore.load<Value>(name, this.person) : Promise.resolve(null);
+    return this.saved.kept(name);
   }
 
-  /** Keeps `value` under `name` for an offline launch (nothing happens where nothing is kept). */
   keep(name: string, value: unknown): void {
-    void this.keptStore?.save(name, value, this.person).catch((failure: unknown) => console.warn("OpenCode kept value could not be written", failure));
+    this.saved.keep(name, value);
   }
 
-  /** Seeds the catalog, pending cards and sidebar reads from the stored replica, unless a real sync landed first. */
-  private async loadReplica(): Promise<void> {
-    const replica = await this.replica?.load().catch(() => null);
-    if (!replica || this.disposed || this.catalogSynced || this.replicaInvalidated) return;
-    this.cachePerson = replica.person;
-    // Saved for another person: never shown, and removed.
-    if (replica.person !== undefined && this.person !== undefined && replica.person !== this.person) {
-      this.dropOtherPersonsCache();
-      return;
-    }
-    this.replicaSeed = replica;
-    const answers = { ...this.foldersAnsweredSignal() };
-    let answersChanged = false;
-    batch(() => {
-      if (replica.at !== undefined && this.updatedAtSignal() === null) this.updatedAtSignal.set(replica.at);
-      if (this.sessionsSignal().size === 0 && replica.catalog.length)
-        this.sessionsSignal.set(new Map(replica.catalog.map((session) => [session.id, session])));
-      const permissions = new Map<string, readonly PermissionRequest[]>();
-      const forms = new Map<string, readonly FormInfo[]>();
-      for (const [sessionID, entry] of Object.entries(replica.pending)) {
-        if (entry.permissions.length) permissions.set(sessionID, entry.permissions);
-        if (entry.forms.length) forms.set(sessionID, entry.forms);
-      }
-      if (permissions.size && this.permissionsSignal().size === 0) this.permissionsSignal.set(permissions);
-      if (forms.size && this.formsSignal().size === 0) this.formsSignal.set(forms);
-      if (replica.projects !== undefined && this.projectsSignal().length === 0)
-        this.projectsSignal.set(replica.projects);
-      if (replica.controlFolder !== undefined && this.controlFolderSignal() === null)
-        this.controlFolderSignal.set(replica.controlFolder);
-      if (replica.hiddenProjectIDs !== undefined && this.hiddenSignal().length === 0)
-        this.setHidden(replica.hiddenProjectIDs);
-      if (replica.projects !== undefined) {
-        answers.projects = true;
-        answersChanged = true;
-      }
-      if (replica.controlFolder !== undefined) {
-        answers.control = true;
-        answersChanged = true;
-      }
-      if (replica.folders !== undefined && this.foldersSignal().size === 0) {
-        const folders = new Map<string, FolderEntry>();
-        for (const [directory, identity] of Object.entries(replica.folders)) folders.set(directory, { identity });
-        if (folders.size) this.foldersSignal.set(folders);
-      }
-      if (answersChanged) this.foldersAnsweredSignal.set(answers);
-    });
-    // A chat a screen opened before the replica was read had no catalog entry to check its kept page against.
-    for (const { timeline } of this.timelines.values()) timeline.seedKept();
-  }
-
-  /** Removes unconfirmed offline cards when the connection identity changes. */
-  private clearSeededInputs(): void {
-    const seed = this.replicaSeed;
-    if (!seed) return;
-    this.replicaSeed = null;
-    batch(() => {
-      for (const [id, entry] of Object.entries(seed.pending)) {
-        this.setSessionInputs(
-          id,
-          this.permissionsSignal().get(id) === entry.permissions ? [] : null,
-          this.formsSignal().get(id) === entry.forms ? [] : null,
-        );
-      }
-    });
-  }
-
-  private setHidden(ids: readonly string[]): void {
-    this.hiddenKnown = true;
-    this.hiddenSignal.set(ids);
-  }
-
-  /** Keeps the replica current (debounced): the catalog and pending cards as they stand now. */
-  private saveReplica(spaced = false): void {
-    if (!this.replica || this.disposed) return;
-    // A spaced save never pushes back one already due.
-    if (spaced && this.replicaTimer !== undefined) return;
-    clearTimeout(this.replicaTimer);
-    const wait = spaced ? Math.max(250, this.replicaSavedAt + CACHE_SAVE_INTERVAL_MS - Date.now()) : 250;
-    this.replicaTimer = setTimeout(() => void this.flushReplica(), wait);
-  }
-
-  /**
-   * A change of the catalog after its sync, to the sessions `changed`. Only one the next launch would show
-   * wrong schedules a save (spaced like the chat pages): a session added, removed, archived, unarchived or
-   * renamed. Usage and run events change the catalog all the time and the next sync replaces what they
-   * changed, so they only leave the replica stale.
-   */
-  private setCatalog(catalog: ReadonlyMap<string, SessionInfo>, changed: readonly string[]): void {
-    const previous = untracked(this.sessionsSignal);
-    this.sessionsSignal.set(catalog);
-    const lasting = changed.some((id) => {
-      const before = previous.get(id);
-      const after = catalog.get(id);
-      if (!before || !after) return before !== after;
-      return before.title !== after.title || !before.time.archived !== !after.time.archived;
-    });
-    if (lasting) this.saveReplica(true);
-    else this.replicaStale = true;
-  }
-
-  private async flushReplica(): Promise<void> {
-    clearTimeout(this.replicaTimer);
-    this.replicaTimer = undefined;
-    if (!this.replica || this.disposed || !this.catalogSynced) return;
-    this.replicaSavedAt = Date.now();
-    this.replicaStale = false;
-    const replica: CachedReplica = untracked(() => {
-      const pending: Record<string, { permissions: readonly PermissionRequest[]; forms: readonly FormInfo[] }> = {};
-      for (const [sessionID, permissions] of this.permissionsSignal())
-        pending[sessionID] = { permissions, forms: pending[sessionID]?.forms ?? [] };
-      for (const [sessionID, forms] of this.formsSignal())
-        pending[sessionID] = { permissions: pending[sessionID]?.permissions ?? [], forms };
-      const catalog = [...this.sessionsSignal().values()];
-      const answered = this.foldersAnsweredSignal();
-      const errors = this.projectReadErrors();
-      // A read that has not answered (or failed) saves nothing: a seed of its empty start would release rows
-      // against no projects after the next restart, then jump when the real answer lands.
-      const projects = answered.projects && !errors.projects ? [...this.projectsSignal()] : undefined;
-      const controlFolder = answered.control && !errors.control ? this.controlFolderSignal() : undefined;
-      const hiddenProjectIDs = this.hiddenKnown && !errors.hidden ? [...this.hiddenSignal()] : undefined;
-      // Only folders something still names (a catalog session, a project folder, the control folder), so a
-      // removed folder is not resolved again at every start.
-      const named = new Set<string>();
-      for (const session of catalog) if (session.location?.directory) named.add(session.location.directory);
-      for (const project of this.projectsSignal()) {
-        named.add(project.canonical);
-        for (const sandbox of project.sandboxes) named.add(sandbox);
-      }
-      if (this.controlFolderSignal()) named.add(this.controlFolderSignal()!);
-      const folders: Record<string, SidebarFolderIdentity | null> = {};
-      for (const [directory, entry] of this.foldersSignal()) {
-        if (entry.identity !== undefined && named.has(directory)) folders[directory] = entry.identity;
-      }
-      // Connected, the data is current now; away, it is as old as when the host went.
-      const at = this.connected() ? Date.now() : (this.updatedAtSignal() ?? undefined);
-      if (at !== undefined && this.connected()) this.updatedAtSignal.set(at);
-      return { catalog, pending, projects, folders, hiddenProjectIDs, controlFolder, ...(at !== undefined ? { at } : {}), ...(this.person !== undefined ? { person: this.person } : {}) };
-    });
-    await this.replica.save(replica).catch((failure: unknown) =>
-      console.warn("OpenCode stored replica could not be written", failure),
-    );
-  }
   /** Whether a read can go to the host now (tracked; `hostReadState`). */
   readonly readState: Accessor<HostReadState> = () => hostReadState(this);
   /** The host's daemon id: the connected daemon's, else the last one seen (tracked). */
@@ -1174,23 +639,6 @@ export class HostStore {
     });
   }
 
-  private readonly timelineRevisionSignals = new Map<string, { read: Accessor<number>; bump: () => void }>();
-
-  /** Per-session timeline creation/removal revision: a status reads only its own session's. */
-  private timelineRevision(id: string): number {
-    let entry = this.timelineRevisionSignals.get(id);
-    if (!entry) {
-      const revision = signal(0);
-      entry = { read: () => revision(), bump: () => revision.update((n) => n + 1) };
-      this.timelineRevisionSignals.set(id, entry);
-    }
-    return entry.read();
-  }
-
-  private bumpTimelineRevision(id: string) {
-    this.timelineRevisionSignals.get(id)?.bump();
-  }
-
   private sortedSource: ReadonlyMap<string, SessionInfo> | null = null;
   private sorted: SessionInfo[] = [];
   /** Non-archived sessions of the host (plus ones archived since the last read), newest update first. */
@@ -1207,14 +655,22 @@ export class HostStore {
     return this.sessionsSignal().get(id);
   }
 
+  /** Moves when a usage event changes a record's cost and tokens in place. */
+  private readonly usageRevision = signal(0);
+
+  /** What a session has cost so far (tracked): `session(id).cost` alone misses the steps of a running turn. */
+  sessionCost(id: string): number | undefined {
+    this.usageRevision();
+    return this.session(id)?.cost;
+  }
+
   /** busy / retry / idle like the app (`nativeStatus`); undefined while disconnected or unknown. */
   sessionStatus(id: string): SessionStatus | undefined {
     if (!this.connected() || this.phaseSignal() === "disconnected") return undefined;
     const active = this.activeSignal().has(id);
     if (!active && !this.sessionsSignal().has(id)) return undefined;
     if (!active) return { type: "idle" };
-    this.timelineRevision(id);
-    const retry = this.timelines.get(id)?.timeline.retry();
+    const retry = this.chats.retry(id);
     if (retry) return { type: "retry", attempt: retry.attempt, next: retry.at, message: retry.error.message };
     return { type: "busy" };
   }
@@ -1379,84 +835,54 @@ export class HostStore {
     return source;
   }
 
+  readonly statuses: HostStatuses;
+
   /**
-   * One session's activity with what the settled rule reads: working is OpenCode running it or a
-   * job it owns. `ids` holds the host's catalog IDs (a child of one of them is nested). Tracked.
+   * What a session's status reads besides the catalog (tracked), for `HostStatuses` to tell what a change touched:
+   * `shared` by every session, `live` by the running ones and the jobs' owners. A signal that `statusSources`
+   * starts to read belongs here too.
    */
-  settlingActivity(session: SessionInfo, ids: ReadonlySet<string>): SettlingActivity {
-    const status = this.sessionStatus(session.id);
-    // The parent check the push uses (quietChild, the daemon's live parent): a nested child's unread
-    // stays on its own row and out of the Dock and folder counts (notifications.md).
-    const nested = Boolean(session.parentID && ids.has(session.parentID));
+  statusInputs() {
+    const active = this.activeSignal();
     return {
-      id: session.id,
-      ...(session.parentID ? { parentID: session.parentID } : {}),
-      working: status?.type === "busy" || status?.type === "retry" || this.sessionJobsSource(session.id) === true,
-      activity: sessionActivity({
-        session,
-        nested,
-        status,
-        permissions: this.sessionPermissions(session.id),
-        forms: this.sessionForms(session.id),
-        questionAudience: this.questionAudience(session.id),
-        usageLimit: this.sessionUsageLimit(session.id),
-      }),
+      active,
+      shared: [
+        this.connected(),
+        this.phaseSignal(),
+        this.permissionsSignal(),
+        this.formsSignal(),
+        this.marks(),
+        this.pendingDone(),
+        this.runningJobsSignal(),
+        this.usageSignal(),
+        this.marksReady() && nowMinute(),
+      ] as readonly unknown[],
+      live: [
+        ...[...active].flatMap((id) => [id, this.chats.retry(id)]),
+        ...this.runningJobs().map((job) => this.sessionJobsSource(job.sessionID)),
+      ] as readonly unknown[],
     };
+  }
+
+  /** `withDescendants` over this host's catalog (tracked). */
+  descendants(roots: readonly SessionInfo[]): SessionInfo[] {
+    return this.statuses.descendants(roots);
   }
 
   /**
    * "Fully done or needs you" for `sessions` (default: every unarchived session), in order
    * (`readSettledActivities`): a parent's attention reads `running` while it or a descendant still
-   * works. Descendants outside `sessions` count only when listed: pass `withDescendants(…)` for a
+   * works. Descendants outside `sessions` count only when listed: pass `descendants(…)` for a
    * folder, and read the first entries back. Tracked. The dock badge is `dockBadgeCount` of every
    * host's.
    */
-  private catalogIndexSource: readonly SessionInfo[] | null = null;
-  private catalogIndexIds: ReadonlySet<string> = EMPTY_SET;
-  private catalogIndexChildren: ReadonlyMap<string, readonly SessionInfo[]> = new Map();
-
-  private syncCatalogIndex(catalog: readonly SessionInfo[]): void {
-    if (catalog === this.catalogIndexSource) return;
-    const ids = new Set<string>();
-    const children = new Map<string, SessionInfo[]>();
-    for (const session of catalog) {
-      ids.add(session.id);
-      if (!session.parentID || session.time.archived) continue;
-      const list = children.get(session.parentID);
-      if (list) list.push(session);
-      else children.set(session.parentID, [session]);
-    }
-    this.catalogIndexSource = catalog;
-    this.catalogIndexIds = ids;
-    this.catalogIndexChildren = children;
-  }
-
-  /** `withDescendants` over this host's catalog snapshot (tracked), reusing its children index. */
-  descendants(roots: readonly SessionInfo[]): SessionInfo[] {
-    const catalog = this.sessions();
-    this.syncCatalogIndex(catalog);
-    return withDescendants(catalog, roots, this.catalogIndexChildren);
-  }
-
   settledActivities(sessions?: readonly SessionInfo[]): (ActivityState | null)[] {
-    const catalog = this.sessions();
-    this.syncCatalogIndex(catalog);
-    const entries = (sessions ?? catalog.filter((session) => !session.time.archived)).map((session) =>
-      this.settlingActivity(session, this.catalogIndexIds),
-    );
-    return settleActivities(entries);
+    return this.statuses.current().settled(sessions);
   }
 
   /** Whether a session or a catalog descendant of its still works (`subtreeWorkingSource`; tracked). */
   subtreeWorking(sessionID: string): boolean {
-    const catalog = this.sessions();
-    const session = this.session(sessionID);
-    if (!session) return false;
-    this.syncCatalogIndex(catalog);
-    const members = withDescendants(catalog, [session], this.catalogIndexChildren).map((member) =>
-      this.settlingActivity(member, this.catalogIndexIds),
-    );
-    return subtreesWorking(members)[0] ?? false;
+    return this.statuses.current().subtreeWorking(sessionID);
   }
 
   /**
@@ -1542,12 +968,9 @@ export class HostStore {
     return nodeOwnBucket(session, nested ?? Boolean(session.parentID), this.statusSources(id));
   }
 
-  /** The badge model of a session on its own (label, icon, tone). */
-  sessionStatusModel(id: string, nested?: boolean): StatusModel {
-    const session = this.session(id);
-    const sources = this.statusSources(id);
-    if (!session || !sources.connected) return sessionStatusModel(undefined, null);
-    return nodeOwnStatusModel(session, nested ?? Boolean(session.parentID), sources);
+  /** `sessionBucket` in the shape src/trustme reads. */
+  sessionStatusModel(id: string): { bucket: StatusBucket } {
+    return { bucket: this.sessionBucket(id) };
   }
 
   sessionNeedsInput(id: string): boolean {
@@ -1574,95 +997,6 @@ export class HostStore {
   readonly archivedSessions: Accessor<readonly SessionInfo[] | undefined> = () => this.archivedSignal();
 
   // ---- timelines and catalogs ----
-
-  /**
-   * Opens (or shares) a session's timeline. Holders share one instance; each `openSession` must
-   * be paired with one `timeline.release()` (typically in `cleanup`).
-   */
-  openSession(sessionID: string): SessionTimeline {
-    const timeline = this.acquire(sessionID);
-    timeline.setAway(false);
-    // A screen took back a session this store kept live: the screen holds it now (`lingerLeft`).
-    if (this.lingering.has(sessionID)) this.dropHeld(sessionID);
-    this.queueLingerLeft();
-    return timeline;
-  }
-
-  private acquire(sessionID: string): SessionTimeline {
-    let entry = this.timelines.get(sessionID);
-    if (!entry) {
-      const holder: { timeline: SessionTimeline; refs: number } = { timeline: null as unknown as SessionTimeline, refs: 0 };
-      holder.timeline = new SessionTimeline(this, sessionID, () => this.releaseHolder(sessionID, holder, false));
-      entry = holder;
-      this.timelines.set(sessionID, entry);
-      // A page `warmStored` read lands now (`seedKept` takes it), so a screen that opens the chat draws
-      // its rows in its first frame.
-      holder.timeline.start();
-      this.timelinesVersion.update((n) => n + 1);
-      this.bumpTimelineRevision(sessionID);
-    }
-    this.resident.delete(sessionID);
-    entry.refs++;
-    return entry.timeline;
-  }
-
-  /**
-   * Gives back one hold of a timeline. A screen can leave a running chat live or keep a settled
-   * chat resident. `host`: this store lets its own hold go.
-   */
-  private releaseHolder(sessionID: string, holder: { timeline: SessionTimeline; refs: number }, host: boolean) {
-    holder.refs--;
-    if (holder.refs > 0) return;
-    const canHold = !host && !this.disposed && this.timelines.get(sessionID) === holder &&
-      !this.events.isSessionRemoved(sessionID) &&
-      !untracked(() => this.unavailableSignal().has(sessionID));
-    if (canHold && untracked(() => this.runsLeft(sessionID))) {
-      holder.refs = 1;
-      this.lingering.set(sessionID, holder.timeline);
-      holder.timeline.setAway(true);
-      for (const id of [...this.lingering.keys()].slice(0, Math.max(0, this.lingering.size - LINGERING_SESSIONS))) this.dropHeld(id);
-      this.queueLingerLeft();
-      return;
-    }
-    const messages = untracked(holder.timeline.messages);
-    if (canHold && untracked(holder.timeline.state) === "ready" && messages.length > 0 && isSettledPage(messages))
-      this.residentLeft(sessionID, holder);
-    else this.closeTimeline(sessionID, holder);
-    if (!host) this.queueLingerLeft();
-  }
-
-  /**
-   * The chat leaves memory: its page is saved now, then it is disposed (the terminal path
-   * `closeTimeline` shares with resident eviction).
-   */
-  private closeTimeline(sessionID: string, holder: { timeline: SessionTimeline; refs: number }) {
-    if (this.tailDirty.has(holder.timeline)) void this.saveTails([holder.timeline]);
-    holder.timeline.dispose();
-    if (this.timelines.get(sessionID) === holder) {
-      this.timelines.delete(sessionID);
-      this.pageLimits.delete(sessionID);
-    }
-    this.timelinesVersion.update((n) => n + 1);
-    this.bumpTimelineRevision(sessionID);
-    this.timelineRevisionSignals.delete(sessionID);
-  }
-
-  /**
-   * A just-left idle chat stays resident, trimmed to its newest page or its reading place
-   * down (`SessionTimeline.setAway`): a return shows it at once without a read. Bounded like the lingering set;
-   * the oldest resident goes first.
-   */
-  private residentLeft(sessionID: string, holder: { timeline: SessionTimeline; refs: number }) {
-    holder.timeline.setAway(true);
-    this.resident.delete(sessionID);
-    this.resident.set(sessionID, holder.timeline);
-    while (this.resident.size > RESIDENT_SESSIONS) {
-      const oldest = this.resident.keys().next().value as string;
-      this.resident.delete(oldest);
-      const evicted = this.timelines.get(oldest);
-      if (evicted && evicted.refs === 0) this.closeTimeline(oldest, evicted);
-    }
-  }
 
   /**
    * A Side chat's creation time, or undefined for any other session (tracked): the stream hides
@@ -1835,11 +1169,6 @@ export class HostStore {
     return perSession(this.jobReads, sessionID, () => new SessionBackgroundJobs(this, sessionID));
   }
 
-  /** Reads a session's jobs again (the app's `refreshBackgroundJobs`; Retry). */
-  refreshBackgroundJobs(sessionID: string): Promise<void> {
-    return this.jobReads.get(sessionID)?.refresh() ?? Promise.resolve();
-  }
-
   /**
    * The children a parent's running subagent jobs launched: a child counts as working while
    * its job runs. Tracked over `backgroundJobs(parentID)`, which the caller retains; empty
@@ -1920,7 +1249,7 @@ export class HostStore {
 
   /** The page budget an open session learned (`messagePageLimit`); undefined before any refusal. */
   messagePageLimit(sessionID: string): number | undefined {
-    return this.pageLimits.get(sessionID);
+    return this.chats.pageLimits.get(sessionID);
   }
 
   private listMessagePage(request: MessagePageRequest, signal?: AbortSignal): Promise<Page<MessageInfo>> {
@@ -1936,14 +1265,8 @@ export class HostStore {
     );
   }
 
-  /** The open timeline of a session, if any holder has it open. */
-  timeline(sessionID: string): SessionTimeline | undefined {
-    this.timelinesVersion();
-    return this.timelines.get(sessionID)?.timeline;
-  }
-
   /** The folders this host still knows: projects, their worktrees, sessions and the control folder. */
-  private activeCatalogFolders(): ReadonlySet<string> {
+  activeCatalogFolders(): ReadonlySet<string> {
     const folders = new Set<string>();
     for (const project of this.projectsSignal()) {
       folders.add(project.canonical);
@@ -1968,71 +1291,32 @@ export class HostStore {
 
   // ---- sync ----
 
-  /** Re-reads the catalog snapshot (sessions, busy set, pending inputs, projects, hidden, control folder). */
-  async sync(): Promise<void> {
-    const seq = ++this.syncSeq;
+  /**
+   * Re-reads the catalog snapshot (sessions, busy set, pending inputs, projects, hidden, control folder). `quiet`: the
+   * stream missed nothing, so what the screen shows stands until an answer differs.
+   */
+  async sync(quiet = false): Promise<void> {
+    this.syncReads.abort();
+    const reads = (this.syncReads = new AbortController());
+    // Nothing but a read that answers settles the marks, which this does not read.
+    for (const what of [...this.openReads.keys()]) if (what !== "marks") this.openReads.delete(what);
+    this.fullReadAt = null;
+    clearTimeout(this.fullReadTimer);
     if (this.phaseSignal() !== "ready") this.phaseSignal.set("syncing");
     this.touched = new Set();
     this.reportedRuns.clear();
     const api = this.api;
-    const current = () => seq === this.syncSeq && !this.disposed;
+    const current = () => !reads.signal.aborted;
     // Each side read publishes as soon as it answers; none waits for another.
-    const projectsRead = this.readProjects().then(
-      (value) => {
-        if (!current()) return;
-        batch(() => {
-          this.projectsSignal.set(value);
-          this.setProjectReadError("projects", null);
-          this.markFoldersAnswered("projects");
-        });
-        this.saveReplica();
-      },
-      (error) => {
-        if (!current()) return;
-        batch(() => {
-          this.setProjectReadError("projects", error ?? new Error("Couldn't read projects"));
-          this.markFoldersAnswered("projects");
-        });
-      },
-    );
-    const hiddenRead = api.hiddenProjects().then(
-      (value) => {
-        if (!current()) return;
-        batch(() => {
-          this.setHidden(value?.projectIDs ?? []);
-          this.setProjectReadError("hidden", null);
-        });
-        this.saveReplica();
-      },
-      (error) => {
-        if (!current()) return;
-        this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
-      },
-    );
-    const infoRead = api.info().then(
-      (value) => {
-        if (!current()) return;
-        batch(() => {
-          this.controlFolderSignal.set(value?.controlFolder ?? null);
-          this.setProjectReadError("control", null);
-          this.markFoldersAnswered("control");
-        });
-        this.saveReplica();
-      },
-      (error) => {
-        if (!current()) return;
-        batch(() => {
-          this.setProjectReadError("control", error ?? new Error("Couldn't read the control folder"));
-          this.markFoldersAnswered("control");
-        });
-      },
-    );
+    const projectsRead = this.refreshProjects();
+    const hiddenRead = this.refreshHiddenProjects(reads.signal).catch(() => {});
+    const infoRead = this.refreshControlFolder(reads.signal).catch(() => {});
     // A loaded archive is read with the catalog (the app's store.refresh follows a read archive):
     // a session archived since the last read leaves the catalog and must appear in the archive.
-    const archive =
-      this.archivedSignal() === undefined ? null : api.listAllSessions({ archived: true }).then((list) => list, () => null);
-    const sessionsPromise = api.listAllSessions();
-    const activePromise = api.activeSessions();
+    const archive = this.reloadArchive();
+    const sessionsPromise = this.reading("sessions", api.listAllSessions());
+    const activePromise = this.reading("active", api.activeSessions());
+    this.activeRead = activePromise;
     activePromise.catch(() => {});
     try {
       const sessions = await sessionsPromise;
@@ -2041,20 +1325,29 @@ export class HostStore {
       // identities and pending inputs now, before active, worktrees or the side reads answer.
       this.prefetchFolders(sessions);
       const activeIDs = activePromise.then((active) => Object.keys(active), () => []);
-      void this.discoverPendingInputs(seq, sessions, activeIDs);
+      void this.discoverPendingInputs(reads.signal, sessions, activeIDs);
       const active = await activePromise;
       if (!current()) return;
       // Publish the catalog without waiting on pending-input discovery or the ancillary reads.
       const touched = this.touched;
       this.touched = null;
-      this.catalogSynced = true;
+      this.saved.synced = true;
       this.sweepAnnotationHolds();
       batch(() => {
-        const catalog = new Map(sessions.map((session) => [session.id, this.preservingNewerAnnotation(session)]));
+        const held = this.sessionsSignal();
+        const catalog = new Map(
+          sessions.map((session) => {
+            const shown = held.get(session.id);
+            const read = this.preservingNewerAnnotation(session);
+            // A row that stays as it is keeps its record, and with it all that was worked out from it. One an event
+            // changed during the read waits for its own read below.
+            return [session.id, shown && (touched?.has(session.id) || sameValue(shown, read)) ? shown : read];
+          }),
+        );
         // Keep just-created sessions through catalog reads that have not caught up yet.
         for (const info of this.created.recentRecords()) if (!catalog.has(info.id)) catalog.set(info.id, info);
-        this.sessionsSignal.set(catalog);
-        this.activeSignal.set(new Set(Object.keys(active)));
+        if (catalog.size !== held.size || [...catalog].some(([id, session]) => held.get(id) !== session)) this.sessionsSignal.set(catalog);
+        this.setActive(active);
         this.activeReadSignal.set(true);
         this.errorSignal.set(null);
         this.syncErrorSignal.set(null);
@@ -2067,31 +1360,45 @@ export class HostStore {
 
       await Promise.allSettled([projectsRead, hiddenRead, infoRead]);
       if (!current()) return;
-      const archived = archive ? await archive : null;
+      await archive;
       if (!current()) return;
-      batch(() => {
-        if (archived) this.archivedSignal.set(archived);
-        // A reset re-reads what the connection may have missed (the app's followConnection).
+      // A reset re-reads what the connection may have missed (the app's followConnection).
+      if (!quiet) {
         this.usageSignal.set(emptyMap());
-      });
-      this.usageInflight.clear();
+        this.usageInflight.clear();
+      }
       // A page kept for a chat the catalog no longer lists, or lists as changed since, is dropped; an
       // open chat still on its first read shows its page now that the catalog confirms it.
-      this.saveReplica();
-      this.tails?.prune(sessions).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
-      for (const { timeline } of this.timelines.values()) timeline.seedKept();
-      this.notifyPreload();
+      this.saved.save();
+      this.saved.tails?.prune(sessions).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
+      this.chats.seedKept();
+      this.chats.notifyPreload();
       this.scheduleRunningJobs();
       this.refreshFolders();
+      if (this.connected()) this.fullReadAt = Date.now();
     } catch (error) {
       if (!current()) return;
       this.touched = null;
+      // The rows are as good as they were, and the next reconnect reads everything.
+      if (quiet) return;
       batch(() => {
         this.errorSignal.set(errorMessage(error));
         this.syncErrorSignal.set(error);
         this.phaseSignal.set("error");
       });
     }
+  }
+
+  /** Keeps a catalog read among the open ones until it answers. A caller for whom an error is an answer passes it as one. */
+  private reading<T>(what: string, read: Promise<T>): Promise<T> {
+    this.openReads.set(what, read);
+    read.then(
+      () => {
+        if (this.openReads.get(what) === read) this.openReads.delete(what);
+      },
+      () => {},
+    );
+    return read;
   }
 
   /** Reads the folder identity of every distinct session directory as soon as the session list answers. */
@@ -2105,7 +1412,7 @@ export class HostStore {
     }
   }
 
-  private markFoldersAnswered(...parts: ("projects" | "control")[]) {
+  markFoldersAnswered(...parts: ("projects" | "control")[]) {
     if (this.disposed) return;
     const current = this.foldersAnsweredSignal();
     if (parts.every((part) => current[part])) return;
@@ -2113,16 +1420,38 @@ export class HostStore {
   }
 
   /**
-   * projects.list (1.5 s deadline, then native /api/project), worktrees folded. The native fallback lacks
-   * plugin-discovered icons and throwaway marks; when projects.list answers late, its rows replace the fallback.
+   * Reads the projects into `projects()`. Reads overlap (a sync's, an event's, Retry's): an answer older than the one
+   * shown is left out, and only the newest read's failure shows.
    */
-  private async readProjects(): Promise<CatalogProject[]> {
-    const generation = ++this.projectsReadGeneration;
+  private async refreshProjects(): Promise<void> {
+    const read = ++this.projectsReadGeneration;
+    const publish = (projects: CatalogProject[] | null, error: unknown = null) => {
+      if (this.disposed || read < (projects ? this.projectsPublished : this.projectsReadGeneration)) return;
+      this.projectsPublished = read;
+      batch(() => {
+        if (projects) this.projectsSignal.set(projects);
+        this.setProjectReadError("projects", error);
+        this.markFoldersAnswered("projects");
+      });
+      if (projects) this.saved.save();
+    };
+    try {
+      publish(await this.readProjects(publish));
+    } catch (error) {
+      publish(null, error ?? new Error("Couldn't read projects"));
+    }
+  }
+
+  /**
+   * projects.list (1.5 s deadline, then native /api/project), worktrees folded. The native fallback lacks
+   * plugin-discovered icons and throwaway marks; when projects.list answers late, its rows go to `late`.
+   */
+  private async readProjects(late?: (projects: CatalogProject[]) => void): Promise<CatalogProject[]> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let metadata: Project[] = [];
     let pluginAnswer: Project[] | undefined;
     let pluginSettled = false;
-    const plugin = this.api.listProjects().then(
+    const plugin = this.reading("projects", this.api.listProjects()).then(
       (projects) => {
         metadata = projects;
         pluginAnswer = projects;
@@ -2154,7 +1483,7 @@ export class HostStore {
     const fold = (list: readonly Project[]) =>
       foldWorktreeProjects(
         list.map((row) => ({ ...row, sandboxes: row.sandboxes ?? [] })) as CatalogProject[],
-        (projectID) => this.api.listWorktrees(projectID),
+        (projectID) => this.reading(`worktrees:${projectID}`, this.api.listWorktrees(projectID)),
         undefined,
         chooseProject,
       );
@@ -2163,31 +1492,33 @@ export class HostStore {
       if (pluginSettled) {
         if (pluginAnswer) return fold(pluginAnswer);
       } else {
-        void plugin.then(
-          async (projects) => {
-            if (this.disposed || generation !== this.projectsReadGeneration) return;
-            const late = await fold(projects);
-            if (this.disposed || generation !== this.projectsReadGeneration) return;
-            batch(() => {
-              this.projectsSignal.set(late);
-              this.setProjectReadError("projects", null);
-              this.markFoldersAnswered("projects");
-            });
-            this.saveReplica();
-          },
-          () => {},
-        );
+        void plugin.then(fold).then((projects) => late?.(projects), () => {});
       }
     }
     return retainProjectIcons(folded, metadata);
   }
 
+  /** The chats the host says are running. Of a run the stream reported since they were asked for, the stream is right. */
+  private setActive(active: Record<string, unknown>) {
+    const held = this.activeSignal();
+    const next = new Set(Object.keys(active));
+    for (const id of this.reportedRuns) {
+      if (held.has(id)) next.add(id);
+      else next.delete(id);
+    }
+    if (next.size !== held.size || [...next].some((id) => !held.has(id))) this.activeSignal.set(next);
+  }
+
   private async refreshActive() {
     this.reportedRuns.clear();
+    const read = this.reading("active", this.api.activeSessions());
+    this.activeRead = read;
     try {
-      const active = await this.api.activeSessions();
-      this.activeSignal.set(new Set(Object.keys(active)));
-      this.notifyPreload();
+      const active = await read;
+      // Asked for again since: this answer can be the older one.
+      if (this.activeRead !== read) return;
+      this.setActive(active);
+      this.chats.notifyPreload();
     } catch {
       // The next event or reset corrects it.
     }
@@ -2196,18 +1527,7 @@ export class HostStore {
   private scheduleProjects() {
     clearTimeout(this.projectsTimer);
     this.projectsTimer = setTimeout(() => {
-      void this.readProjects()
-        .then((projects) => {
-          if (this.disposed) return;
-          this.projectsSignal.set(projects);
-          this.markFoldersAnswered("projects");
-          this.setProjectReadError("projects", null);
-          this.saveReplica();
-        })
-        .catch((error: unknown) => {
-          this.markFoldersAnswered("projects");
-          this.setProjectReadError("projects", error ?? new Error("Couldn't read projects"));
-        });
+      void this.refreshProjects();
     }, 200);
   }
 
@@ -2222,29 +1542,55 @@ export class HostStore {
     this.refreshTimer = undefined;
     const ids = [...this.refreshQueue];
     this.refreshQueue.clear();
-    const results = await Promise.allSettled(ids.map((id) => this.readWhileCreated(id, () => this.api.getSession(id))));
+    const read = (id: string) =>
+      this.readWhileCreated(id, () => this.api.getSession(id)).catch((error: unknown) => {
+        if (isNotFound(error)) return null;
+        throw error;
+      });
+    const reads = ids.map((id) => this.reading(`session:${id}`, read(id)));
+    ids.forEach((id, index) => this.recordReads.set(id, reads[index]!));
+    const results = await Promise.allSettled(reads);
     if (this.disposed) return;
     const upserts: SessionInfo[] = [];
     const removed: string[] = [];
     results.forEach((result, index) => {
-      if (result.status === "fulfilled" && result.value?.id) upserts.push(this.preservingNewerAnnotation(this.preservingPendingRevert(result.value)));
-      else if (result.status === "rejected" && isNotFound(result.reason)) removed.push(ids[index]!);
+      const id = ids[index]!;
+      // Asked for again, or deleted, since: this answer can be the older one.
+      if (this.recordReads.get(id) !== reads[index]) return;
+      this.recordReads.delete(id);
+      if (result.status === "rejected") return;
+      if (result.value === null) removed.push(id);
+      else if (result.value?.id) upserts.push(this.preservingNewerAnnotation(this.preservingPendingRevert(result.value)));
     });
     if (!upserts.length && !removed.length) return;
-    const map = new Map(this.sessionsSignal());
-    for (const session of upserts) map.set(session.id, session);
-    for (const id of removed) map.delete(id);
-    batch(() => {
-      this.setCatalog(map, ids);
-      if (removed.length) this.forgetSessions(removed);
-    });
+    const held = this.sessionsSignal();
+    if (!removed.length && upserts.every((session) => saysTheSame(held.get(session.id), session))) {
+      // An event that was patched in as it came: the host's own record is kept (a stored chat page is trusted only at
+      // its exact `time.updated`), but only what shows a cost is told, so a run's start and end each rebuild the sidebar once.
+      const order = this.sessions();
+      for (const session of upserts) (held as Map<string, SessionInfo>).set(session.id, session);
+      this.sortedSource = null;
+      this.saved.stale = true;
+      // Two rows updated within the same second may change places.
+      if (this.sessions().some((session, index) => session.id !== order[index]!.id)) this.sessionsSignal.set(new Map(held));
+      this.usageRevision.update((revision) => revision + 1);
+    } else {
+      const map = new Map(held);
+      for (const session of upserts) map.set(session.id, session);
+      for (const id of removed) map.delete(id);
+      batch(() => {
+        this.setCatalog(map, [...upserts.map((session) => session.id), ...removed]);
+        if (removed.length) this.forgetSessions(removed);
+      });
+    }
     // A catalog entry read again after its event (a run's start moves `time.updated`): the preload and
     // the running chats a phone holds look again at the catalog.
-    this.notifyPreload();
+    this.chats.notifyPreload();
   }
 
   private forgetSessions(ids: readonly string[]) {
     for (const id of ids) {
+      this.recordReads.delete(id);
       this.annotationHolds.delete(id);
       this.createdSessionIDs.delete(id);
       this.sideChatReads.delete(id);
@@ -2267,6 +1613,20 @@ export class HostStore {
     drop(this.usageSignal);
     const active = this.activeSignal();
     if (ids.some((id) => active.has(id))) this.activeSignal.set(new Set([...active].filter((id) => !ids.includes(id))));
+  }
+
+  /** A change of the catalog after its sync, to the sessions `changed`. A loaded archive follows it. */
+  private setCatalog(catalog: ReadonlyMap<string, SessionInfo>, changed: readonly string[]): void {
+    const previous = untracked(this.sessionsSignal);
+    for (const read of this.archiveReads) for (const id of changed) read.add(id);
+    const archive = untracked(this.archivedSignal);
+    const archived = changed.flatMap((id) => catalog.get(id) ?? []).filter((session) => session.time.archived);
+    batch(() => {
+      this.sessionsSignal.set(catalog);
+      if (archive && (archived.length || archive.some((session) => changed.includes(session.id))))
+        this.archivedSignal.set([...archived, ...archive.filter((session) => !changed.includes(session.id))]);
+    });
+    this.saved.noteCatalogChange(previous, catalog, changed);
   }
 
   private patchSession(id: string, fn: (info: SessionInfo) => SessionInfo) {
@@ -2296,71 +1656,67 @@ export class HostStore {
     return this.timeline(session.id)?.revertLandingPending() ? { ...session, revert: current.revert } : session;
   }
 
-  /** Discovers pending inputs independently of sync; never overwrite a newer event or read. */
-  private async discoverPendingInputs(seq: number, sessions: readonly SessionInfo[], active: readonly string[] | Promise<readonly string[]>) {
-    const guard = new Set<string>();
-    this.pendingGuard = guard;
+  /**
+   * Discovers pending inputs independently of sync. It never overwrites a newer event or read: a chat whose inputs
+   * changed while they were read is read `again`, as an event names only the one it changed.
+   */
+  private async discoverPendingInputs(signal: AbortSignal, sessions: readonly SessionInfo[], active: readonly string[] | Promise<readonly string[]>, again = false) {
+    const asked = new Set(sessions.map((session) => session.id));
+    const at = this.inputsAsked();
     const permissionsAtRead = this.permissionsSignal();
     const formsAtRead = this.formsSignal();
-    const current = () => seq === this.syncSeq && !this.disposed;
     try {
-      const pending = await this.api
-        .pendingInputs(sessions.map((session) => ({ id: session.id, location: { directory: session.location.directory } })))
-        .catch(() => null);
-      if (!current()) return;
-      if (pending) {
-        batch(() => {
-          this.applyDiscoveredInputs(this.permissionsSignal, permissionsAtRead, groupBySession(pending.permissions ?? []), guard);
-          this.applyDiscoveredInputs(this.formsSignal, formsAtRead, groupBySession(pending.forms ?? []), guard);
-        });
-        const seed = this.replicaSeed;
-        // A guarded session may still hold its seed. Keep tracking it until a read settles it.
-        if (seed && !Object.entries(seed.pending).some(([id, entry]) =>
-          this.permissionsSignal().get(id) === entry.permissions || this.formsSignal().get(id) === entry.forms
-        )) this.replicaSeed = null;
+      const pending = await this.reading(
+        "inputs",
+        this.api.pendingInputs(sessions.map((session) => ({ id: session.id, location: { directory: session.location.directory } }))),
+      ).catch(() => null);
+      if (signal.aborted) return;
+      if (!pending) {
+        // Native per-session reads back up discovery for active sessions with no open timeline.
+        const activeIDs = await active;
+        if (!signal.aborted) await Promise.all(activeIDs.filter((id) => !this.chats.open.has(id)).map((id) => this.refreshInputs(id, signal)));
         return;
       }
-      // Native per-session reads back up discovery for active sessions with no open timeline.
-      const activeIDs = await active;
-      if (!current()) return;
-      const permissionsAtFallback = this.permissionsSignal();
-      const formsAtFallback = this.formsSignal();
-      const unread = activeIDs.filter((id) => !this.timelines.has(id));
-      const reads = await Promise.all(unread.map(async (id) => {
-        const [permissions, forms] = await Promise.all([
-          this.api.listPermissions(id).catch(() => null),
-          this.api.listForms(id).catch(() => null),
-        ]);
-        return { id, permissions, forms };
-      }));
-      if (!current()) return;
-      for (const { id, permissions, forms } of reads) {
-        if (guard.has(id)) continue;
-        this.setSessionInputs(
-          id,
-          this.permissionsSignal().get(id) === permissionsAtFallback.get(id) ? permissions : null,
-          this.formsSignal().get(id) === formsAtFallback.get(id) ? forms : null,
-        );
-      }
+      const skipped = new Set<string>();
+      const apply = <V,>(target: InputMap<V>, atRead: ReadonlyMap<string, readonly V[]>, next: ReadonlyMap<string, readonly V[]>) => {
+        const live = target();
+        for (const id of again ? asked : new Set([...atRead.keys(), ...next.keys()])) {
+          // A per-session native read can publish while discovery is in flight without a
+          // discovery event. Keep that list over the older bulk answer, even without an event.
+          if (!this.inputsChanged(id, at) && live.get(id) === atRead.get(id)) this.setList(target, id, next.get(id) ?? []);
+          else skipped.add(id);
+        }
+      };
+      batch(() => {
+        apply(this.permissionsSignal, permissionsAtRead, groupBySession(pending.permissions ?? []));
+        apply(this.formsSignal, formsAtRead, groupBySession(pending.forms ?? []));
+      });
+      this.saved.inputsRead();
+      const left = sessions.filter((session) => skipped.has(session.id));
+      if (left.length) await this.discoverPendingInputs(signal, left, active, true);
     } catch (error) {
       console.warn("OpenCode pending input refresh failed", error);
-    } finally {
-      if (this.pendingGuard === guard) this.pendingGuard = null;
     }
   }
 
-  private applyDiscoveredInputs<V>(
-    target: { (): ReadonlyMap<string, readonly V[]>; set(v: ReadonlyMap<string, readonly V[]>): void },
-    atRead: ReadonlyMap<string, readonly V[]>,
-    next: ReadonlyMap<string, readonly V[]>,
-    guard: ReadonlySet<string>,
-  ) {
-    const live = target();
-    for (const id of new Set([...atRead.keys(), ...next.keys()])) {
-      // A per-session native read can publish while discovery is in flight without a
-      // discovery event. Keep that list over the older bulk answer, even without a guard.
-      if (!guard.has(id) && live.get(id) === atRead.get(id)) this.setList(target, id, next.get(id) ?? []);
-    }
+  /** Taken before a session's inputs are asked for, for `setSessionInputs`. */
+  inputsAsked(): number {
+    return this.inputEventCount;
+  }
+
+  /** Whether an event changed a session's inputs after they were asked for: the answer can be from before it. */
+  private inputsChanged(id: string, asked: number): boolean {
+    return (this.inputEvents.get(id) ?? 0) > asked;
+  }
+
+  /** One session's permissions and forms, from OpenCode itself. */
+  private async refreshInputs(id: string, signal?: AbortSignal) {
+    const asked = this.inputsAsked();
+    const [permissions, forms] = await Promise.all([
+      this.reading(`permissions:${id}`, this.api.listPermissions(id, signal)).catch(() => null),
+      this.reading(`forms:${id}`, this.api.listForms(id, signal)).catch(() => null),
+    ]);
+    if (!signal?.aborted && !this.disposed) this.setSessionInputs(id, permissions, forms, asked);
   }
 
   /** Puts a session record in the catalog (after create/refresh). */
@@ -2368,7 +1724,7 @@ export class HostStore {
     const map = new Map(this.sessionsSignal());
     map.set(session.id, this.preservingNewerAnnotation(this.preservingPendingRevert(session)));
     this.setCatalog(map, [session.id]);
-    this.notifyPreload();
+    this.chats.notifyPreload();
   }
 
   /**
@@ -2386,7 +1742,7 @@ export class HostStore {
     this.permissionChecks.set(id, controller);
     void (async () => {
       try {
-        const listed = await this.api.listPermissions(id, controller.signal);
+        const listed = await this.reading(`permissions:${id}`, this.api.listPermissions(id, controller.signal));
         if (controller.signal.aborted || this.disposed) return;
         const live = new Set(listed.map((request) => request.id));
         const current = this.sessionPermissions(id);
@@ -2402,8 +1758,9 @@ export class HostStore {
     })();
   }
 
-  /** Stores what a per-session read returned for its permissions/forms (null: keep). */
-  setSessionInputs(id: string, permissions: readonly PermissionRequest[] | null, forms: readonly FormInfo[] | null) {
+  /** Stores what a per-session read returned for its permissions/forms (null: keep), or reads again what changed since it was `asked`. */
+  setSessionInputs(id: string, permissions: readonly PermissionRequest[] | null, forms: readonly FormInfo[] | null, asked = this.inputsAsked()) {
+    if (this.inputsChanged(id, asked)) return void this.refreshInputs(id);
     batch(() => {
       if (permissions) this.setList(this.permissionsSignal, id, permissions);
       if (forms) this.setList(this.formsSignal, id, forms);
@@ -2411,14 +1768,14 @@ export class HostStore {
   }
 
   private setList<V>(
-    target: { (): ReadonlyMap<string, readonly V[]>; set(v: ReadonlyMap<string, readonly V[]>): void },
+    target: InputMap<V>,
     id: string,
     list: readonly V[],
   ) {
     const current = target();
     const previous = current.get(id) ?? EMPTY;
     if (previous.length === 0 && list.length === 0) return;
-    const seed = this.replicaSeed?.pending[id];
+    const seed = this.saved.seededInputs(id);
     const seeded = previous === seed?.permissions || previous === seed?.forms;
     // A live read can confirm a seeded card without changing its contents.
     if (previous === list || (!seeded && JSON.stringify(previous) === JSON.stringify(list))) return;
@@ -2426,25 +1783,29 @@ export class HostStore {
     if (list.length) next.set(id, list);
     else next.delete(id);
     target.set(next);
-    this.saveReplica();
+    this.saved.save();
   }
 
-  private async refreshMarks() {
-    if (this.marksRead || !this.connected()) return;
+  /** Reads the marks. After a gap in the stream a read already out starts over (`restart`): it can be older than the gap. */
+  private async refreshMarks(restart = false) {
+    if (!this.connected() || (this.marksRead && !restart)) return;
+    this.marksRead?.abort();
     const controller = new AbortController();
     this.marksRead = controller;
     try {
       for (;;) {
         this.marksDuringRead = null;
         const startedAt = Date.now();
-        const snapshot = await this.api.marksSnapshot(controller.signal);
+        const snapshot = await this.reading("marks", this.api.marksSnapshot(controller.signal));
         if (controller.signal.aborted) return;
         const pending = this.marksDuringRead as MarkVersion | null;
         // If discovery outran the snapshot, read again rather than publishing stale order.
         if (pending && (pending.epoch !== snapshot.epoch || pending.revision > snapshot.revision)) continue;
         batch(() => {
           const rows = new Map(snapshot.rows.map((row) => [row.sessionID, row]));
-          this.marks.set({ epoch: snapshot.epoch, revision: snapshot.revision, rows });
+          const held = this.marks();
+          const read = { epoch: snapshot.epoch, revision: snapshot.revision, rows };
+          if (!held || !sameValue({ ...held, rows: [...held.rows.values()] }, { ...read, rows: snapshot.rows })) this.marks.set(read);
           this.marksReady.set(true);
           this.settlePendingDone({ rows }, { snapshotStartedAt: startedAt });
         });
@@ -2541,15 +1902,12 @@ export class HostStore {
         });
     } else if (status === "offline" || status === "error") {
       this.snapshotsHeld = false;
+      clearTimeout(this.fullReadTimer);
       this.marksRead?.abort();
       this.marksRead = null;
       // Statuses read "unknown" until the next snapshot; data is kept for display.
       if (this.phaseSignal() === "syncing") this.phaseSignal.set("disconnected");
-      // What is shown is as old as this moment; saved, so the next launch says so too.
-      if (this.catalogSynced) {
-        this.updatedAtSignal.set(Date.now());
-        this.saveReplica();
-      }
+      this.saved.hostLeft();
     }
   }
 
@@ -2560,10 +1918,36 @@ export class HostStore {
   private readSnapshots() {
     this.snapshotsHeld = false;
     this.activeReadSignal.set(false);
-    void this.sync();
-    void this.refreshMarks();
+    this.readEverything();
     // watchFolder: a restart of the folder's coverage reads its commands and skills again.
     this.refreshCommandCatalogs();
+  }
+
+  private readEverything() {
+    void this.sync();
+    void this.refreshMarks(true);
+  }
+
+  /**
+   * The daemon is about to replay every event the connection missed over a catalog that was whole when it dropped:
+   * only what has no event of its own is read again, and the commands whose read was cut off. What a replay or this
+   * list still misses lives until the next full read, so one that is due follows once the replayed events are in.
+   */
+  private resumeSnapshots(fullReadAt: number) {
+    this.snapshotsHeld = false;
+    this.activeReadSignal.set(true);
+    for (const catalog of this.commandCatalogs.values()) if (catalog.stale && catalog.holds > 0) void catalog.refresh();
+    if (Date.now() - fullReadAt > FULL_READ_AGE_MS) {
+      this.fullReadTimer = setTimeout(() => {
+        void this.sync(true);
+        void this.refreshMarks();
+      }, FULL_READ_DELAY_MS);
+      return;
+    }
+    this.refreshHiddenProjects().catch(() => {});
+    this.refreshControlFolder().catch(() => {});
+    // A folder removed from the disk, or back on it, has no event.
+    for (const directory of this.foldersSignal().keys()) this.requestFolder(directory, true);
   }
 
   /**
@@ -2579,11 +1963,11 @@ export class HostStore {
     if (this.disposed) return;
     if (frame.type === "event") this.handleEvent(frame.event);
     else if (frame.type === "reset" && this.connected()) this.readSnapshots();
-    else if (frame.type === "resumed" && this.snapshotsHeld) this.readSnapshots();
-    else if (frame.type === "resumed" && frame.added?.discovery) {
-      void this.sync();
-      void this.refreshMarks();
-    }
+    else if (frame.type === "resumed" && this.snapshotsHeld) {
+      const { fullReadAt } = this;
+      if (fullReadAt !== null && !this.openReads.size && !frame.added?.discovery) this.resumeSnapshots(fullReadAt);
+      else this.readSnapshots();
+    } else if (frame.type === "resumed" && frame.added?.discovery) this.readEverything();
   }
 
   /** Applies one catalog-level (discovery tier) event. Exported for tests and fixtures. */
@@ -2591,28 +1975,39 @@ export class HostStore {
     const data = (event.data ?? {}) as Record<string, any>;
     const id = eventSessionID(event);
     if (id && this.touched) this.touched.add(id);
-    if (id && this.pendingGuard) this.pendingGuard.add(id);
     const type = event.type;
+    if (id && INPUT_EVENTS.has(type)) this.inputEvents.set(id, ++this.inputEventCount);
     if (id && (type === "session.model.selected" || type === "session.agent.selected"))
       this.patchSession(id, (info) => patchExternalSelection(info, type, data));
     else if (id && INFO_EVENTS.has(type))
       this.patchSession(id, (info) => this.preservingNewerAnnotation(applySessionEvent({ messages: [], pending: [], info }, event, id).info ?? info));
     // A committed revert with a live timeline clears the stage when that timeline's re-read
     // lands (same update as its messages); a cached session with no timeline re-reads here.
-    if (id && REREAD_EVENTS.has(type) && !(type === "session.revert.committed" && this.timeline(id))) this.queueRefresh(id);
+    // A record being read is read again too: the answer can be from before this event. So is a chat archived between
+    // the reads of the archive and of the rest, which neither list has.
+    const unlisted = type === "session.archived" && id && !this.session(id);
+    const reread = REREAD_EVENTS.has(type) || unlisted || (INFO_EVENTS.has(type) && this.recordReads.has(id!));
+    if (id && reread && !(type === "session.revert.committed" && this.timeline(id))) this.queueRefresh(id);
     if (COMMAND_CATALOG_EVENTS.has(type)) this.refreshCommandCatalogs(event.location?.directory);
     switch (type) {
       case "session.deleted": {
         if (!id) return;
         this.created.remove(id);
-        if (this.resident.delete(id)) {
-          const holder = this.timelines.get(id);
-          if (holder && holder.refs === 0) this.closeTimeline(id, holder);
-        }
-        this.tails?.drop([id]).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
+        this.chats.dropResident(id);
+        this.saved.tails?.drop([id]).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
         const map = new Map(this.sessionsSignal());
-        if (map.delete(id)) this.setCatalog(map, [id]);
+        map.delete(id);
+        this.setCatalog(map, [id]);
         this.forgetSessions([id]);
+        return;
+      }
+      case "session.usage.updated": {
+        const info = id && this.session(id);
+        if (!info) return;
+        // In place: a new record at every step would rebuild the sidebar for numbers it does not show.
+        Object.assign(info, { cost: data.cost, tokens: data.tokens });
+        this.saved.stale = true;
+        this.usageRevision.update((revision) => revision + 1);
         return;
       }
       case "session.execution.started":
@@ -2687,17 +2082,6 @@ export class HostStore {
       case "hoorse.background-shells.changed":
         this.scheduleRunningJobs();
         return;
-      case "rpc.opencode-improved.info.changed":
-        void this.api
-          .info()
-          .then((info) => {
-            if (this.disposed) return;
-            this.controlFolderSignal.set(info?.controlFolder ?? null);
-            this.markFoldersAnswered("control");
-            this.saveReplica();
-          })
-          .catch(() => {});
-        return;
       case "agent.updated":
       case "model.updated":
       case "provider.updated":
@@ -2729,7 +2113,7 @@ export class HostStore {
     queueMicrotask(async () => {
       let value: SessionUsageLimit | null | undefined;
       try {
-        const page = await this.api.listMessages(id, { type: "idle", order: "desc", limit: 1 });
+        const page = await this.reading(`usage:${id}`, this.api.listMessages(id, { type: "idle", order: "desc", limit: 1 }));
         const idle = page?.data?.[0] as { type?: string; outcome?: string; error?: unknown; time?: { created?: number } } | undefined;
         if (idle?.type !== "idle" || idle.outcome !== "failed") value = null;
         else {
@@ -2774,15 +2158,21 @@ export class HostStore {
   private readonly scheduleRunningJobs = coalesced(() => void this.readRunningJobs());
 
   private async readRunningJobs() {
-    if (this.disposed || !this.connected()) return;
+    if (this.disposed) return;
+    // Away before they were asked for: the next connection reads them with everything else.
+    if (!this.connected()) {
+      this.fullReadAt = null;
+      return;
+    }
     const seq = ++this.runningJobsSeq;
     try {
       // Every kind: a session that owns a running Code Mode, subagent or media job still works.
-      const { data } = await this.api.native<{ data: JobInfo[] }>("GET", "/api/experimental/job", {
-        query: { status: "running" },
-      });
+      const { data } = await this.reading(
+        "jobs",
+        this.api.native<{ data: JobInfo[] }>("GET", "/api/experimental/job", { query: { status: "running" } }),
+      );
       if (seq !== this.runningJobsSeq || this.disposed) return;
-      this.runningJobsSignal.set(data);
+      if (!sameValue(this.runningJobsSignal(), data)) this.runningJobsSignal.set(data);
     } catch {
       // A failed read: no jobs known.
       if (seq === this.runningJobsSeq && !this.disposed) this.runningJobsSignal.set(null);
@@ -2792,7 +2182,7 @@ export class HostStore {
   private requestFolder(directory: string, refresh = false) {
     if (this.folderInflight.has(directory)) return;
     this.folderInflight.add(directory);
-    this.folderRequestedSeq.set(directory, this.syncSeq);
+    this.folderRequestedFor.set(directory, this.syncReads);
     if (!refresh && !this.folderRequestedAt.has(directory)) {
       this.folderRequestedAt.set(directory, Date.now());
       if (this.folderHoldTimer === undefined)
@@ -2802,20 +2192,19 @@ export class HostStore {
         }, FOLDER_HOLD_MS + 10);
     }
     queueMicrotask(async () => {
-      let identity: SidebarFolderIdentity | null | undefined;
-      try {
-        // OpenCode's own Location: the folder as spelled, so a symlinked folder and the
-        // folder it points to stay separate folders of one project.
-        identity = await this.api.folderLocation(directory);
-      } catch (error) {
-        identity = isFolderMissingError(error) ? null : undefined;
-      }
+      // OpenCode's own Location: the folder as spelled, so a symlinked folder and the
+      // folder it points to stay separate folders of one project.
+      const read = this.api.folderLocation(directory).catch((error: unknown) => {
+        if (isFolderMissingError(error)) return null;
+        throw error;
+      });
+      const identity: SidebarFolderIdentity | null | undefined = await this.reading(`folder:${directory}`, read).catch(() => undefined);
       this.folderInflight.delete(directory);
       if (this.disposed) return;
       const current = this.folderStaged.get(directory) ?? this.foldersSignal().get(directory);
       // A failed refresh keeps the last answer (it is no new proof either way).
       if (refresh && current && identity === undefined) return;
-      if (current && sameIdentity(current.identity, identity)) return;
+      if (current && sameFolderIdentity(current.identity, identity)) return;
       this.folderStaged.set(directory, { identity });
       this.flushFolders();
     });
@@ -2835,13 +2224,13 @@ export class HostStore {
     for (const [directory, entry] of this.folderStaged) map.set(directory, entry);
     this.folderStaged.clear();
     this.foldersSignal.set(map);
-    this.saveReplica();
+    this.saved.save();
   });
 
   /** Re-resolves every known folder after a reset (answers stay until the new ones land). */
   private refreshFolders() {
     for (const directory of this.foldersSignal().keys()) {
-      if (this.folderRequestedSeq.get(directory) === this.syncSeq) continue;
+      if (this.folderRequestedFor.get(directory) === this.syncReads) continue;
       this.requestFolder(directory, true);
     }
   }
@@ -2861,11 +2250,6 @@ export class HostStore {
    * read for one of these is retried for 30 s instead of believed as a deletion.
    */
   private readonly created: CreatedSessions<SessionInfo> = createdSessions();
-
-  /** Whether a not-found read for this session is still inside its just-created grace window. */
-  createdRecently(sessionID: string): boolean {
-    return this.created.recent(sessionID);
-  }
 
   /**
    * A session-scoped read that repeats while a just-created session answers not found
@@ -2986,12 +2370,8 @@ export class HostStore {
       ...(input.metadata ? { metadata: input.metadata } : {}),
       ...(input.resume !== undefined ? { resume: input.resume } : {}),
     });
-    if (item && typeof item === "object" && "id" in item) this.timelines.get(sessionID)?.timeline.admit(item);
+    if (item && typeof item === "object" && "id" in item) this.chats.open.get(sessionID)?.timeline.admit(item);
     return item;
-  }
-
-  abort(sessionID: string) {
-    return this.api.interrupt(sessionID);
   }
 
   /**
@@ -3220,7 +2600,7 @@ export class HostStore {
       hasMessage: (id) => !!timeline?.messages().some((message) => message.id === id),
       read: (request, signal) => this.listMessagePage(request, signal),
       index: (input, signal) => this.api.messageIndex(input, signal),
-      ...(this.pageLimits.has(sessionID) ? { pageLimit: this.pageLimits.get(sessionID)! } : {}),
+      ...(this.chats.pageLimits.has(sessionID) ? { pageLimit: this.chats.pageLimits.get(sessionID)! } : {}),
       ...(options.describeTool ? { describeTool: options.describeTool } : {}),
     });
     const file = await transcriptPromptFile(text, session.title);
@@ -3323,9 +2703,8 @@ export class HostStore {
    * loaded. Undefined when the archive does not list the session; a failed read rejects.
    */
   async archivedBranch(sessionID: string): Promise<SessionNode | undefined> {
-    const archive = await this.api.listAllSessions({ archived: true });
+    const archive = this.archivedSignal() === undefined ? await this.api.listAllSessions({ archived: true }) : await this.readArchive();
     if (this.disposed) return undefined;
-    if (this.archivedSignal() !== undefined) this.archivedSignal.set(archive);
     const catalog = [...this.sessionsSignal().values()];
     const held = new Set(catalog.map((info) => info.id));
     const nodes = archivedSessions([
@@ -3381,24 +2760,43 @@ export class HostStore {
   /** Re-reads the archive if something has read it (a failed read keeps the list). */
   private async reloadArchive(): Promise<void> {
     if (this.archivedSignal() === undefined || this.disposed) return;
-    const list = await this.api.listAllSessions({ archived: true }).catch(() => null);
-    if (list && !this.disposed) this.archivedSignal.set(list);
+    await this.readArchive().catch(() => {});
   }
 
   async deleteSession(sessionID: string): Promise<void> {
     await this.api.deleteSession(sessionID);
     this.created.remove(sessionID);
     const map = new Map(this.sessionsSignal());
+    map.delete(sessionID);
     batch(() => {
-      if (map.delete(sessionID)) this.setCatalog(map, [sessionID]);
+      this.setCatalog(map, [sessionID]);
       this.forgetSessions([sessionID]);
-      this.archivedSignal.update((list) => list?.filter((session) => session.id !== sessionID));
     });
   }
 
   /** Reads archived sessions into `archivedSessions()`. */
   async loadArchived(): Promise<void> {
-    this.archivedSignal.set(await this.api.listAllSessions({ archived: true }));
+    await this.readArchive();
+  }
+
+  /** Of a session that changed while the archive was read, what is held stands: the answer can be from before it. */
+  private async readArchive(): Promise<readonly SessionInfo[]> {
+    const changed = new Set<string>();
+    this.archiveReads.add(changed);
+    try {
+      const list = await this.reading("archive", this.api.listAllSessions({ archived: true }));
+      const held = (this.archivedSignal() ?? this.sessions()).filter((session) => session.time.archived && changed.has(session.id));
+      const archive = [...held, ...list.filter((session) => !changed.has(session.id))];
+      if (!this.disposed && this.archiveReads.has(changed)) this.archivedSignal.set(archive);
+      // One asked before this one answers for nothing any more.
+      for (const read of this.archiveReads) {
+        if (read === changed) break;
+        this.archiveReads.delete(read);
+      }
+      return archive;
+    } finally {
+      this.archiveReads.delete(changed);
+    }
   }
 
   setAgent(sessionID: string, agent: string) {
@@ -3447,7 +2845,7 @@ export class HostStore {
 
   /** Drops one pending permission or form from its session's list. */
   private dropInput<V extends { id: string }>(
-    target: { (): ReadonlyMap<string, readonly V[]>; set(v: ReadonlyMap<string, readonly V[]>): void },
+    target: InputMap<V>,
     sessionID: string,
     id: string,
   ) {
@@ -3566,12 +2964,12 @@ export class HostStore {
     let hidden: HiddenProjectList;
     if (Array.isArray(result?.projectIDs)) {
       hidden = { projectIDs: result.projectIDs, rev: typeof result.rev === "number" ? result.rev : 0 };
-      if (!this.disposed) this.setHidden(hidden.projectIDs);
+      if (!this.disposed) this.saved.setHidden(hidden.projectIDs);
     } else {
-      if (!this.disposed) this.setHidden([...new Set([...this.hiddenSignal(), projectID])]);
+      if (!this.disposed) this.saved.setHidden([...new Set([...this.hiddenSignal(), projectID])]);
       hidden = await this.refreshHiddenProjects().catch(() => ({ projectIDs: [...this.hiddenSignal()], rev: 0 }));
     }
-    this.saveReplica();
+    this.saved.save();
     await this.refreshControlFolder().catch(() => {});
     return hidden;
   }
@@ -3589,16 +2987,7 @@ export class HostStore {
 
   /** The banner's Retry (the catalog's `refetch`): reads the projects, control folder and hidden list again. */
   async retryProjects(): Promise<void> {
-    const [projects] = await Promise.allSettled([
-      this.readProjects(),
-      this.refreshControlFolder(),
-      this.refreshHiddenProjects(),
-    ]);
-    if (this.disposed) return;
-    if (projects.status === "fulfilled") this.projectsSignal.set(projects.value);
-    this.markFoldersAnswered("projects");
-    this.setProjectReadError("projects", projects.status === "rejected" ? (projects.reason ?? new Error("Couldn't read projects")) : null);
-    this.saveReplica();
+    await Promise.allSettled([this.refreshProjects(), this.refreshControlFolder(), this.refreshHiddenProjects()]);
   }
 
   private setProjectReadError(part: "projects" | "control" | "hidden", error: unknown) {
@@ -3617,10 +3006,12 @@ export class HostStore {
       if (!signal?.aborted) this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
       throw error;
     }
-    this.setProjectReadError("hidden", null);
     const hidden = { projectIDs: Array.isArray(result?.projectIDs) ? result.projectIDs : [], rev: typeof result?.rev === "number" ? result.rev : 0 };
-    if (!this.disposed) this.setHidden(hidden.projectIDs);
-    this.saveReplica();
+    batch(() => {
+      this.setProjectReadError("hidden", null);
+      if (!this.disposed) this.saved.setHidden(hidden.projectIDs);
+    });
+    this.saved.save();
     return hidden;
   }
 
@@ -3636,11 +3027,13 @@ export class HostStore {
       }
       throw error;
     }
-    this.setProjectReadError("control", null);
     const folder = info?.controlFolder ?? null;
-    if (!this.disposed) this.controlFolderSignal.set(folder);
-    this.markFoldersAnswered("control");
-    this.saveReplica();
+    batch(() => {
+      this.setProjectReadError("control", null);
+      if (!this.disposed) this.controlFolderSignal.set(folder);
+      this.markFoldersAnswered("control");
+    });
+    this.saved.save();
     return folder;
   }
 
@@ -3673,7 +3066,7 @@ export class HostStore {
     for (const projectID of hidden) {
       try {
         const result = await this.api.rpc<{ projectIDs?: string[] }>("projects.hide", { projectID, hidden: false });
-        if (Array.isArray(result?.projectIDs)) this.setHidden(result.projectIDs);
+        if (Array.isArray(result?.projectIDs)) this.saved.setHidden(result.projectIDs);
       } catch {
         // A lost reply is not a failure if the flag is already gone. Check below.
       }
@@ -3683,16 +3076,6 @@ export class HostStore {
   }
 
   // ---- composer: commands, skills, files, queued prompts, permissions ----
-
-  /** The folder's slash commands (`command.list`). */
-  listCommands(directory: string, signal?: AbortSignal): Promise<CommandInfo[]> {
-    return this.api.listCommands(directory, signal);
-  }
-
-  /** The folder's skills (`skill.list`). */
-  listSkills(directory: string, signal?: AbortSignal): Promise<SkillInfo[]> {
-    return this.api.listSkills(directory, signal);
-  }
 
   /**
     * The folder's commands and skills for a view that reads them now (agent-commands `AgentCommandsProvider`'s query,
@@ -4065,11 +3448,6 @@ function nullIfNotFound(error: unknown): null {
   throw error;
 }
 const EMPTY_SET: ReadonlySet<never> = new Set<never>();
-
-function sameIdentity(a: SidebarFolderIdentity | null | undefined, b: SidebarFolderIdentity | null | undefined) {
-  if (a === b) return true;
-  return !!a && !!b && a.directory === b.directory && a.projectID === b.projectID;
-}
 
 function groupBySession<Row extends { sessionID: string }>(rows: readonly Row[]): ReadonlyMap<string, readonly Row[]> {
   const groups = new Map<string, Row[]>();

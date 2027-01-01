@@ -1,8 +1,8 @@
 // Side chat: open forks, names and lists the fork on the
 // scope session; a retry resumes the acknowledged fork; close archives and unlists it.
-import { readyFixtureCore, until as waitForCondition } from "../fixtures/test-helpers";
+import { readyFixtureCore, sleep, until as waitForCondition } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport, disposeFixtureCores } from "../fixtures";
+import { type FakeTransport, fixtureIds, disposeFixtureCores } from "../fixtures";
 import { readSideChats } from "../model/side-chat";
 import type { SessionInfo } from "../types";
 import { ANNOTATION_HOLD_MS } from "./host-store";
@@ -11,13 +11,9 @@ afterEach(disposeFixtureCores);
 
 const until = (condition: () => boolean, what: string, timeout = 5000) => waitForCondition(condition, what, timeout);
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
-  const fake = fixtureTransport(core);
-  return { core, host, fake };
-}
+const ready = () => readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
 
-type Fake = ReturnType<typeof fixtureTransport>;
+type Fake = FakeTransport;
 
 /**
  * Holds the Side chat's write (`annotations.apply`) before it is sent, and every read `match` picks from then on after it
@@ -140,10 +136,11 @@ describe("side chat", () => {
     gate.reads[1]!();
     await until(() => host.session(scope) !== adopted, "the re-read");
     expect(host.sideChats(scope)).toEqual(listed);
-    // The old read lands after it, with the record from before the edit: the Side chat stays listed.
+    // The old read lands after it, with the record from before the edit: the re-read's stands.
     const confirmed = host.session(scope);
     gate.reads[0]!();
-    await until(() => host.session(scope) !== confirmed, "the old read");
+    await sleep(20);
+    expect(host.session(scope)).toBe(confirmed);
     expect(host.sideChats(scope)).toEqual(listed);
   });
 
@@ -156,7 +153,7 @@ describe("side chat", () => {
     );
     const opening = host.openSideChat({ sessionID: scope });
     await until(() => gate.state.writeWaiting, "the edit's write");
-    void host.sync();
+    const syncing = host.sync();
     await until(() => gate.reads.length === 1, "the catalog read in flight");
     gate.releaseWrite();
     const id = await opening;
@@ -167,9 +164,8 @@ describe("side chat", () => {
     gate.reads[1]!();
     await until(() => host.session(scope) !== adopted, "the owner's re-read");
     expect(host.sideChats(scope)).toEqual(listed);
-    const confirmed = host.session(scope);
     gate.reads[0]!();
-    await until(() => host.session(scope) !== confirmed, "the catalog to land");
+    await syncing;
     expect(host.sideChats(scope)).toEqual(listed);
     for (const release of gate.reads) release();
   });

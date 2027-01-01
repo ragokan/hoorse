@@ -24,8 +24,8 @@ describe("composer reads", () => {
   test("commands, skills and @-file search at a folder", async () => {
     const { core, host } = await ready();
     const fake = fixtureTransport(core);
-    expect((await host.listCommands(FOLDERS.harbor)).map((command) => command.name)).toEqual(["review", "init"]);
-    expect((await host.listSkills(FOLDERS.harbor)).map((skill) => [skill.id, skill.description])).toEqual([
+    expect((await host.api.listCommands(FOLDERS.harbor)).map((command) => command.name)).toEqual(["review", "init"]);
+    expect((await host.api.listSkills(FOLDERS.harbor)).map((skill) => [skill.id, skill.description])).toEqual([
       ["frontend-design", "Visual design direction"],
     ]);
     const found = await host.findFiles(FOLDERS.harbor, "readme");

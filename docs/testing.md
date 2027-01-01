@@ -431,8 +431,8 @@ OpenCode API and event path, not a real integration's authentication or model be
 
 The app's tests are the NSH app's own (`packages/app`), run by `nsh test` on headless engines:
 unit tests build their data with `createFixtureCore()` from `src/core` and never touch live user
-data or the real daemon. The network is stubbed; `network: "live"` smoke tests stay out of the
-headless sweep. Use a private fixture for an empty catalog; in recovery tests, wait for known
+data or the real daemon. The network is stubbed; a device test that needs `network: "live"` talks to
+a server the test starts and stays out of the headless sweep. Use a private fixture for an empty catalog; in recovery tests, wait for known
 retained session rows to load before asserting.
 
 Run device and screenshot tests separately through `packages/app/scripts/device-test.sh` on the

@@ -1,5 +1,5 @@
 // Session status, attention and rollup. The per-node bucket logic (display and quietness) is
-// `nodeOwnBucket` / `nodeOwnQuietness` below; the rollup is in stores/sidebar.ts.
+// `nodeOwnBucket` below; the rollup is in stores/sidebar.ts.
 import { isParentQuestion } from "@hoorse/protocol/question-audience";
 import type { FormInfo, PermissionRequest, SessionInfo, SessionStatus } from "../types";
 
@@ -15,31 +15,6 @@ export type StatusBucket =
   | "idle"
   | "done"
   | "unknown";
-export type StatusTone = "idle" | "warning" | "running" | "waiting" | "success" | "muted" | "danger";
-export type StatusIcon = "alert" | "dot" | "check" | "minus" | "question" | "x";
-export type StatusVariant = "warning" | "running" | "waiting" | "error" | "success" | "muted" | "idle";
-
-export interface StatusModel {
-  bucket: StatusBucket;
-  label: string;
-  variant: StatusVariant;
-  icon: StatusIcon;
-  tone: StatusTone;
-}
-
-/** The app's status badge model: bucket, label ("Working", "Waiting", "Done"…), icon and tone. */
-const STATUS_MODEL_BY_BUCKET: Record<StatusBucket, StatusModel> = {
-  needs_input: { bucket: "needs_input", label: "Needs You", variant: "warning", icon: "alert", tone: "warning" },
-  failed: { bucket: "failed", label: "Failed", variant: "error", icon: "x", tone: "danger" },
-  usage_limited: { bucket: "usage_limited", label: "Usage limited", variant: "warning", icon: "alert", tone: "warning" },
-  attention: { bucket: "attention", label: "Ready to review", variant: "success", icon: "check", tone: "success" },
-  running: { bucket: "running", label: "Working", variant: "running", icon: "dot", tone: "running" },
-  waiting: { bucket: "waiting", label: "Waiting", variant: "waiting", icon: "dot", tone: "waiting" },
-  idle: { bucket: "idle", label: "Idle", variant: "idle", icon: "minus", tone: "idle" },
-  done: { bucket: "done", label: "Done", variant: "muted", icon: "check", tone: "muted" },
-  unknown: { bucket: "unknown", label: "Unknown", variant: "muted", icon: "question", tone: "muted" },
-};
-
 /** How long shell commands alone hold a finished turn's "Ready to review", as its push waits (notifications.md). */
 export const COMMANDS_HOLD_MS = 5 * 60 * 1000;
 
@@ -53,23 +28,23 @@ export function jobsSource(jobs: readonly { kind: string }[], idleSince: number 
   return now - idleSince < COMMANDS_HOLD_MS ? true : "commands";
 }
 
-/** The app's status badge model: bucket, label ("Working", "Waiting", "Done"…), icon and tone. */
-export function sessionStatusModel(
+/** The bucket a session's status and activity give it. */
+export function statusBucket(
   status: SessionStatus | undefined,
   activity: ActivityState | null,
   done = false,
   jobs: boolean | "commands" = false,
-): StatusModel {
-  if (activity === "needs_input") return STATUS_MODEL_BY_BUCKET.needs_input;
-  if (status?.type === "busy" || (activity === "running" && status?.type !== "retry")) return STATUS_MODEL_BY_BUCKET.running;
-  if (status?.type === "retry") return STATUS_MODEL_BY_BUCKET.waiting;
-  if (activity === "usage_limited") return STATUS_MODEL_BY_BUCKET.usage_limited;
-  if (activity === "failed") return STATUS_MODEL_BY_BUCKET.failed;
+): StatusBucket {
+  if (activity === "needs_input") return "needs_input";
+  if (status?.type === "busy" || (activity === "running" && status?.type !== "retry")) return "running";
+  if (status?.type === "retry") return "waiting";
+  if (activity === "usage_limited") return "usage_limited";
+  if (activity === "failed") return "failed";
   // Commands past their hold leave a finished turn Ready to review until it is opened.
-  if (jobs && status?.type === "idle" && !(jobs === "commands" && activity === "attention")) return STATUS_MODEL_BY_BUCKET.waiting;
-  if (activity === "attention") return STATUS_MODEL_BY_BUCKET.attention;
-  if (status?.type === "idle") return done ? STATUS_MODEL_BY_BUCKET.done : STATUS_MODEL_BY_BUCKET.idle;
-  return STATUS_MODEL_BY_BUCKET.unknown;
+  if (jobs && status?.type === "idle" && !(jobs === "commands" && activity === "attention")) return "waiting";
+  if (activity === "attention") return "attention";
+  if (status?.type === "idle") return done ? "done" : "idle";
+  return "unknown";
 }
 
 /** Group order of the sidebar's "status" mode. */
@@ -97,11 +72,6 @@ export const STATUS_LABELS: Record<StatusBucket, string> = {
   unknown: "Unknown",
 };
 
-/** The icon model of a bucket alone (group headers, rolled-up rows). */
-export function statusIconModel(bucket: StatusBucket): StatusModel {
-  return STATUS_MODEL_BY_BUCKET[bucket];
-}
-
 const PRIORITY: readonly StatusBucket[] = [
   "needs_input",
   "failed",
@@ -115,8 +85,9 @@ const PRIORITY: readonly StatusBucket[] = [
 ];
 
 export function mostUrgentSessionStatus(buckets: Iterable<StatusBucket>): StatusBucket | null {
-  const set = new Set(buckets);
-  return PRIORITY.find((bucket) => set.has(bucket)) ?? null;
+  let best = PRIORITY.length;
+  for (const bucket of buckets) best = Math.min(best, PRIORITY.indexOf(bucket));
+  return PRIORITY[best] ?? null;
 }
 
 /** 0.7: an idle/read parent waits on its own descendants instead of claiming their turn. */
@@ -166,11 +137,9 @@ export function sessionAnnotation(session: Pick<SessionInfo, "id" | "metadata">)
 export function ownedSideChats(session: Pick<SessionInfo, "id" | "metadata">): readonly string[] {
   const marker = session.metadata?.["opencode-improved"] as Record<string, unknown> | null | undefined;
   if (marker == null || typeof marker !== "object" || Array.isArray(marker)) return [];
-  if (marker.v !== 1 || marker.sessionID !== session.id) return [];
-  const rev = marker.rev;
+  const { sideChats, rev } = marker;
+  if (sideChats === undefined || marker.v !== 1 || marker.sessionID !== session.id) return [];
   if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) return [];
-  const sideChats = marker.sideChats;
-  if (sideChats === undefined) return [];
   if (!Array.isArray(sideChats) || !sideChats.every((id) => typeof id === "string" && id.length > 0)) return [];
   return sideChats as string[];
 }
@@ -247,27 +216,16 @@ export interface SettlingActivity {
  * Whether each entry or a descendant still works (`readSubtreesWorking`). A turn can end while a
  * subagent or a background job runs, and OpenCode wakes the session when that work reports. This is
  * the plugin's settlement rule, which holds the daemon's Done notification, and the sidebar shows
- * such a session as Waiting. Descendants are the entries whose parent is among them; a malformed
- * parent cycle stops at the session already being visited.
+ * such a session as Waiting. Descendants are the entries whose parent is among them.
  */
 export function subtreesWorking(entries: readonly Pick<SettlingActivity, "id" | "parentID" | "working">[]): boolean[] {
-  const positions = new Map(entries.map((entry, at) => [entry.id, at]));
-  const children = entries.map((): number[] => []);
-  entries.forEach((entry, at) => {
-    const parent = entry.parentID ? positions.get(entry.parentID) : undefined;
-    if (parent !== undefined && parent !== at) children[parent]!.push(at);
-  });
-  const known = new Map<number, boolean>();
-  const works = (at: number, visiting: Set<number>): boolean => {
-    const cached = known.get(at);
-    if (cached !== undefined) return cached;
-    visiting.add(at);
-    const result = entries[at]!.working || children[at]!.some((child) => !visiting.has(child) && works(child, visiting));
-    visiting.delete(at);
-    known.set(at, result);
-    return result;
-  };
-  return entries.map((_, at) => works(at, new Set()));
+  const parents = new Map(entries.map((entry) => [entry.id, entry.parentID]));
+  const working = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.working) continue;
+    for (let id: string | undefined = entry.id; id && parents.has(id) && !working.has(id); id = parents.get(id)) working.add(id);
+  }
+  return entries.map((entry) => working.has(entry.id));
 }
 
 /**
@@ -360,12 +318,12 @@ export interface StatusSources {
 }
 
 /**
- * One session's own status model, before rolling up children. `nested`: shown under its parent. `quiet`
+ * One session's own bucket, before rolling up children. `nested`: shown under its parent. `quiet`
  * drops the usage-limit warning and the nested-failure mark, so a warning cannot outrank the native state
  * ("Warning display can outrank active descendants; Done must retain native quietness").
  */
-export function nodeOwnStatusModel(session: SessionInfo, nested: boolean, sources: StatusSources, quiet = false): StatusModel {
-  if (!sources.connected) return sessionStatusModel(undefined, null);
+export function nodeOwnBucket(session: SessionInfo, nested: boolean, sources: StatusSources, quiet = false): StatusBucket {
+  if (!sources.connected) return "unknown";
   const activity = sessionActivity({
     session,
     nested,
@@ -378,17 +336,7 @@ export function nodeOwnStatusModel(session: SessionInfo, nested: boolean, source
   });
   // A nested child with a failed outcome marks itself failed (it has no unread of its own).
   const childFailed = !quiet && nested && session.outcome === "failed";
-  return sessionStatusModel(sources.status, activity ?? (childFailed ? "failed" : null), sources.done, sources.jobs);
-}
-
-/** One session's own bucket, before rolling up children. `nested`: shown under its parent. */
-export function nodeOwnBucket(session: SessionInfo, nested: boolean, sources: StatusSources): StatusBucket {
-  return nodeOwnStatusModel(session, nested, sources).bucket;
-}
-
-/** One session's own bucket for "quietness" (whether Mark as done applies): `nodeOwnBucket` without the usage-limit warning or the nested-failure mark. */
-export function nodeOwnQuietness(session: SessionInfo, nested: boolean, sources: StatusSources): StatusBucket {
-  return nodeOwnStatusModel(session, nested, sources, true).bucket;
+  return statusBucket(sources.status, activity ?? (childFailed ? "failed" : null), sources.done, sources.jobs);
 }
 
 /** Whether the session waits on a person: a permission or a human (not parent-routed) question. An open needs_user item is Attention, not a wait. */

@@ -76,7 +76,7 @@ describe("background jobs", () => {
     fake.frame({ type: "reset", reason: "restart" });
     await until(() => listReads() > reads, "the re-read");
     await until(() => jobs.state().phase === "ready", "the re-read list");
-    await host.refreshBackgroundJobs(id);
+    await jobs.refresh();
     release();
   });
 
@@ -379,6 +379,7 @@ describe("session todos", () => {
     let release = todos.retain();
     await until(() => todos.state().phase === "ready", "the scan");
     release();
+    await settle();
 
     // Shown again while its timeline is open: the kept list, no read.
     let before = reads();

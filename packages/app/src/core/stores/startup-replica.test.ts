@@ -228,7 +228,7 @@ describe("replica v3 sidebar seed", () => {
       fake.emit("session.execution.started", { sessionID: fixtureIds.idle });
       fake.emit("session.execution.succeeded", { sessionID: fixtureIds.idle });
       await sleep(600);
-      expect(host.session(fixtureIds.idle)?.cost).toBe(1.25);
+      expect(host.sessionCost(fixtureIds.idle)).toBe(1.25);
       expect(writes).toBe(synced);
       host.setVisible(false);
       await until(() => writes === synced + 1, "the hidden app's write");
@@ -236,6 +236,9 @@ describe("replica v3 sidebar seed", () => {
       host.setVisible(false);
       await sleep(100);
       expect(writes).toBe(synced + 1);
+      const relaunched = coldHost(fake, storage).host;
+      await until(() => relaunched.sessionCost(fixtureIds.idle) === 1.25, "the saved cost at the next launch");
+      relaunched.dispose();
       host.setVisible(true);
       Date.now = () => clock() + 120_000;
       await host.archiveBranch(fixtureIds.idle, () => true);
@@ -295,6 +298,26 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
+  test("a person found after a sync keeps the rows the host itself listed, the ones it found as they were saved too", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake, { person: "alex" }));
+    const { host, link } = coldHost(fake, storage);
+    // The cards not read yet: until then the host still holds what it was seeded with.
+    const gate = deferred<void>();
+    fake.addRpcHandler(async (method) => (method === "sessions.pending.list" ? gate.promise.then(() => undefined) : undefined));
+    try {
+      await until(() => host.sessions().length > 0, "the replica seed");
+      const rows = host.sessions().length;
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the sync");
+      host.setPerson("robin");
+      expect(host.sessions()).toHaveLength(rows);
+    } finally {
+      gate.resolve();
+      host.dispose();
+    }
+  });
   test("removing a host or changing its connection clears what it kept too", async () => {
     const storage = memoryTailStorage();
     const core = createCore({ autoConnect: false, includeLocal: false, persist: false, tails: { storage } });
@@ -332,46 +355,60 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
-  test("a corrupt v3 entry is silently removed and the fresh reads populate the store", async () => {
+  test("a saved replica this build cannot read is removed, and the host is read as on a first start", async () => {
     const storage = memoryTailStorage();
-    await storage.setMany({ [V3("local")]: "{not json" });
-    expect(await createReplicaStore(storage, "local").load()).toBeNull();
-    expect((await storage.getAllKeys()).includes(V3("local"))).toBe(false);
-
-    await storage.setMany({ [V3("local")]: "{not json" });
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
-    const { host, link } = coldHost(fake, storage);
-    try {
-      link.setStatus("online");
-      await until(() => host.phase() === "ready" && host.projects().length > 0 && !host.foldersLoading(), "the fresh sync");
-      await until(() => host.folderIdentity(FOLDERS.aurora) !== undefined, "the fresh folder identity");
-      expect((await storage.getAllKeys()).includes(V3("local"))).toBe(false);
-      expect(host.folderIdentity(FOLDERS.aurora)).toEqual({ directory: FOLDERS.aurora, projectID: "prj_aurora" });
-    } finally {
-      host.dispose();
-    }
-  });
-
-  test("malformed sidebar reads in a v3 envelope reject the whole entry and remove it", async () => {
-    const storage = memoryTailStorage();
-    const store = createReplicaStore(storage, "h");
-    const good = { v: 3, catalog: [testSession("s")], pending: {}, folders: { "/a": { directory: "/a", projectID: "p" } } };
-    const bad = [
-      JSON.stringify({ ...good, folders: [] }),
-      JSON.stringify({ ...good, folders: { "/a": { directory: "/b", projectID: "p" } } }),
-      JSON.stringify({ ...good, folders: { "/a": { directory: "/a", projectID: 7 } } }),
-      JSON.stringify({ ...good, projects: [{ id: "p" }] }),
-      JSON.stringify({ ...good, hiddenProjectIDs: [1] }),
-      JSON.stringify({ ...good, controlFolder: 7 }),
-      JSON.stringify({ ...good, v: 4 }),
+    const saved = JSON.parse(boundReplica(fixtureReplica(fake)));
+    const broken = [
+      { ...saved, catalog: [null] },
+      { ...saved, pending: undefined },
+      // Only what shows the sessions trips over this one.
+      { ...saved, catalog: [{ id: "ses_old_shape" }, { id: "ses_older_shape" }] },
     ];
-    for (const raw of bad) {
-      await storage.setMany({ [V3("h")]: raw });
-      expect(await store.load()).toBeNull();
-      expect((await storage.getAllKeys()).includes(V3("h"))).toBe(false);
+    for (const raw of ["{not json", ...broken.map((replica) => JSON.stringify(replica))]) {
+      await storage.setMany({ [V3("local")]: raw });
+      const { host, link } = coldHost(fake, storage);
+      const shown = track(() => host.sessions().map((session) => session.id));
+      try {
+        await waitGone(storage, V3("local"));
+        await sleep(20);
+        expect(shown).toEqual([[]]);
+        expect({ projects: host.projects(), control: host.controlFolder(), hidden: host.hiddenProjectIDs(), at: host.updatedAt() })
+          .toEqual({ projects: [], control: null, hidden: [], at: null });
+        link.setStatus("online");
+        await until(() => host.phase() === "ready" && host.projects().length > 0 && !host.foldersLoading(), "the fresh sync");
+        expect(host.session(fixtureIds.idle)?.id).toBe(fixtureIds.idle);
+      } finally {
+        host.dispose();
+      }
+      await storage.removeMany([V3("local")]);
     }
   });
 
+  test("a host comes online whatever shape its saved projects and sessions have", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const saved = JSON.parse(boundReplica(fixtureReplica(fake)));
+    const old = { id: "prj_old", canonical: "/old", name: "Old" };
+    for (const { replica, kept } of [
+      { replica: { ...saved, projects: [old] }, kept: true },
+      { replica: { ...saved, projects: { old } }, kept: false },
+      { replica: { ...saved, catalog: [{ ...saved.catalog[0], id: "ses_nowhere", location: undefined }] }, kept: false },
+    ]) {
+      await storage.setMany({ [V3("local")]: JSON.stringify(replica) });
+      const { host, link } = coldHost(fake, storage);
+      try {
+        await sleep(50);
+        expect(host.sessions().length > 0).toBe(kept);
+        expect((await storage.getAllKeys()).includes(V3("local"))).toBe(kept);
+        link.setStatus("online");
+        await until(() => host.phase() === "ready" && host.session(fixtureIds.idle) !== undefined, "the fresh sync");
+      } finally {
+        host.dispose();
+      }
+      await storage.removeMany([V3("local")]);
+    }
+  });
   test("a seeded folder identity replaced by a differing fresh answer moves rows once, never empty", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
@@ -461,7 +498,7 @@ describe("replica v3 bounds, round-trip and wipes", () => {
     const folders = Object.fromEntries(projects.map((project) => [project.canonical, { directory: project.canonical, projectID: project.id }]));
     const replica: CachedReplica = {
       catalog,
-      pending: {},
+      pending: { ses_0: { permissions: [], forms: [] }, ses_gone: { permissions: [], forms: [] } },
       projects,
       folders,
       hiddenProjectIDs: ["prj_hidden"],
@@ -474,7 +511,7 @@ describe("replica v3 bounds, round-trip and wipes", () => {
     expect(Object.keys(parsed.folders)).toHaveLength(26);
     expect(parsed.hiddenProjectIDs).toEqual(["prj_hidden"]);
     expect(parsed.controlFolder).toBe("/control");
-    expect(Object.keys(parsed.pending)).toEqual([]);
+    expect(Object.keys(parsed.pending)).toEqual(["ses_0"]);
 
     const large = Array.from({ length: 30 }, (_, index) => testSession(`ses_${index}`, { title: "x".repeat(4000) }));
     const text = boundReplica({ ...replica, catalog: large }, 80_000);
@@ -492,24 +529,7 @@ describe("replica v3 bounds, round-trip and wipes", () => {
     expect(Array.isArray(trimmed.projects) ? trimmed.projects.length : 0).toBeLessThan(100);
   });
 
-  test("v3 round-trips the catalog, pending cards and sidebar reads through the store", async () => {
-    const storage = memoryTailStorage();
-    const store = createReplicaStore(storage, "h");
-    const replica: CachedReplica = {
-      catalog: [testSession("ses_1")],
-      pending: { ses_1: { permissions: [], forms: [] } },
-      projects: [testProject("prj_1", "/work/p1", "P1")],
-      folders: { "/work/p1": { directory: "/work/p1", projectID: "prj_1" }, "/gone": null },
-      hiddenProjectIDs: ["prj_hidden"],
-      controlFolder: "/control",
-    };
-    await store.save(replica);
-    const keys = await storage.getAllKeys();
-    expect(keys).toEqual([V3("h")]);
-    expect(await store.load()).toEqual(replica);
-  });
-
-  test("removing a host or changing its password or serverId clears the v3 replica", async () => {
+  test("removing a host or changing its address, password or serverId clears the v3 replica", async () => {
     const storage = memoryTailStorage();
     const core = createCore({ autoConnect: false, includeLocal: false, persist: false, tails: { storage } });
     try {
@@ -531,6 +551,11 @@ describe("replica v3 bounds, round-trip and wipes", () => {
       await createReplicaStore(storage, second.entry.id).save(replica);
       await core.registry.updateRemote(second.entry.id, { password: "changed" });
       await waitGone(storage, V3(second.entry.id));
+
+      const moved = await core.registry.upsertHost({ serverId: "srv_moved", url: "127.0.0.1:4" }, { localServerId: null });
+      await createReplicaStore(storage, moved.entry.id).save(replica);
+      await core.registry.updateRemote(moved.entry.id, { url: "127.0.0.1:5" });
+      await waitGone(storage, V3(moved.entry.id));
 
       const third = await core.registry.upsertHost({ serverId: "srv_old", url: "127.0.0.1:3" }, { localServerId: null });
       await createReplicaStore(storage, third.entry.id).save(replica);

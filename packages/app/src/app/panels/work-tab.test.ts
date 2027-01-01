@@ -12,7 +12,6 @@ import {
   isFixedTabId,
   openInSidePanel,
   orderedTabIds,
-  purgeSidePanel,
   selectRelativeSidePanelTab,
   selectSidePanelTab,
   setFixedTabShown,
@@ -116,13 +115,4 @@ test("opening the Work target selects the Work tab while it is shown, else Files
   setFixedTabShown(s, WORK_TAB_ID, true);
   expect(openInSidePanel({ scope: s, target: { kind: "work" }, reveal: false })).toBe(WORK_TAB_ID);
   expect(sidePanel(s).activeTabId).toBe(WORK_TAB_ID);
-});
-
-test("purging a scope forgets whether its Work tab was shown", () => {
-  const s = scope("/work/purge", "ses_a");
-  setFixedTabShown(s, WORK_TAB_ID, true);
-  expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(true);
-  purgeSidePanel(s);
-  expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(false);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT_TAB_ID]);
 });

@@ -39,7 +39,6 @@ export function StartupSplashScreen() {
   holdLaunch();
   return (
     <View testID="startup-splash" desktop={{ windowDrag: true }} class="relative flex-1 items-center justify-center bg-surface0 p-8">
-      {/* The source sweeps a shimmer across the logo (1.8 s, linear); not ported (README › Gaps). */}
       <Icon name="hoorse-logo" size={96} color="foreground" />
     </View>
   );

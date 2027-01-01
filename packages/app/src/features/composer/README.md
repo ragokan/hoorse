@@ -193,8 +193,7 @@ The native captures use the harness's input paste, which does not exercise the s
 - **The `/` list while the commands load** shows a "Loading commands..." row.
 - **Escape on a leading command** clears the input only when the command is the whole input.
 - **/btw** (`side-question.tsx`) opens a temporary side panel tab per question, answered once by
-  `HostStore.generate`. The tab row doesn't draw its unread mark yet (the shell's `tabUnread`; see
-  `src/app/README.md`). **/side** forks the composer's session into a Side chat tab listed under the
+  `HostStore.generate`. **/side** forks the composer's session into a Side chat tab listed under the
   route's session, so a Side chat's own composer forks itself as the panel's `session.side-chat` does.
 - **Editing a queued prompt** stays disabled ("OpenCode does not support editing queued messages.").
 - **Model picker:** no Agents entry, no Agents pane, no Create Agent row and no Agent

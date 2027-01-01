@@ -1,5 +1,5 @@
 // Uses the numbers and dates of ../format.
-import { formatResetAt } from "../../time";
+import { DAY_MS, formatResetAt, HOUR_MS, MINUTE_MS } from "../../time";
 import { formatNumber, formatPercent } from "../format";
 import type { UsagePreferences } from "./preferences";
 
@@ -25,10 +25,6 @@ interface DurationPart {
 }
 /** Two units, floored, so a countdown keeps moving: "2d 23h", "4h 59m", "37m". */
 type RelativeDuration = { kind: "now" } | { kind: "remaining"; parts: DurationPart[] };
-
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 
 function formatCount(value: number): string {
   return formatNumber(value);

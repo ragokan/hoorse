@@ -2,10 +2,11 @@
 // nothing else (pending inputs and one location.get per distinct directory) is issued, without
 // waiting for the active list, worktrees, projects, hidden projects or info to answer.
 import { describe, expect, test } from "nsh/test";
-import { buildFixture, FakeLink, FakeTransport } from "../fixtures";
-import { deferred, sleep, until } from "../fixtures/test-helpers";
+import { effect } from "nsh";
+import { buildFixture, FakeLink, FakeTransport, fixtureIds, FOLDERS } from "../fixtures";
+import { deferred, sleep, testSession, until } from "../fixtures/test-helpers";
 import type { HostEntry } from "../hosts/registry";
-import { HostStore } from "./host-store";
+import { FULL_READ_AGE_MS, FULL_READ_DELAY_MS, HostStore } from "./host-store";
 
 const RPC = "/api/rpc/opencode-improved/";
 
@@ -129,21 +130,265 @@ describe("first reads and the event stream", () => {
     }
   });
 
-  test("after a drop the new stream's resumed frame releases the reads, once", async () => {
+  /** Cuts the connection: the calls held by `gate` fail with it. */
+  function drop({ fake, link }: Pick<ReturnType<typeof connect>, "fake" | "link">, gate?: ReturnType<typeof deferred<void>>) {
+    gate?.reject(new Error("connection lost"));
+    fake.frame({ type: "disconnected" });
+    fake.setEventsState({ status: "disconnected" });
+    link.setStatus("offline");
+    return fake.emitted.length;
+  }
+
+  /** The connection is back, and the daemon replays what was emitted since event `missed`. */
+  async function resume({ fake, link }: Pick<ReturnType<typeof connect>, "fake" | "link">, missed: number) {
+    link.setStatus("online");
+    fake.setEventsState({ status: "live" });
+    fake.frame({ type: "resumed" });
+    for (const event of fake.emitted.slice(missed)) fake.frame({ type: "event", event });
+    await sleep(150);
+  }
+
+  /** A host that synced, then lost its connection; `away` happens on the host, and comes back as the daemon's replay. */
+  async function dropAndResume(away: (fake: FakeTransport, host: HostStore) => void, before?: (fake: FakeTransport, host: HostStore) => unknown) {
+    const { fake, link, host } = connect({ status: "live" });
+    link.setStatus("online");
+    await until(() => host.phase() === "ready", "the first sync", 2000);
+    await sleep(50);
+    await before?.(fake, host);
+    const missed = drop({ fake, link });
+    away(fake, host);
+    const from = fake.calls.length;
+    await resume({ fake, link }, missed);
+    return { fake, link, host, reads: fake.calls.slice(from).map((call) => call.path) };
+  }
+
+  test("a replay over a whole catalog reads only what has no event, and keeps the rows", async () => {
+    let rows: readonly unknown[] = [];
+    const { host, reads } = await dropAndResume((_, host) => (rows = host.sessions()));
+    try {
+      const folders = [...host.activeCatalogFolders()].filter((directory) => host.folderIdentity(directory) !== undefined);
+      expect(reads.sort()).toEqual([...folders.map(() => "/api/location"), RPC + "info.get", RPC + "projects.hidden.list"]);      expect(host.phase()).toBe("ready");
+      expect(host.sessions()).toBe(rows);
+      expect(host.notRunning(fixtureIds.idle)).toBe(true);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("what changed on the host while away is right after the replay", async () => {
+    const { host, reads } = await dropAndResume((fake) => {
+      fake.emit("session.renamed", { sessionID: fixtureIds.idle, title: "Renamed while away" });
+      fake.emit("session.execution.started", { sessionID: fixtureIds.idle });
+      fake.emit("session.execution.succeeded", { sessionID: fixtureIds.working });
+      fake.emit("session.deleted", { sessionID: fixtureIds.failed });
+    });
+    try {
+      expect(host.session(fixtureIds.idle)?.title).toBe("Renamed while away");
+      expect(host.sessionStatus(fixtureIds.idle)?.type).toBe("busy");
+      expect(host.sessionStatus(fixtureIds.working)?.type).toBe("idle");
+      expect(host.session(fixtureIds.working)?.outcome).toBe("succeeded");
+      expect(host.session(fixtureIds.failed)).toBeUndefined();
+      expect(reads).not.toContain("/api/session");
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a read the drop cut off runs again with the whole catalog", async () => {
+    const { host, reads } = await dropAndResume(
+      () => {},
+      async (fake, host) => {
+        fake.failures.set(`GET /api/session/${fixtureIds.idle}`, new Error("connection lost"));
+        fake.sessions.set(fixtureIds.idle, { ...fake.sessions.get(fixtureIds.idle)!, title: "Its read was cut off" });
+        host.queueRefresh(fixtureIds.idle);
+        await sleep(60);
+        expect(host.session(fixtureIds.idle)?.title).not.toBe("Its read was cut off");
+        fake.failures.clear();
+      },
+    );
+    try {
+      expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
+      expect(host.session(fixtureIds.idle)?.title).toBe("Its read was cut off");
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("the marks a drop cut off after a reset started the catalog over are read on the way back", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    const gate = deferred<void>();
+    fake.setPins([{ sessionID: fixtureIds.idle, pinnedAt: 5 }]);
+    const stop = fake.addRpcHandler(async (method) => (method === "marks.snapshot" ? gate.promise.then(() => undefined) : undefined));
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      fake.frame({ type: "reset", reason: "restart" });
+      await sleep(100);
+      const missed = drop({ fake, link }, gate);
+      stop();
+      await resume({ fake, link }, missed);
+      expect(host.sessionPinnedAt(fixtureIds.idle)).toBe(5);
+      expect(host.doneSupported()).toBe(true);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("the running jobs are read after a drop that came between the catalog and the last of its side reads", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    const gate = deferred<void>();
+    fake.jobs = [{ id: "job_1", kind: "shell", status: "running", sessionID: fixtureIds.idle, title: "bun test", time: { started: 1 } } as never];
+    const stop = fake.addRpcHandler(async (method) => (method === "info.get" ? gate.promise.then(() => undefined) : undefined));
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      const missed = drop({ fake, link }, gate);
+      stop();
+      await sleep(50);
+      await resume({ fake, link }, missed);
+      expect(host.sessionRunningJobs(fixtureIds.idle)).toHaveLength(1);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a loaded archive follows what happened to its chats while away", async () => {
+    const chats = ["deleted", "renamed", "restored"].map((name) => testSession(`ses_${name}`, { time: { created: 1, updated: 2, archived: 3 } }));
+    const { host } = await dropAndResume(
+      (fake) => {
+        fake.archived.delete("ses_deleted");
+        fake.emit("session.deleted", { sessionID: "ses_deleted" });
+        fake.archived.set("ses_renamed", { ...fake.archived.get("ses_renamed")!, title: "Renamed while away" });
+        fake.emit("session.renamed", { sessionID: "ses_renamed", title: "Renamed while away" });
+        fake.archived.delete("ses_restored");
+        fake.sessions.set("ses_restored", { ...chats[2]!, time: { created: 1, updated: 2 } });
+        fake.emit("session.unarchived", { sessionID: "ses_restored" });
+        fake.emit("session.archived", { sessionID: fixtureIds.idle });
+      },
+      async (fake, host) => {
+        fake.archived.clear();
+        for (const chat of chats) fake.archived.set(chat.id, chat);
+        await host.loadArchived();
+        expect(host.archivedSessions()).toHaveLength(3);
+      },
+    );
+    try {
+      expect(host.archivedSessions()!.map((chat) => [chat.id, chat.title]).sort()).toEqual([
+        [fixtureIds.idle, host.session(fixtureIds.idle)!.title],
+        ["ses_renamed", "Renamed while away"],
+      ].sort());
+      expect(host.session("ses_restored")?.time.archived).toBeUndefined();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a chat archived between the catalog's two reads joins the archive with its event", async () => {
     const { fake, link, host } = connect({ status: "live" });
     try {
       link.setStatus("online");
       await until(() => host.phase() === "ready", "the first sync", 2000);
-      link.setStatus("offline");
-      fake.setEventsState({ status: "disconnected" });
+      await host.loadArchived();
+      // The archive was read before it was archived and the other chats after: neither list has it.
+      fake.archived.set("ses_between", testSession("ses_between", { time: { created: 1, updated: 2, archived: 3 } }));
+      expect(host.archivedSessions()!.some((chat) => chat.id === "ses_between")).toBe(false);
+      fake.emit("session.archived", { sessionID: "ses_between" });
+      await until(() => host.archivedSessions()!.some((chat) => chat.id === "ses_between"), "the archived chat", 1000);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a chat whose agent, model and permissions were changed elsewhere says so once it is opened", async () => {
+    const changed = { agent: "plan", model: { providerID: "anthropic", id: "claude-opus" }, permissions: [{ action: "shell", resource: "*", effect: "allow" }] };
+    const { host } = await dropAndResume((fake) => {
+      // Told only to the clients that have the chat open.
+      fake.sessions.set(fixtureIds.idle, { ...fake.sessions.get(fixtureIds.idle)!, ...changed } as never);
+    });
+    try {
+      const timeline = host.openSession(fixtureIds.idle);
+      await until(() => timeline.state() === "ready", "the chat");
+      await sleep(50);
+      expect(host.session(fixtureIds.idle)).toMatchObject(changed);
+      timeline.release();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a folder removed from the disk while away is noticed, and so is its return", async () => {
+    const { fake, link, host } = await dropAndResume((fake) => fake.missingFolders.add(FOLDERS.auroraWorktree));
+    try {
+      expect(host.folderIdentity(FOLDERS.auroraWorktree)).toBeNull();
+      const missed = drop({ fake, link });
+      fake.missingFolders.delete(FOLDERS.auroraWorktree);
+      await resume({ fake, link }, missed);
+      expect(host.folderIdentity(FOLDERS.auroraWorktree)?.directory).toBe(FOLDERS.auroraWorktree);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("what no event told lives until a reconnect ten minutes after the last full read, which reads everything behind the rows", async () => {
+    const clock = Date.now;
+    const { fake, link, host } = await dropAndResume((fake) => fake.sessions.set(fixtureIds.idle, { ...fake.sessions.get(fixtureIds.idle)!, title: "Changed unheard" }));
+    const catalogReads = () => fake.calls.filter((call) => call.path === "/api/session" && call.query?.archived !== "true").length;
+    try {
+      const title = host.session(fixtureIds.idle)?.title;
+      expect(title).not.toBe("Changed unheard");
+      await sleep(FULL_READ_DELAY_MS);
+      expect(catalogReads()).toBe(1);
+
+      Date.now = () => clock() + FULL_READ_AGE_MS + 1000;
+      const phases: string[] = [];
+      effect(() => void phases.push(host.phase()));
+      const held = new Map(host.sessions().map((session) => [session.id, session]));
+      await resume({ fake, link }, drop({ fake, link }));
+      // The replay goes first.
+      expect(catalogReads()).toBe(1);
+      await until(() => host.session(fixtureIds.idle)?.title === "Changed unheard", "the full read", FULL_READ_DELAY_MS + 2000);
+      await sleep(100);
+      expect(phases).toEqual(["ready"]);
+      expect(host.sessions().filter((session) => held.get(session.id) !== session).map((session) => session.id)).toEqual([fixtureIds.idle]);
+
+      // That read starts the ten minutes again.
+      await resume({ fake, link }, drop({ fake, link }));
+      await sleep(FULL_READ_DELAY_MS);
+      expect(catalogReads()).toBe(2);
+
+      // One that fails leaves the rows and says nothing; the next reconnect reads everything.
+      Date.now = () => clock() + 2 * (FULL_READ_AGE_MS + 1000);
+      fake.failures.set("GET /api/session", new Error("timed out"));
+      await resume({ fake, link }, drop({ fake, link }));
+      await until(() => catalogReads() === 3, "the full read that fails", FULL_READ_DELAY_MS + 1000);
+      await sleep(50);
+      expect(phases).toEqual(["ready"]);
+      fake.failures.clear();
+      await resume({ fake, link }, drop({ fake, link }));
+      expect(catalogReads()).toBe(4);
+    } finally {
+      Date.now = clock;
+      host.dispose();
+    }
+  });
+  test("a stream that lost events, or a first sync that never finished, still reads everything", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    try {
+      const sessionReads = () => fake.calls.filter((call) => call.path === "/api/session" && call.query?.archived !== "true").length;
+      const comeBack = async (frame: Parameters<FakeTransport["frame"]>[0]) => {
+        link.setStatus("offline");
+        fake.setEventsState({ status: "disconnected" });
+        link.setStatus("online");
+        fake.setEventsState({ status: "live" });
+        fake.frame(frame);
+        await sleep(100);
+      };
       link.setStatus("online");
-      await sleep(50);
-      expect(infoReads(fake)).toBe(1);
-      fake.setEventsState({ status: "live" });
-      fake.frame({ type: "resumed" });
-      await until(() => infoReads(fake) === 2, "the read after the stream resumed", 2000);
-      await sleep(50);
-      expect(infoReads(fake)).toBe(2);
+      await comeBack({ type: "resumed" });
+      expect(host.phase()).toBe("ready");
+      expect(sessionReads()).toBe(2);
+      await comeBack({ type: "reset", reason: "overflow" });
+      expect(sessionReads()).toBe(3);
     } finally {
       host.dispose();
     }

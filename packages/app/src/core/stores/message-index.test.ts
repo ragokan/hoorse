@@ -3,7 +3,7 @@
 // and the stream shows a placeholder's notice where an oversized message was.
 import { readyFixtureCore, until as waitForCondition } from "../fixtures/test-helpers";
 import { describe, expect, test } from "nsh/test";
-import { fixtureIds, fixtureTransport } from "../fixtures";
+import { fixtureIds} from "../fixtures";
 import { createMessagePageReader } from "../model/fork";
 import { createNativeHistoryStream, nativeHistoryWork } from "../model/history-placeholders";
 import { MESSAGE_CHUNK_LIMIT, OVERSIZE_MESSAGE_TEXT, messageIndexOutput, messagePlaceholder, type MessageIndexOutput } from "../model/message-index";
@@ -11,11 +11,7 @@ import type { MessageInfo } from "../types";
 
 const until = (condition: () => boolean, what: string, timeout = 5000) => waitForCondition(condition, what, timeout);
 
-async function ready() {
-  const { core, host } = await readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
-  const fake = fixtureTransport(core);
-  return { core, host, fake };
-}
+const ready = () => readyFixtureCore({ offlineHost: false }, "the fixture host", 5000);
 
 const notices = (items: readonly { kind: string; id: string; message?: string }[]) =>
   items.filter((item) => item.kind === "notification" && item.message === OVERSIZE_MESSAGE_TEXT);

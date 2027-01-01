@@ -26,12 +26,6 @@ export function hostLabel(hostId: string): string {
   return shellHosts().hostLabel?.(hostId) ?? hostId;
 }
 
-/** Whether the screen should show `WorkspaceUnreachable`: offline, or failed. */
-export function hostUnreachable(hostId: string): boolean {
-  const status = hostConnection(hostId)?.status;
-  return status === "offline" || status === "error";
-}
-
 function title(hostName: string, status: HostConnectionStatus): string {
   if (status === "connecting" || status === "idle") return "Connecting";
   if (status === "offline") return `${hostName} is offline`;
@@ -87,20 +81,5 @@ export function WorkspaceUnreachable(props: WorkspaceUnreachableProps): JSX.Elem
         </View>
       </If>
     </View>
-  );
-}
-
-/** `WorkspaceUnreachable` for a host by id, from the shell's hosts: Retry reconnects, Manage host opens its settings. */
-export function HostUnreachable(props: { hostId: string; testID?: string }): JSX.Element {
-  const state = () => hostConnection(props.hostId) ?? { status: "offline" as const, lastError: null };
-  return (
-    <WorkspaceUnreachable
-      hostName={hostLabel(props.hostId)}
-      connectionStatus={state().status}
-      lastError={state().lastError}
-      onRetry={() => retryHost(props.hostId)}
-      onManageHost={() => manageHost(props.hostId)}
-      testID={props.testID}
-    />
   );
 }

@@ -112,7 +112,7 @@ Touch gaps:
   at its catalog entry; `holdMobileDrawerUntilShown`); the session screen releases it in the commit that shows its
   history, and the shell's 100 ms cap closes it otherwise. A chat with nothing to show opens at once on "Loading
   conversation". Opening the drawer pulls the newest chats and reads their kept pages into memory, so the chat a tap
-  opens draws them in its first frame (src/core/README.md › Phone chat switching).
+  opens draws them in its first frame ([changing demand](../../../../../docs/timeline-sync.md#changing-demand-on-a-live-stream)).
 - The drawer shows its rows, status groups and a group's live rows past its preview while it is swiped open or
   closed: nothing in the sidebar's model waits for the drawer to be active.
 - left-sidebar.tsx `SidebarCalloutSlot nativeOnly`: `Sidebar.tsx` `SidebarCalloutSlot` draws the shell's

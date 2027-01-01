@@ -2,6 +2,7 @@
 // unsupported OpenCode version, a refused event subscription, a failed session read) and the
 // daemon-outdated callout. Covers the sidebar availability logic, the OpenCode unavailable/starting
 // error check, and the daemon-outdated callout resolution.
+import type { ConnectionStatus } from "../hosts/connection";
 import { APP_NAME } from "../native/app-channel";
 import type { EventsTunnelState } from "../transport";
 
@@ -40,9 +41,6 @@ export function hostRetryAction(availability: HostAvailability, tunnel: EventsTu
   const events = tunnel?.events.status;
   return events === "upstream_down" || events === "disconnected" ? null : "refresh";
 }
-
-/** The connection's status as the host runtime names it (HostLink statuses). */
-type ConnectionStatus = "idle" | "connecting" | "online" | "offline" | "error";
 
 const CONNECTION_STATES = {
   idle: "connecting",

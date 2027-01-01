@@ -524,11 +524,12 @@ registerNewSessionFeature(core);
 withExtFixtures(core);
 recordCalls(core);
 // A test ends a step (`session.step.ended`, its tokens) or a turn (`session.execution.succeeded`, with the window OpenCode then reports):
-// `app.host.send("dev.composer-step-ended", { sessionID, tokens })`, `app.host.send("dev.composer-turn-ended", { sessionID, window })`.
+// `app.host.send("dev.composer-step-ended", { sessionID, tokens, cost })` (`cost`: the session's total after it), `app.host.send("dev.composer-turn-ended", { sessionID, window })`.
 host.on("dev.composer-step-ended", (payload) => {
-  const { sessionID, tokens } = (payload ?? {}) as { sessionID?: string; tokens?: Record<string, unknown> };
+  const { sessionID, tokens, cost } = (payload ?? {}) as { sessionID?: string; tokens?: Record<string, unknown>; cost?: number };
   const fake = fixtureTransport(core);
   if (sessionID) fake.emit("session.step.ended", { sessionID, finish: "stop", cost: 0, tokens }, { location: fake.sessions.get(sessionID)?.location });
+  if (sessionID && cost !== undefined) fake.emit("session.usage.updated", { sessionID, cost, tokens });
 });
 host.on("dev.composer-turn-ended", (payload) => {
   const { sessionID, window } = (payload ?? {}) as { sessionID?: string; window?: { measured: number; limit: number; compactionTrigger?: number } };

@@ -237,14 +237,14 @@ test("changing a host's password or removing it deletes its kept pages", async (
   const entry = await core.registry.addRemote({ url: "ws://buildbox.invalid:3737/ws", password: "first" });
   await until(() => !!core.host(entry.id), "the host store");
   const keys = () => [...storage.values.keys()].filter((key) => key.startsWith(`opencode-tails:${entry.id}:`));
-  await core.host(entry.id)!.tails!.put([page("ses_a")]);
+  await core.host(entry.id)!.saved.tails!.put([page("ses_a")]);
   // A label change keeps them.
   await core.registry.updateRemote(entry.id, { label: "Build box" });
   expect(keys()).toHaveLength(2);
   await core.registry.updateRemote(entry.id, { password: "second" });
   await until(() => keys().length === 0, "the pages cleared on the password change");
 
-  await core.host(entry.id)!.tails!.put([page("ses_b")]);
+  await core.host(entry.id)!.saved.tails!.put([page("ses_b")]);
   // Another host's pages stay.
   await createTailStore({ storage, key: "other" }).put([page("ses_c")]);
   await core.registry.removeRemote(entry.id);

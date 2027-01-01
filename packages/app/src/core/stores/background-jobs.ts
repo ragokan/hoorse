@@ -5,10 +5,10 @@ import type { JobInfo, ShellGetOutput, ShellOutputOutput } from "@opencode/clien
 import { JobInfo as JobInfoSchema, JobUpdatePayload } from "@hoorse/protocol/app-validation";
 import { ArkErrors } from "arktype/runtime";
 import type { Accessor } from "nsh";
-import { sameJSON, type OpenCodeApi } from "../api";
+import type { OpenCodeApi } from "../api";
 import { compareText } from "../collate";
-import { ExtResource, bindToHost, type ReadState, type Retainable } from "../ext/resource";
-import type { EventFrame } from "../transport";
+import { ExtResource, HostResources, type ReadState, type Retainable } from "../ext/resource";
+import { sameValue } from "../same-value";
 import type { HostStore } from "./host-store";
 
 export type { JobInfo } from "@opencode/client";
@@ -26,7 +26,7 @@ export function applyJobUpdate(jobs: readonly JobInfo[], update: JobInfo): reado
   if (previous.time.started === update.time.started && previous.status !== "running") return jobs;
   // Compares structurally, so the same job with its keys in another order is no update.
   const normalized = JobInfoSchema(previous);
-  if (!(normalized instanceof ArkErrors) && sameJSON(normalized, update)) return jobs;
+  if (!(normalized instanceof ArkErrors) && sameValue(normalized, update)) return jobs;
   const next = [...jobs];
   next[index] = update;
   const finished = next.filter((job) => job.status !== "running");
@@ -53,14 +53,9 @@ export function jobUpdate(event: { type: string; data: unknown }): JobInfo | und
 export class SessionBackgroundJobs implements Retainable {
   private updates: Map<string, JobInfo> | undefined;
   private readonly resource: ExtResource<readonly JobInfo[]>;
-  private consumers = 0;
-  private stops: (() => void)[] = [];
-  private releases: (() => void)[] = [];
+  private readonly binding: HostResources;
 
-  constructor(
-    private readonly host: HostStore,
-    readonly sessionID: string,
-  ) {
+  constructor(host: HostStore, sessionID: string) {
     this.resource = new ExtResource("background jobs", async (signal) => {
       const received = new Map<string, JobInfo>();
       this.updates = received;
@@ -79,6 +74,18 @@ export class SessionBackgroundJobs implements Retainable {
         if (this.updates === received) this.updates = undefined;
       }
     });
+    // A reconnect waits for the stream: a resume keeps the jobs and a reset reads them; reading on
+    // the host coming online would only repeat that read.
+    this.binding = new HostResources(host, [this.resource], {
+      session: sessionID,
+      followStream: true,
+      onEvent: (event) => {
+        const job = jobUpdate(event);
+        if (job?.sessionID !== sessionID) return;
+        if (this.updates) this.updates.set(job.id, job);
+        else this.resource.patch((current) => applyJobUpdate(current, job));
+      },
+    });
   }
 
   readonly state: Accessor<JobState> = () => this.resource.state();
@@ -86,23 +93,7 @@ export class SessionBackgroundJobs implements Retainable {
   readonly data: Accessor<readonly JobInfo[] | undefined> = () => this.resource.data();
 
   retain(): () => void {
-    if (++this.consumers === 1) {
-      this.stops.push(this.host.events.leaseSession(this.sessionID));
-      // A reconnect waits for the stream: a resume keeps the jobs and a reset reads them; reading on
-      // the host coming online would only repeat that read.
-      const binding = bindToHost(this.host, [this.resource], { followStream: true });
-      this.stops.push(() => binding.release());
-      this.stops.push(this.host.events.subscribe((frame) => this.onFrame(frame)));
-      this.releases.push(this.resource.retain());
-    }
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      if (--this.consumers > 0) return;
-      for (const release of this.releases.splice(0)) release();
-      for (const stop of this.stops.splice(0)) stop();
-    };
+    return this.binding.retain();
   }
 
   /** Reads the list again (Retry); resolves when that read settles. */
@@ -110,19 +101,8 @@ export class SessionBackgroundJobs implements Retainable {
     return this.resource.refresh();
   }
 
-  private onFrame(frame: EventFrame) {
-    if (frame.type !== "event") return;
-    const job = jobUpdate(frame.event);
-    if (job?.sessionID !== this.sessionID) return;
-    if (this.updates) this.updates.set(job.id, job);
-    else this.resource.patch((current) => applyJobUpdate(current, job));
-  }
-
   dispose() {
-    for (const release of this.releases.splice(0)) release();
-    for (const stop of this.stops.splice(0)) stop();
-    this.consumers = 0;
-    this.resource.dispose();
+    this.binding.dispose();
   }
 }
 

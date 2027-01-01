@@ -12,6 +12,7 @@ import {
   Menu,
   MenuItem,
   PRESSABLE_FOCUS_RING,
+  STATUS_PRESENTATION,
   StatusBadge,
   UiText,
   cx,
@@ -161,7 +162,8 @@ export function SessionRow(props: { node: SessionNode }) {
   const id = () => props.node.session.id;
   const rowKey = () => sessionRowKey(props.node);
   const selected = computed(() => state.isSelected(props.node));
-  const model = computed(() => state.model.model(props.node));
+  const bucket = computed(() => state.model.bucket(props.node));
+  const status = () => STATUS_PRESENTATION[bucket()];
   const project = () => state.projectOf(props.node);
   const directory = () => props.node.session.location.directory;
   const folder = () => project()?.name || folderName(directory());
@@ -193,7 +195,7 @@ export function SessionRow(props: { node: SessionNode }) {
       title: title(),
       leadingProjectName: folder(),
       hostLabel: hostBadge()?.label ?? null,
-      statusLabel: model().label,
+      statusLabel: status().label,
     });
 
   const rowClass = () => cx(ROW_CLASS, selected() ? "bg-surface-sidebar-selected" : showHover() && "bg-surface-sidebar-hover");
@@ -246,14 +248,14 @@ export function SessionRow(props: { node: SessionNode }) {
                     <View
                       class={LEADING_SLOT_CLASS}
                       testID={`session-row-status-${id()}`}
-                      accessibilityLabel={`Session status: ${model().label}`}
+                      accessibilityLabel={`Session status: ${status().label}`}
                     >
                       <ProjectStatusIndicator
                         name={folder()}
                         iconDataUri={project()?.iconDataUri ?? null}
                         identityKey={projectIdentityKey(folder())}
                         color={project()?.iconColor}
-                        bucket={model().bucket}
+                        bucket={bucket()}
                         backdrop={backdrop()}
                         loading={actions.rowPending()}
                         testID={`sidebar-row-project-icon-${id()}`}
@@ -367,7 +369,7 @@ export function SessionRow(props: { node: SessionNode }) {
                         </If>
                         <MetaRow branch={branch()} projectName={folder()} hostBadge={hostBadge()} />
                         <View class="ml-auto shrink-0" testID="sidebar-workspace-status-chip">
-                          <StatusBadge label={model().label} variant={model().variant} />
+                          <StatusBadge label={status().label} variant={status().badge} />
                         </View>
                         <If when={touchLayout()}>
                           <View class="shrink-0">
@@ -397,7 +399,7 @@ export function SessionRow(props: { node: SessionNode }) {
             {/* The selected row's edge: 2.5 pt of the session's status colour at the sidebar's inner edge (the list's inset out), inset 10 pt. */}
             <If when={selected()}>
               <View
-                class={cx("absolute top-2.5 bottom-2.5 w-[2.5px] rounded-r-(--radius-legacy-3)", `bg-${dotColor(model().bucket)}`, SELECTED_EDGE_CLASS)}
+                class={cx("absolute top-2.5 bottom-2.5 w-[2.5px] rounded-r-(--radius-legacy-3)", `bg-${dotColor(bucket())}`, SELECTED_EDGE_CLASS)}
                 testID={`sidebar-session-selected-edge-${id()}`}
               />
             </If>
