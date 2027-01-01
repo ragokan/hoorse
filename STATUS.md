@@ -4,21 +4,23 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## 0.1.13 (in progress)
+## 0.1.13 (2027-01-01)
 
-On `beta/0.1.13`. Hoorse Beta 73 (`101130073`, from `0959634d`) is on the three Macs, the iPad and the S25. It is
-the app only: the plugin, the daemons and OpenCode are still 0.1.12's.
+Hoorse 0.1.13 (build `101130999`) and Hoorse Beta 74 (`101130074`) come from one commit, `74e04ff2`, after a full gate and a green run on GitHub. Both
+are on the three Macs and the S25, both daemons are on 0.1.13, and `hoorse-live` is at `74e04ff2` on each Mac (OpenCode was down 3 to 6 seconds on
+each). The iPad was locked and is skipped for now: it has Hoorse 0.1.12 and Beta 73, which has the corners but not the archive fix. Trustme stays on
+0.1.11, so it has neither the corners nor the plugin's fix. GitHub has it as `v0.1.13`.
 
-- **Checks and releases are faster.** A small change takes about 1m20s in the gate, every test from scratch about 3m10s (6m30s to 10m before),
-  and a release's check with both builds 1m07s to 2m35s. What made it so: a job whose inputs did not change is reused, the app's tests run on a
-  second Mac, the slow files were split, and a test's OpenCode uses a third less CPU ([testing](docs/testing.md#ci), [caching](docs/caching.md)).
-- **A release is one command,** which checks, builds and installs on every device at once ([UPDATE.md](UPDATE.md)). Its installs have only been
-  tried with stand-ins; 0.1.13 is its first real run.
-- **Plugin:** an automatic resume fired while the Claude limit was still on could get lost, which left the session stopped. So 0.1.13 needs the
-  plugin steps too: `hoorse-live` on each Mac and a restart of OpenCode.
-- **Corners:** a choice of five corner styles in Settings › Appearance ([design](docs/design.md#corners)). Round costs no more work than 0.1.12's look on a Mac. Not seen yet on a real iPad or phone, nor in Trustme.
-- **Archive:** a chat unarchived elsewhere during a reconnect leaves the archive list. After Beta 73, so it is in the next beta.
+- **Corners:** a choice of five corner styles in Settings › Appearance ([design](docs/design.md#corners)). Round costs no more work than 0.1.12's look on a Mac.
+- **Plugin:** an automatic resume fired while the Claude limit was still on could get lost, which left the session stopped.
+- **Archive:** a chat unarchived elsewhere during a reconnect leaves the archive list.
+- **Checks and releases are faster.** A small change takes about 1m20s in the gate, every test from scratch about 3m10s (6m30s to 10m before).
+  What made it so: a job whose inputs did not change is reused, the app's tests run on a second Mac, the slow files were split, and a test's
+  OpenCode uses a third less CPU ([testing](docs/testing.md#ci), [caching](docs/caching.md)).
+- **A release is one command,** which checks, builds and installs on every device at once ([UPDATE.md](UPDATE.md)). Its first real run took 1m24s, with
+  the tests already green. The plugin step is separate, one Mac at a time.
 - **Tests:** 32 that checked nothing of their own are deleted. What is left earns its time, so the next speedup is not in deleting more.
+- **Not tried by hand:** the four new corner styles on a real iPad or phone, and in Trustme's own screens.
 
 ## 0.1.12 (2027-01-01)
 
