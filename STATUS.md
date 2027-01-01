@@ -4,12 +4,11 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## 0.1.11 (in progress, `beta/0.1.11`)
+## 0.1.11 (2027-01-01)
 
-Hoorse Beta 71 (`101110071`, commit `9e84e9d6`, full gate passed) is on two Macs and the iPad. The third Mac was off and the S25 was not
-advertising; both still have Beta 67. Trustme runs the same commit: server, web and one Mac's app. Its apps on the third Mac and the S25 wait for those two. The full
-release still needs the maintainer's yes: Hoorse, the daemon and the plugin stay on 0.1.10, so what the plugin gains reaches the Macs only then.
-Nothing is pushed.
+Hoorse 0.1.11 (build `101110999`), Hoorse Beta 71 (`101110071`) and all of Trustme (`101110071`) come from one commit, `9e84e9d6`, after a full gate with
+every job run fresh. Hoorse and the beta are on the three Macs, the iPad and the S25; Trustme is on its server, two Macs and the S25. `hoorse-live`
+moves to the same commit on each Mac, with one restart of OpenCode there. OpenCode stays 2.7.0.
 
 - **In:** the separate panes with Work as its own ([design](docs/design.md#surfaces-and-alignment), [Work card](docs/work-card.md)), New session as
   one box, Trustme's Tidied look and its safer approvals ([Trustme](docs/trustme.md)), and less work in the app, the daemon and the plugin. The
