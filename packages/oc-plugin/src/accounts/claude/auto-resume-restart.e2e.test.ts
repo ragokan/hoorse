@@ -57,7 +57,7 @@ test("review A3: a committed ambiguous row is adopted after restart with its res
 
 test("a reconciliation while the fired wake waits in the inbox keeps the recovery", async () => {
   const service = await fixture();
-  let reconciling = true;
+  const stop = new AbortController();
   try {
     await service.fail();
     const id = await service.create();
@@ -65,14 +65,14 @@ test("a reconciliation while the fired wake waits in the inbox keeps the recover
     await fireAfterRestart(service, first.id);
     // The wake waits there for milliseconds, so reconcile without a pause until the next recovery exists.
     const passes = Array.from({ length: 4 }, async () => {
-      while (reconciling) await reconcile(service, id);
+      while (!stop.signal.aborted) await reconcile(service, id);
     });
     try {
       await until(async () =>
         (await rows(service, id)).some((row) => row.id !== first.id && row.status === "active"),
       );
     } finally {
-      reconciling = false;
+      stop.abort();
       await Promise.all(passes);
     }
     expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\nattempt\n");
