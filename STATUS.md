@@ -6,12 +6,15 @@ history keeps earlier states.
 
 ## 0.1.14 (2027-01-01)
 
-Hoorse 0.1.14 (build `101140999`) and Hoorse Beta 75 (`101140075`) come from one commit, `2fc978fc`, after a full gate. Both are on the three Macs and the
-S25, and both daemons are on 0.1.14; the whole release took 1m56s. The iPad was locked: it has Hoorse 0.1.12 and Beta 73 until it is unlocked for the
-install. The plugin did not change, so `hoorse-live` stays at `74e04ff2` and no OpenCode was restarted. Trustme stays on 0.1.11. GitHub has it as `v0.1.14`.
+Hoorse 0.1.14 (build `101141000`) and Hoorse Beta 76 (`101140076`) come from one commit, `4f9af61f`, after a full gate. Both are on the three Macs and the
+S25, and both daemons are on 0.1.14. The iPad was locked: it has Hoorse 0.1.12 and Beta 73 until it is unlocked for the install. The plugin did not
+change, so `hoorse-live` stays at `74e04ff2` and no OpenCode was restarted. Trustme stays on 0.1.11. 0.1.14 shipped twice that day: the first build
+(`101140999`, Beta 75) had no new themes, and `v0.1.14` on GitHub moved to the second.
 
 - **Chats open at the bottom after a restart:** the reading place is kept in memory only, for a chat switch and Cmd+R
   ([timeline](packages/app/src/features/timeline/README.md)), and the places older versions stored are deleted at launch.
+- **Five themes:** OpenCode Dark (the OpenCode app's dark theme with its own code colours) and Monokai Pro Machine, Octagon, Ristretto and Spectrum, from
+  the official editor themes. Left out on request: Monokai Classic. Monokai Pro's two light themes wait for a light Hoorse.
 - **Not tried by hand** on the iPad or the S25.
 
 ## 0.1.13 (2027-01-01)
