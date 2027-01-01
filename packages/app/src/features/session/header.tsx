@@ -25,19 +25,19 @@ import type { WorkPlacement } from "../work";
 
 /**
  * The Work shell state SessionScreen derives for the header: the header's Work button (desktop and
- * tablet), the phone toggle's count, and the compact menu's Work item.
+ * tablet) and the compact menu's Work item.
  */
 export interface WorkHeaderChrome {
   /** Open needs of the session that block the agent (a pending question, form, permission or error). */
   count: () => number;
   hasContent: () => boolean;
   placement: () => WorkPlacement;
-  /** The card is on screen: the column, the open popover, or the Work tab of a showing panel. */
+  /** The card is on screen: the column, the open popover or the phone's open sheet. */
   visible: () => boolean;
-  /** A press of the header's Work button: select the tab, toggle the column, or open the popover. */
+  /** A press of the header's Work button: toggle the column or the popover, in place of a showing side panel. */
   press: () => void;
-  /** The compact menu's Work item: open the side panel sheet on the Work tab. */
-  openTab: () => void;
+  /** The compact menu's Work item: open the Work sheet. */
+  openSheet: () => void;
   /** The Work button's view, the popover's anchor. */
   anchor: (node: ViewRef | null) => void;
 }
@@ -128,7 +128,7 @@ export interface WorkspaceHeaderMenuProps {
   onArchive?: () => void;
   /** The archive is running ("Archiving..."). */
   archiving?: boolean;
-  /** Compact: the Work item at the top of the sheet (the count and opening the side panel on Work). */
+  /** Compact: the Work item at the top of the sheet (the count and opening the Work sheet). */
   work?: { count: () => number; hasContent: () => boolean; open: () => void };
 }
 
@@ -326,7 +326,7 @@ export interface WorkspaceHeaderProps {
   session: { hostId: string; sessionId: string } | null;
   /** Before the side panel toggle (`panelActions`): a session's New Side chat. */
   panelActions?: JSX.Element;
-  /** The session's Work shell state: the header's Work button (desktop/tablet), the phone toggle's count and the compact menu's Work item. */
+  /** The session's Work shell state: the header's Work button (desktop/tablet) and the compact menu's Work item. */
   work?: WorkHeaderChrome;
 }
 
@@ -384,7 +384,7 @@ function CompactWorkspaceHeader(props: WorkspaceHeaderProps) {
               <If when={householdChrome().codingTools && !isCompact() && props.work && props.work.placement() !== "none" && props.work.placement() !== "phone"}>
                 <WorkHeaderButton work={props.work!} />
               </If>
-              <If when={householdChrome().codingTools ? props.scope : null}>{(scope) => <SidePanelToggle scope={scope()} count={props.work?.count} />}</If>
+              <If when={householdChrome().codingTools ? props.scope : null}>{(scope) => <SidePanelToggle scope={scope()} />}</If>
             </View>
           </>
         }
@@ -526,7 +526,7 @@ function WorkspaceSessionHeader(props: SessionHeaderProps) {
             session={session}
             onArchive={props.onArchive}
             archiving={props.archiving?.()}
-            work={props.work ? { count: props.work.count, hasContent: props.work.hasContent, open: props.work.openTab } : undefined}
+            work={props.work ? { count: props.work.count, hasContent: props.work.hasContent, open: props.work.openSheet } : undefined}
           />
         </If>
       }

@@ -9,7 +9,6 @@ import { BookTextProvider, cx, Tabs, textSize, type TabItem } from "../../ui";
 import { activeSidePanelScope, sidePanelColumnVisible } from "./active";
 import { requestCloseSidePanelTab } from "./close";
 import {
-  fixedTabsShown,
   isFixedTabId,
   orderedTabIds,
   selectSidePanelTab,
@@ -32,7 +31,7 @@ import { panelTabKind, tabIcon, tabTitle, tabTooltip } from "./tab-kinds";
  */
 export function DefaultTabRow(props: { scope: SidePanelScope }) {
   const items = (): TabItem[] =>
-    orderedTabIds(sidePanel(props.scope), fixedTabsShown(props.scope)).map((id) => {
+    orderedTabIds(sidePanel(props.scope)).map((id) => {
       const target = targetOf(props.scope, id) ?? { kind: id };
       return {
         id,
@@ -115,7 +114,7 @@ export function TabBody(props: { scope: SidePanelScope; /** The sheet's bodies c
     const activeTabId = panel.activeTabId;
     // A close frees its place: the closed tab leaves the list with the write that closes it. A tab that was evicted
     // mounts again only when it is visited, not to fill the place a close freed.
-    const open = orderedTabIds(panel, fixedTabsShown(scope));
+    const open = orderedTabIds(panel);
     untracked(() => {
       const current = recent();
       const base = current.key === key ? current.tabs : [];
@@ -129,7 +128,7 @@ export function TabBody(props: { scope: SidePanelScope; /** The sheet's bodies c
     const panel = sidePanel(scope);
     // The active tab is always retained, even for the moment before the effect above records it.
     const seen = new Set([...(recent().key === key ? recent().tabs : []), panel.activeTabId]);
-    return orderedTabIds(panel, fixedTabsShown(scope))
+    return orderedTabIds(panel)
       .filter((id) => seen.has(id))
       .map((id) => {
         const target = targetOf(scope, id);

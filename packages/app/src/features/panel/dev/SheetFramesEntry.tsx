@@ -1,5 +1,5 @@
-// Dev entry for the phone side-panel sheet's frames: the Work fixture with the session named by storage
-// "@hoorse:dev/sheet-route" (default the Work card's: the Work tab).
+// Dev entry for the phone Work sheet's frames: the Work fixture with the session named by storage
+// "@hoorse:dev/sheet-route" (default the Work card's).
 import { mount, platform, Storage } from "nsh";
 import { HoorseApp, navigate } from "../../../app";
 import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../../core/fixtures";

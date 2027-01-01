@@ -21,11 +21,10 @@ import {
   type PanelTarget,
   type SidePanelScope,
 } from "../../app";
-import { fixedTabsShown, scopeKey, sidePanelOpenCount, targetOf, WORK_TAB_ID } from "../../app/panels/side-panel-store";
+import { scopeKey, sidePanelOpenCount, targetOf } from "../../app/panels/side-panel-store";
 import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText, verticalHitSlop, controlSizing, type ControlSizing } from "../../ui";
 import type { Edges } from "nsh";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
-import { useWorkSummary } from "../work";
 
 /** PanelTabIcon's size. */
 const TAB_ICON_SIZE = 14;
@@ -42,30 +41,6 @@ export function newTabHitSlop(sizing: ControlSizing = controlSizing()): number |
 }
 const MENU_ICON_SIZE = 14;
 
-/** The Work tab's count after its label: 12 pt bold, pill-yellow, tabular numerals. Nothing at 0. */
-function WorkTabCount(props: { scope: SidePanelScope }): JSX.Element {
-  const work = useWorkSummary(props.scope.hostId, props.scope.sessionId ?? "");
-  return (
-    <If when={work.count()}>
-      {(count) => (
-        <View class="flex-row items-center" testID="side-panel-work-count">
-          <UiText
-            control
-            size="xs"
-            leading="tight-xs"
-            weight="bold"
-            color="status-pill-neutral"
-            numberOfLines={1}
-            style={{ fontVariant: ["tabular-nums" as const] }}
-          >
-            {String(count())}
-          </UiText>
-        </View>
-      )}
-    </If>
-  );
-}
-
 function filePath(target: PanelTarget | null): string | null {
   return target?.kind === "file" && typeof target.path === "string" ? target.path : null;
 }
@@ -76,13 +51,12 @@ function fileName(path: string): string {
 
 export function SidePanelTabRow(props: { scope: SidePanelScope }) {
   const items = (): TabItem[] =>
-    orderedTabIds(sidePanel(props.scope), fixedTabsShown(props.scope)).map((id) => {
+    orderedTabIds(sidePanel(props.scope)).map((id) => {
       const target = targetOf(props.scope, id) ?? { kind: id };
       const path = filePath(target);
       return {
         id,
         label: tabTitle(target),
-        trailing: id === WORK_TAB_ID ? <WorkTabCount scope={props.scope} /> : undefined,
         icon: path !== null ? undefined : tabIcon(target),
         leading: path !== null ? <FileIcon fileName={fileName(path)} size={TAB_ICON_SIZE} /> : undefined,
         tooltip: tabTooltip(target),

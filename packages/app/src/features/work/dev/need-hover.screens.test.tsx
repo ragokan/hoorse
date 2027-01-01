@@ -48,14 +48,6 @@ test("popover: rest and hovered", async () => {
   await shot(app, "popover-hover");
 });
 
-test("tab: rest and hovered", async () => {
-  using app = await frame("tab", 1280, 720);
-  await shot(app, "tab-rest");
-  await app.hover(NEED);
-  await app.wait(80);
-  await shot(app, "tab-hover");
-});
-
 test("sheet: rest", async () => {
   using app = await frame("sheet", 390, 844);
   await shot(app, "sheet-rest");

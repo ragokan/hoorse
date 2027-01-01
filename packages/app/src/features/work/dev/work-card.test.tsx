@@ -137,7 +137,6 @@ test("the need row keeps its resting text frames and on hover covers the action 
     { variant: "column", width: 1280, height: 720 },
     { variant: "column", width: 1280, height: 720, cardWidth: 200 },
     { variant: "popover", width: 1280, height: 720 },
-    { variant: "tab", width: 1280, height: 720 },
   ];
   for (const { variant, width, height, cardWidth } of cases) {
     const saved: Record<string, string> = cardWidth === undefined ? {} : { [KEY]: JSON.stringify({ session: "clip", variant, width: cardWidth }) };
@@ -422,15 +421,14 @@ test("a work tree with no linked PR shows its branch and changes only", async ()
 });
 
 // A repository row narrower than TOTAL_BESIDE_MIN (pt) puts the branch total on a line of its own under the uncommitted figures, right-aligned, so the
-// branch name and the figures keep their room; a wider row, the tab and the phone sheet keep it beside the branch as they always did.
-test("the branch total sits under the uncommitted figures in a narrow column and beside the branch in a wide row, tab or sheet", async () => {
+// branch name and the figures keep their room; a wider row and the phone sheet keep it beside the branch as they always did.
+test("the branch total sits under the uncommitted figures in a narrow column and beside the branch in a wide row or the sheet", async () => {
   const cases = [
     { name: "Narrow column 200", variant: "column", width: 1280, cardWidth: 200, stacked: true },
     { name: "Standard column 240", variant: "column", width: 1280, cardWidth: 240, stacked: true },
     { name: "Standard column on a wide window 264", variant: "column", width: 1280, cardWidth: 264, stacked: true },
     { name: "Wide column 336", variant: "column", width: 1280, cardWidth: 336, stacked: false },
     { name: "a 520 pt row", variant: "column", width: 1280, cardWidth: 520, stacked: false },
-    { name: "tab", variant: "tab", width: 1280, stacked: false },
     { name: "sheet", variant: "sheet", width: 390, stacked: false },
   ];
   for (const { name, variant, width, cardWidth, stacked } of cases) {
@@ -718,7 +716,7 @@ test("the column lists what is scheduled, soonest first, with its state, trigger
   expect(none.shows("text:Automations")).toBe(false);
 });
 
-for (const [name, variant, width, height] of [["popover", "popover", 1280, 900], ["tab", "tab", 1280, 900], ["phone sheet", "sheet", 390, 844]] as const) {
+for (const [name, variant, width, height] of [["popover", "popover", 1280, 900], ["phone sheet", "sheet", 390, 844]] as const) {
   test(`the ${name} lists the session's own, what prompts it and its subagents', and leaves the finished timer and other sessions' out`, async () => {
     using app = await start("automations-all", variant, width, height);
     await app.waitFor(SCHEDULED.ci);

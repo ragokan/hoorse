@@ -4,7 +4,7 @@
 // work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
 // request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
 // on the pull request, "tree-worktrees" a work tree with its other worktrees listed, "farm" a folder with one repository of 46 linked worktrees listed under it and "farm-before" the same folder as an older
-// plugin answered (every worktree its own checkout), "nested" a work tree that holds a detached clone with a linked worktree and a clone with a pull request, "nested-before" the same session before the card listed them, "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a linked PR title wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips), "status" links with a project Status, a pull request's review and failing checks; variant "column" | "popover" | "tab" | "sheet";
+// plugin answered (every worktree its own checkout), "nested" a work tree that holds a detached clone with a linked worktree and a clone with a pull request, "nested-before" the same session before the card listed them, "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a linked PR title wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips), "status" links with a project Status, a pull request's review and failing checks; variant "column" | "popover" | "sheet";
 // "automations" is the card session with two scheduled things (an active "every 5 minutes" and a paused cron), "automations-all" the card
 // session with every kind the card lists (and the ones it leaves out) and "timer" a session with a wake-up and nothing else;
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
@@ -93,7 +93,6 @@ function Summary(props: { sessionId: string }) {
 
 function Page() {
   const sessionId = () => SESSIONS[config().session] ?? WORK_IDS.card;
-  const tab = () => config().variant === "tab";
   const sheet = () => config().variant === "sheet";
   return (
     <View class="flex-1 flex-row bg-surface0" testID="work-dev-page">
@@ -103,17 +102,12 @@ function Page() {
       <View class="flex-1">
       <If when={ready()}>
         <Summary sessionId={sessionId()} />
-        <If when={tab()}>
-          <View class="h-full w-[380px] self-end bg-surface-sidebar" testID="work-dev-panel">
-            <WorkCard hostId="local" sessionId={sessionId()} variant="tab" />
-          </View>
-        </If>
         <If when={sheet()}>
           <View class="flex-1 bg-surface-sidebar" testID="work-dev-sheet">
             <WorkCard hostId="local" sessionId={sessionId()} variant="sheet" />
           </View>
         </If>
-        <If when={!tab() && !sheet()}>
+        <If when={!sheet()}>
           <View class="absolute right-[16px] top-[12px]" style={{ width: config().width ?? 240 }} testID="work-dev-slot">
             <WorkCard hostId="local" sessionId={sessionId()} variant={config().variant} />
           </View>

@@ -1,28 +1,26 @@
-// The fixed Git tab in the side-panel store: right after Files, before Work and the closable
-// tabs, always shown (folder and session scopes), not closable, and opened by the Changes target
+// The fixed Git tab in the side-panel store: right after Files, before the closable tabs, always shown (folder and session scopes), not closable, and opened by the Changes target
 // without adding a duplicate closable tab.
 //   nsh test src/app/panels/git-tab.test.ts
 import { expect, test } from "nsh/test";
-import { closeSidePanelTabs, fixedTabIdFor, fixedTabsShown, FILES_TAB_ID, isFixedTabId, openInSidePanel, orderedTabIds, selectSidePanelTab, setFixedTabShown, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
+import { closeSidePanelTabs, fixedTabIdFor, FILES_TAB_ID, isFixedTabId, openInSidePanel, orderedTabIds, selectRelativeSidePanelTab, selectSidePanelTab, sidePanel, type SidePanelScope } from "./side-panel-store";
 
 const GIT = "git";
 
 const scope = (folder: string, sessionId: string | null): SidePanelScope => ({ hostId: "local", folder, sessionId });
 
-test("Git is a fixed tab right after Files, before Work and the closable tabs", () => {
+test("Files and Git are the only fixed tabs, before the closable tabs", () => {
   const s = scope("/work/git-ordering", "ses_a");
   expect(fixedTabIdFor({ kind: "changes" })).toBe(GIT);
   expect(isFixedTabId(GIT)).toBe(true);
   expect(isFixedTabId(FILES_TAB_ID)).toBe(true);
-  expect(isFixedTabId(WORK_TAB_ID)).toBe(true);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT]);
+  // Work has no tab: its card is the column, the popover or the phone's sheet.
+  expect(isFixedTabId("work")).toBe(false);
+  expect(orderedTabIds(sidePanel(s))).toEqual([FILES_TAB_ID, GIT]);
   const tab = openInSidePanel({ scope: s, target: { kind: "file", path: "src/a.ts" } });
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT, tab]);
-  setFixedTabShown(s, WORK_TAB_ID, true);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT, WORK_TAB_ID, tab]);
-  // A folder screen has Git too, even without Work.
+  expect(orderedTabIds(sidePanel(s))).toEqual([FILES_TAB_ID, GIT, tab]);
+  // A folder screen has Git too.
   const folder = scope("/work/git-folder", null);
-  expect(orderedTabIds(sidePanel(folder), fixedTabsShown(folder))).toEqual([FILES_TAB_ID, GIT]);
+  expect(orderedTabIds(sidePanel(folder))).toEqual([FILES_TAB_ID, GIT]);
 });
 
 test("Git cannot be closed and keeps the selection when a close is attempted", () => {
@@ -53,3 +51,13 @@ test("opening the Changes target focuses the fixed Git tab and never adds a dupl
   expect(sidePanel(s).tabs).toEqual([]);
 });
 
+test("relative navigation goes through Files, Git and the closable tabs, wrapping around", () => {
+  const s = scope("/work/git-relative", "ses_a");
+  const t1 = openInSidePanel({ scope: s, target: { kind: "file", path: "src/1.ts" } });
+  const t2 = openInSidePanel({ scope: s, target: { kind: "file", path: "src/2.ts" } });
+  selectSidePanelTab(s, FILES_TAB_ID);
+  for (const next of [GIT, t1, t2, FILES_TAB_ID]) {
+    selectRelativeSidePanelTab(s, 1);
+    expect(sidePanel(s).activeTabId).toBe(next);
+  }
+});

@@ -148,7 +148,7 @@ export const STATUS_BESIDE_MIN = 440;
 
 /**
  * The title part of a link row and its status. The title takes the whole width before the status; a status with words moves to a
- * second line under it where the row is narrower than `STATUS_BESIDE_MIN` (the 240 pt column, the popover, the tab and the phone
+ * second line under it where the row is narrower than `STATUS_BESIDE_MIN` (the 240 pt column, the popover and the phone
  * sheet), so neither is cut to a few letters. A one-word status, or only figures, stays at the right. The width is the row body's own,
  * the same in both layouts, so the choice cannot flip back and forth. Children are the number and title.
  */

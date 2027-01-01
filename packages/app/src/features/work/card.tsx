@@ -1,5 +1,5 @@
 // The Work card: Attention, Tasks (the column and the phone sheet), Automations, Links and Repositories sections for a session, drawn in the column,
-// in the popover, in the side panel's Work tab and in the phone sheet. Every variant draws its own
+// in the popover and in the phone sheet. Every variant draws its own
 // surface (the column has only a hairline on the page; the popover adds the lowest surface fill).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
 import { computed, effect, List, signal, View, type JSX } from "nsh";
@@ -7,7 +7,7 @@ import { computed, effect, List, signal, View, type JSX } from "nsh";
 import { trustme } from "#trustme";
 import type { WorkLink } from "@hoorse/protocol/work";
 import { useCore } from "../../core";
-import { navigate, useRetainedPanelActive } from "../../app";
+import { navigate } from "../../app";
 import { Alert, AnswerDialog, Button, Icon, Pressable, ScrollArea, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
@@ -25,7 +25,7 @@ import { TaskRow } from "./task-row";
 import { TABULAR, WorkText } from "./text";
 import { repositoryHeading } from "./format";
 
-export type WorkVariant = "column" | "popover" | "tab" | "sheet";
+export type WorkVariant = "column" | "popover" | "sheet";
 
 export interface WorkCardProps {
   hostId: string;
@@ -35,7 +35,7 @@ export interface WorkCardProps {
   onNavigate?: () => void;
   /**
    * The session's task list, drawn as the Tasks section after Attention. The column and the phone sheet pass it, where the
-   * composer leaves its Tasks pill out; the popover and a wide window's tab never list tasks.
+   * composer leaves its Tasks pill out; the popover never lists tasks.
    */
   tasks?: SessionTasks;
 }
@@ -128,18 +128,13 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     const host = core.host(props.hostId);
     return host ? workModel(host, props.sessionId) : emptyWorkModel();
   };
-  const active = useRetainedPanelActive();
   // Touch sizing on the phone sheet (the mockup's .touch), and wherever touch is the primary pointer.
   const touch = () => props.variant === "sheet" || controlSizing() === "touch";
   /** Which links are unfolded: kept per session on this device (card-state.ts), so a remount keeps them. */
   const unfolded = () => unfoldedLinks(props.hostId, props.sessionId);
   const moreOpen = signal(false);
   const toggleLink = (ref: string) => toggleLinkUnfolded(props.hostId, props.sessionId, ref);
-  effect(() => {
-    // A retained tab that is hidden does not poll `work.state`.
-    if (props.variant === "tab" && !active()) return;
-    return model().show();
-  });
+  effect(() => model().show());
   effect(() => {
     model().observe();
   });
@@ -162,13 +157,9 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const hasAutomations = () => automations().length > 0;
   const hasRepo = () => repo() !== null;
   const surface = () => {
-    // The tab and the sheet sit in a side-panel body that lays its child out as a row (the retained body's inline display:flex
-    // drops NSH's column default), and a row item with an auto basis is as wide as its content: a need title or a commit
-    // subject wider than the panel would widen the whole card past it, taking the dismiss ✓ and the section counts with it.
-    // w-full holds the card to the panel's width, so the rows ellipsize.
-    if (props.variant === "tab" || props.variant === "sheet") return "grow w-full";
-    // The column fills its pane (column.tsx) and shrinks to it, so a long list scrolls inside a short window.
-    if (props.variant === "column") return "min-h-0 shrink grow w-full";
+    // The column fills its pane (column.tsx) and the sheet its body (sheet.tsx), and both shrink to it, so a long list
+    // scrolls inside a short window.
+    if (props.variant !== "popover") return "min-h-0 shrink grow w-full";
     // The popover floats over the transcript: the lowest surface that still separates it from the page, inside a hairline,
     // and no shadow.
     return "min-h-0 shrink w-[240px] rounded-(--radius-legacy-10) border border-border-over-page bg-surface1";

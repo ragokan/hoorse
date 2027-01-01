@@ -48,7 +48,7 @@ export function registerFeatures(core: Core, options: { localDaemon?: LocalDaemo
     ...(trustme ? [] : [registerBoardFeature()]), // the Board: Hoorse and the beta only
     registerUsageFeature(), // fills Host › Subscriptions; after registerSettingsFeature
     registerPushFeature(core), // Android push: Expo token per connected host, notification presses
-    registerGitFeature(), // the fixed Git side-panel tab (after Files, before the Work tab when present)
+    registerGitFeature(), // the fixed Git side-panel tab (after Files)
   ];
   // Trustme's screens, slots and overlays (the #trustme module is null in Hoorse and the beta).
   if (trustme?.registerFeatures) disposers.push(trustme.registerFeatures(core));

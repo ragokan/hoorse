@@ -37,14 +37,12 @@ test("the wide width does not move the 720 pt column threshold or the placement"
   expect(at(1196)).toBe("column");
 });
 
-test("placement order: none, phone, panel-tab, column, popover", () => {
+test("placement order: none, phone, column, popover", () => {
   expect(workPlacement({ ...base, hasContent: false })).toBe("none");
   expect(workPlacement({ ...base, hasContent: false, compact: true })).toBe("none");
   expect(workPlacement({ ...base, hasContent: false, panelShowing: true })).toBe("none");
   expect(at(1240, { compact: true })).toBe("phone");
   expect(at(1240, { compact: true, panelShowing: true })).toBe("phone");
-  expect(at(1240, { panelShowing: true })).toBe("panel-tab");
-  expect(at(1240, { panelShowing: true, cardHidden: true })).toBe("panel-tab");
 });
 
 test("widths below the threshold open the popover; at or above it the card is a column", () => {
@@ -68,11 +66,13 @@ test("a hidden column falls back to the popover and the button toggles the colum
   expect(at(900, { cardHidden: true })).toBe("popover");
 });
 
-test("panel showing: placement is the tab; the button selects the tab at any width", () => {
-  expect(at(900, { panelShowing: true })).toBe("panel-tab");
-  expect(at(1240, { panelShowing: true })).toBe("panel-tab");
-  expect(workButtonAction({ ...base, contentWidth: 900, panelShowing: true })).toBe("select-tab");
-  expect(workButtonAction({ ...base, contentWidth: 1240, panelShowing: true })).toBe("select-tab");
+test("panel showing: no column, and the button keeps its place and action for the width", () => {
+  for (const cardHidden of [false, true]) {
+    expect(at(900, { panelShowing: true, cardHidden })).toBe("popover");
+    expect(at(1240, { panelShowing: true, cardHidden })).toBe("popover");
+  }
+  expect(workButtonAction({ ...base, contentWidth: 900, panelShowing: true })).toBe("open-popover");
+  expect(workButtonAction({ ...base, contentWidth: 1240, panelShowing: true })).toBe("toggle-column");
 });
 
 // Tasks draw in the column and the phone's sheet: on their own they make those (the composer keeps its Tasks pill everywhere else).
@@ -83,7 +83,8 @@ test("tasks alone: the column where it fits and the phone's sheet, no card anywh
   expect(at(992, tasksOnly)).toBe("column");
   expect(at(1240, tasksOnly)).toBe("column");
   expect(at(390, { ...tasksOnly, compact: true })).toBe("phone");
-  expect(at(1240, { ...tasksOnly, panelShowing: true })).toBe("none");
+  // The side panel in the column's place: the button that brings the column back where it fits, else nothing.
+  expect(at(1240, { ...tasksOnly, panelShowing: true })).toBe("popover");
   expect(at(900, { ...tasksOnly, panelShowing: true })).toBe("none");
 });
 
@@ -91,25 +92,25 @@ test("tasks change no placement of a session that has content", () => {
   expect(at(1240, { hasTasks: true })).toBe("column");
   expect(at(900, { hasTasks: true })).toBe("popover");
   expect(at(1240, { hasTasks: true, compact: true })).toBe("phone");
-  expect(at(1240, { hasTasks: true, panelShowing: true })).toBe("panel-tab");
+  expect(at(1240, { hasTasks: true, panelShowing: true })).toBe("popover");
 });
 
 test("a hidden column of tasks alone keeps the header's Work button, which shows it again", () => {
   expect(at(1240, { ...tasksOnly, cardHidden: true })).toBe("popover");
   expect(workButtonAction({ ...base, ...tasksOnly, contentWidth: 1240, cardHidden: true })).toBe("toggle-column");
   expect(workButtonAction({ ...base, ...tasksOnly, contentWidth: 1240 })).toBe("toggle-column");
-  // Narrower, or with the panel or the phone layout: nothing to toggle or open.
+  // With the side panel in its place, the button brings the column back.
+  expect(workButtonAction({ ...base, ...tasksOnly, contentWidth: 1240, panelShowing: true })).toBe("toggle-column");
+  // Narrower, or with the phone layout: nothing to toggle or open.
   expect(at(900, { ...tasksOnly, cardHidden: true })).toBe("none");
   expect(workButtonAction({ ...base, ...tasksOnly, contentWidth: 900 })).toBe("none");
-  expect(workButtonAction({ ...base, ...tasksOnly, panelShowing: true })).toBe("none");
   expect(workButtonAction({ ...base, ...tasksOnly, compact: true })).toBe("none");
 });
 
-test("workColumnFits is the room alone: width, no compact layout, no side panel", () => {
-  expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: 992 })).toBe(true);
-  expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: 991 })).toBe(false);
-  expect(workColumnFits({ compact: true, panelShowing: false, contentWidth: 1240 })).toBe(false);
-  expect(workColumnFits({ compact: false, panelShowing: true, contentWidth: 1240 })).toBe(false);
+test("workColumnFits is the room alone: width and no compact layout", () => {
+  expect(workColumnFits({ compact: false, contentWidth: 992 })).toBe(true);
+  expect(workColumnFits({ compact: false, contentWidth: 991 })).toBe(false);
+  expect(workColumnFits({ compact: true, contentWidth: 1240 })).toBe(false);
 });
 
 test("no content or a phone: no Work button action", () => {
@@ -173,8 +174,8 @@ test("a column needs its own width plus 32 pt of margins and the transcript's 72
     const threshold = workColumnThreshold(width);
     expect(at(threshold - 1, { workWidth: width })).toBe("popover");
     expect(at(threshold, { workWidth: width })).toBe("column");
-    expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: threshold - 1, workWidth: width })).toBe(false);
-    expect(workColumnFits({ compact: false, panelShowing: false, contentWidth: threshold, workWidth: width })).toBe(true);
+    expect(workColumnFits({ compact: false, contentWidth: threshold - 1, workWidth: width })).toBe(false);
+    expect(workColumnFits({ compact: false, contentWidth: threshold, workWidth: width })).toBe(true);
     expect(workButtonAction({ ...base, contentWidth: threshold - 1, workWidth: width })).toBe("open-popover");
     expect(workButtonAction({ ...base, contentWidth: threshold, workWidth: width })).toBe("toggle-column");
     // The column that fits leaves the transcript its 720 pt, whatever the width.
@@ -209,10 +210,10 @@ test("a column that does not fit its width falls back to the popover; the narrow
     expect(workButtonAction({ ...base, hasContent: false, hasTasks: true, contentWidth: workColumnThreshold(width) - 1, workWidth: width })).toBe("none");
     expect(at(workColumnThreshold(width), { hasContent: false, hasTasks: true, workWidth: width })).toBe("column");
   }
-  // The popover, tab and phone sheet are not the column: the width changes none of them.
+  // The popover and phone sheet are not the column: the width changes none of them.
   for (const width of [...STEPS, 60, 100]) {
     expect(at(1240, { compact: true, workWidth: width })).toBe("phone");
-    expect(at(1240, { panelShowing: true, workWidth: width })).toBe("panel-tab");
+    expect(at(1240, { panelShowing: true, workWidth: width })).toBe("popover");
   }
 });
 

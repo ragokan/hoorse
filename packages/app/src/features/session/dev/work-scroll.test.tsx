@@ -56,40 +56,30 @@ test("popover: a card taller than the window stays inside it and scrolls with th
   await expectScrolls(app, "id:work-popover >> id:work-card", "id:work-popover", () => app.wheel("id:work-popover >> id:work-card", { y: 4000 }));
 }, 90_000);
 
-test("phone sheet: the Work tab scrolls with a finger", async () => {
+test("phone sheet: the card scrolls with a finger", async () => {
   using app = await openWork({ ...PHONE, storage: MANY });
   await app.waitFor("id:session-header >> id:compact-header");
   await app.press("id:workspace-header-menu-trigger");
   await app.waitFor("id:workspace-header-work");
   await app.press("id:workspace-header-work");
-  await app.waitFor("id:side-panel-sheet >> id:work-card");
-  const card = "id:side-panel-sheet >> id:work-card";
-  await expectScrolls(app, card, "id:side-panel-sheet", () => app.drag(card, { y: -3000 }));
+  await app.waitFor("id:work-sheet >> id:work-card");
+  const card = "id:work-sheet >> id:work-card";
+  await expectScrolls(app, card, "id:work-sheet", () => app.drag(card, { y: -3000 }));
   // A finger back down scrolls the card back and leaves the sheet where it is.
-  const sheet = app.layout("id:side-panel-sheet")!;
+  const sheet = app.layout("id:work-sheet")!;
   const scrolled = app.layout(LAST)!.y;
   await app.drag(card, { y: 200 });
   expect(app.layout(LAST)!.y).toBeGreaterThan(scrolled);
-  expect(app.layout("id:side-panel-sheet")!.y).toBe(sheet.y);
+  expect(app.layout("id:work-sheet")!.y).toBe(sheet.y);
 }, 90_000);
 
-test("phone sheet: a drag on the header still dismisses it", async () => {
+test("phone sheet: a drag on the handle dismisses it", async () => {
   using app = await openWork({ ...PHONE, storage: MANY });
   await app.waitFor("id:session-header >> id:compact-header");
   await app.press("id:workspace-header-menu-trigger");
   await app.waitFor("id:workspace-header-work");
   await app.press("id:workspace-header-work");
-  await app.waitFor("id:side-panel-sheet >> id:work-card");
-  await app.drag("id:side-panel-sheet-header", { y: 500 });
-  await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
-}, 90_000);
-
-test("side panel tab: the Work tab scrolls with the wheel", async () => {
-  using app = await openWork({ ...MAC_1280, height: 560, storage: { ...MANY, ...SIDEBAR_220 } });
-  await app.waitFor("id:work-column");
-  await app.press("id:side-panel-toggle");
-  await app.waitFor("id:side-panel-tab-work");
-  await app.press("id:side-panel-tab-work");
-  await app.waitFor("id:side-panel-body >> id:work-card");
-  await expectScrolls(app, "id:side-panel-body >> id:work-card", "id:side-panel-body", () => app.wheel("id:side-panel-body >> id:work-card", { y: 4000 }));
+  await app.waitFor("id:work-sheet >> id:work-card");
+  await app.drag("label:Bottom sheet handle", { y: 500 });
+  await app.waitUntil(() => !app.shows("id:work-sheet"));
 }, 90_000);

@@ -12,6 +12,7 @@ import {
   KeyboardFillView,
   KeyboardTranslateView,
   navigate,
+  hideSidePanel,
   openInSidePanel,
   openPathLink,
   panesShown,
@@ -38,7 +39,6 @@ import {
   usePaneFocus,
   viewportWidth,
 } from "../../app";
-import { selectSidePanelTab, setFixedTabShown, sidePanel, WORK_TAB_ID } from "../../app/panels/side-panel-store";
 import {
   createMessageID,
   type DemandLease,
@@ -79,6 +79,7 @@ import {
   workPlacement,
   WorkCard,
   WorkColumn,
+  WorkSheet,
   workSheetListsTasks,
   workCardStateReady,
   workCardWidth,
@@ -549,29 +550,30 @@ export function SessionView(props: SessionViewProps) {
     reportComposerLaneHeight(laneOwner, pageShown() ? Math.max(0, inlineLaneHeight() - safeInsets().bottom + lift) : 0);
   });
   cleanup(() => reportComposerLaneHeight(laneOwner, 0));
-  // The Work shell: the session's summary drives the fixed Work tab's visibility, the header's
-  // Work button and popover host, the phone toggle's count and the compact menu's Work item. Only
-  // the main session route draws the column and popover (a panel session has its own Work tab).
-  // useWorkSummary observes the model (work.state's first read); the fixed Work tab follows its content.
+  // The Work shell: the session's summary drives the header's Work button and popover host, and the phone's Work pill,
+  // menu item and sheet. Only the main session route draws them (a panel session has no Work).
+  // useWorkSummary observes the model (work.state's first read).
   // A subagent has no Work card: the model leaves it out when the catalog lists it, and `info()` when only a read does
   // (an archived session opened read-only).
   // A household chat has no Work card, column or tasks list.
   const workContent = () => householdChrome().codingTools && info()?.parentID === undefined && work.hasContent();
-  let workAnchor: ViewRef | null = null;
-  const workLayout = () => {
+  const workAnchor = signal<ViewRef | null>(null);
+  const panelShowing = computed(() => {
     const current = scope();
-    return {
-      compact: isCompact(),
-      panelShowing: current ? sidePanelShowing(current) : false,
-      contentWidth: viewportWidth() - (sidebarDocked() ? sidebarWidth() : 0),
-      cardHidden: cardHidden(props.hostId, props.sessionId),
-      workWidth: workWidth(),
-    };
-  };
+    return !!current && sidePanelShowing(current);
+  });
+  const workLayout = () => ({
+    compact: isCompact(),
+    panelShowing: panelShowing(),
+    contentWidth: viewportWidth() - (sidebarDocked() ? sidebarWidth() : 0),
+    cardHidden: cardHidden(props.hostId, props.sessionId),
+    workWidth: workWidth(),
+  });
   // The session's tasks. A wide window draws them as the Work column's Tasks section and a phone as the Work sheet's, and their
   // Composer leaves its pill out (`tasksInWork`); everywhere else the composer's pill reads them. Each place reads only while
-  // it has them, so this one reads only on a phone and where the column fits (a side chat or a session tab has neither), and
-  // never for an archived session, which has no composer and so never showed its tasks.
+  // it has them, so this one reads only on a phone and where the column fits (a side chat or a session tab has neither), also
+  // while the user or the side panel hides the column: tasks alone keep the header's Work button that brings it back. It never
+  // reads for an archived session, which has no composer and so never showed its tasks.
   const tasksInSheet = () => !props.panel && info()?.parentID === undefined && workSheetListsTasks();
   const sessionTasks = createSessionTasks({
     host: () => host,
@@ -579,39 +581,29 @@ export function SessionView(props: SessionViewProps) {
     timeline: () => timeline,
     enabled: () => !props.panel && householdChrome().codingTools && !archived() && (tasksInSheet() || workColumnFits(workLayout())),
   });
-  /** The Work tab, the phone's Work pill and its menu item: there is a card to open, on a phone for tasks alone too. */
+  /** The phone's Work pill and its menu item: there is a card to open, for tasks alone too. */
   const workShown = () => workContent() || (tasksInSheet() && sessionTasks.visible());
-  effect(() => {
-    const current = scope();
-    if (!current || current.sessionId !== props.sessionId) return;
-    setFixedTabShown(current, WORK_TAB_ID, workShown());
-  });
   const workInput = (): WorkPlacementInput => ({ ...workLayout(), hasContent: workContent(), hasTasks: info()?.parentID === undefined && sessionTasks.visible() });
   // A computed: the popover answers to a change of the place, not to every change of what it is worked out from.
   // No card, column or button until the saved per-session card state has landed: the first one drawn is in its saved state.
   const workPlace = computed(() => (props.panel || !workCardStateReady() || !householdChrome().codingTools ? "none" : workPlacement(workInput())));
-  // Closed whenever the place changes (a popover that is not the place has nothing to show).
-  const popoverOpen = linkedSignal(() => {
+  const shownHere = computed(pageShown);
+  // The popover or the phone's sheet is up. Closed whenever the place changes (what is not the place has nothing to show),
+  // when the side panel shows (one of the two at a time) and when another page covers the session.
+  const workOpen = linkedSignal(() => {
     workPlace();
+    panelShowing();
+    shownHere();
     return false;
   });
   const workCardVisible = () => {
     const place = workPlace();
     if (place === "column") return !fullscreen();
-    if (place === "popover") return popoverOpen();
-    if (place === "panel-tab") {
-      const current = scope();
-      return !!current && sidePanelShowing(current) && sidePanel(current).activeTabId === WORK_TAB_ID;
-    }
-    return false;
+    return place !== "none" && workOpen();
   };
   const workColumnWidth = () => workCardWidth(workInput().contentWidth, workWidth());
   const workColumnShown = () => workPlace() === "column" && !fullscreen() && !archiveWaiting();
-  // The compact layout's composer Work pill: the same press as the Agent actions menu's Work item.
-  const openWorkTab = () => {
-    const current = scope();
-    if (current) openInSidePanel({ scope: current, target: { kind: "work" } });
-  };
+  const openWorkSheet = () => workOpen.set(true);
   const workChrome: WorkHeaderChrome | undefined = props.panel
     ? undefined
     : {
@@ -620,16 +612,19 @@ export function SessionView(props: SessionViewProps) {
         placement: workPlace,
         visible: workCardVisible,
         press: () => {
-          const action = workButtonAction(workInput());
-          if (action === "select-tab") {
-            const current = scope();
-            if (current) selectSidePanelTab(current, WORK_TAB_ID);
-          } else if (action === "toggle-column") setCardHidden(props.hostId, props.sessionId, !cardHidden(props.hostId, props.sessionId));
-          else if (action === "open-popover") popoverOpen.set(!popoverOpen());
+          const input = workInput();
+          const action = workButtonAction(input);
+          // The card takes the side panel's place: one of the two shows at a time.
+          const current = scope();
+          if (input.panelShowing && current) hideSidePanel(current);
+          if (action === "toggle-column") setCardHidden(props.hostId, props.sessionId, !input.panelShowing && !input.cardHidden);
+          else if (action === "open-popover") workOpen.set(!workOpen());
         },
-        openTab: openWorkTab,
+        openSheet: openWorkSheet,
+        // Hiding the side panel can swap the compact header for the wide one, and the button with it: an open popover moves to
+        // the new button. The old one's null may come after it.
         anchor: (node) => {
-          workAnchor = node;
+          if (node) workAnchor.set(node);
         },
       };
   // The file drop zone on the session screen: the composer registers
@@ -767,8 +762,7 @@ export function SessionView(props: SessionViewProps) {
               registerDropSink={(sink) => dropSink.set(sink)}
               onTracksChange={(visible) => tracksVisible.set(visible)}
               tasksInWork={() => workPlace() === "column" || tasksInSheet()}
-              workPill={() => !props.panel && isCompact() && workShown()}
-              onOpenWork={openWorkTab}
+              workPill={{ shown: () => !props.panel && isCompact() && workShown(), count: work.count, onPress: openWorkSheet }}
               fullscreen={fullscreen}
               setFullscreen={editorFullscreen.set}
               inlineCapacity={inlineCapacity()}
@@ -873,12 +867,12 @@ export function SessionView(props: SessionViewProps) {
           )}
         </If>
         {body()}
-        <If when={!props.panel && popoverOpen() && workPlace() === "popover" && workAnchor !== null}>
+        <If when={!props.panel && workOpen() && workPlace() === "popover" && workAnchor() !== null}>
           <AnchoredPopup
-            anchor={workAnchor!}
+            anchor={workAnchor()!}
             open
             onOpenChange={(open) => {
-              if (!open) popoverOpen.set(false);
+              if (!open) workOpen.set(false);
             }}
             placement="bottom"
             align="end"
@@ -888,8 +882,11 @@ export function SessionView(props: SessionViewProps) {
             popupClass="flex-col"
             testID="work-popover"
           >
-            <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="popover" onNavigate={() => popoverOpen.set(false)} />
+            <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="popover" onNavigate={() => workOpen.set(false)} />
           </AnchoredPopup>
+        </If>
+        <If when={!props.panel && isCompact()}>
+          <WorkSheet open={workOpen()} onClose={() => workOpen.set(false)} hostId={props.hostId} sessionId={props.sessionId} tasks={sessionTasks} />
         </If>
             </>
           }

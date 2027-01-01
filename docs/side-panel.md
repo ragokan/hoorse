@@ -49,10 +49,8 @@ with the normal conversation content.
 
 Files and Git are the fixed tabs, in that order, in every folder and session panel. Git sits
 directly after Files, is never hidden or closable, and shows the repository view (changes, commits,
-branch) for the scope folder; outside a repository it says "Not a Git repository". A session panel
-has a further fixed tab, Work, after Git and before the closable tabs, while its session has
-something to show; it carries the count of needs, and a Work tab that disappears while selected
-falls back to Files. Folder panels have no Work tab. Its content is the [Work card](work-card.md).
+branch) for the scope folder; outside a repository it says "Not a Git repository". The
+[Work card](work-card.md#where-it-shows) is not a tab, and shows only while the side panel does not.
 The composer changes pill and Repository rows focus the Git tab rather than adding a tab, and Git
 reads only while it is selected, so an unselected or never-opened tab starts no Git reads. Targets
 select an existing resource when possible. A preview open replaces
@@ -104,10 +102,7 @@ Pass the owning scope and resource target to `openInSidePanel`; callers do not c
 The opener selects it and reveals the current presentation. Side chat and temporary
 question opens focus the panel; file lookups preserve focus.
 
-The header's side-panel button is not an opener: on the phone it shows the sheet on the Work tab, whichever
-tab was last used (`pressSidePanelToggle`; a session without a Work tab keeps its tab, folders have none),
-because Work is what someone opening the panel from the chat header is looking for. Every opener keeps the
-tab it names, and the column's button keeps the tab the column had.
+The header's side-panel button is not an opener: it shows the panel on the tab it had.
 
 The Subagents pill uses the sidebar's current filtered/grouped tree. A child behind an expandable
 ancestor opens in the main conversation and selects that row. A child outside that tree opens in
@@ -215,7 +210,7 @@ read-only clients. Panel visibility and selection remain local; incoming tabs do
 
 Local panel state holds file and ordinary session tabs,
 active/preview selection and column open flag, keyed by the exact scope. Git is a
-fixed tab, not a saved closable tab; Work visibility is memory state.
+fixed tab, not a saved closable tab.
 Width is global. Sheet visibility, focus and temporary question tabs are memory-only. Side chat targets are restored from the host rather than this local storage.
 Persistence is in `packages/app/src/app/panels/side-panel-store.ts`. Do not add readers for retired layouts.
 

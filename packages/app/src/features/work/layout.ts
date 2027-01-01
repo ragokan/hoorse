@@ -25,7 +25,7 @@ export const WORK_WIDE_THRESHOLD = WORK_CARD_WIDTH_WIDE + WORK_COLUMN_SIDES + WO
  * 240 pt, -17 to 100) and the content width beside the sidebar. Any width but 0 is fixed: 240 pt plus the percent, to a
  * whole point (+60% is 384 pt). 0 is Standard (the default, and how Beta 33 drew the column): the wide width once the
  * transcript keeps its full chat width beside it, else the base width. A function of the layout and the width only, so it
- * follows a window resize with the rest of the layout. The popover, the tab and the sheet do not use it.
+ * follows a window resize with the rest of the layout. The popover and the sheet do not use it.
  */
 export function workCardWidth(contentWidth: number, workWidth = 0): number {
   if (workWidth !== 0) return Math.round((WORK_CARD_WIDTH * (100 + workWidth)) / 100);
@@ -40,14 +40,14 @@ export function workColumnThreshold(workWidth = 0): number {
   return workCardWidth(0, workWidth) + WORK_COLUMN_SIDES + WORK_MIN_TRANSCRIPT;
 }
 
-export type WorkPlacement = "none" | "column" | "popover" | "panel-tab" | "phone";
+export type WorkPlacement = "none" | "column" | "popover" | "phone";
 
 export interface WorkPlacementInput {
   /** Needs, links or a repository to show. */
   hasContent: boolean;
   /**
    * The session has tasks (or a failed read of them) to list. They draw in the column and in the phone's sheet, so on their
-   * own they make either of those and never a popover or a wide window's tab.
+   * own they make either of those and never a popover.
    */
   hasTasks: boolean;
   /** The shell is a phone / below 720: the side panel is a sheet. */
@@ -62,36 +62,35 @@ export interface WorkPlacementInput {
   workWidth?: number;
 }
 
-/** The column fits beside the transcript: a layout that has the room, whatever the session has to show. */
-export function workColumnFits(input: Pick<WorkPlacementInput, "compact" | "panelShowing" | "contentWidth" | "workWidth">): boolean {
-  return !input.compact && !input.panelShowing && input.contentWidth >= workColumnThreshold(input.workWidth);
+/** The column fits beside the transcript: a layout that has the room, whatever the session has to show and whether the side panel has its place. */
+export function workColumnFits(input: Pick<WorkPlacementInput, "compact" | "contentWidth" | "workWidth">): boolean {
+  return !input.compact && input.contentWidth >= workColumnThreshold(input.workWidth);
 }
 
 /**
- * Evaluated in the contract's order: none (nothing to show), phone (compact), panel-tab (panelShowing),
- * column (the column fits and the user has not hidden the card), else popover (too narrow, or hidden).
- * Tasks alone (no `hasContent`) have no tab or popover: only the phone's sheet and the column, else none. A column the
- * user hid is still "popover" (the place the header's Work button keeps), so the button can show it again.
+ * Evaluated in order: none (nothing to show), phone (compact), column (the column fits, the user has not hidden the card
+ * and the side panel is not showing: one of the two at a time), else popover.
+ * Tasks alone (no `hasContent`) have no popover: only the phone's sheet and the column, else none. A column the user hid,
+ * or the side panel took the place of, is still "popover" (the place the header's Work button keeps), so the button can
+ * show it again.
  */
 export function workPlacement(input: WorkPlacementInput): WorkPlacement {
   if (!input.hasContent && !input.hasTasks) return "none";
   if (input.compact) return "phone";
-  if (input.panelShowing) return input.hasContent ? "panel-tab" : "none";
-  const fits = input.contentWidth >= workColumnThreshold(input.workWidth);
-  if (!input.cardHidden && fits) return "column";
+  const fits = workColumnFits(input);
+  if (fits && !input.cardHidden && !input.panelShowing) return "column";
   return input.hasContent || fits ? "popover" : "none";
 }
 
-export type WorkButtonAction = "select-tab" | "toggle-column" | "open-popover" | "none";
+export type WorkButtonAction = "toggle-column" | "open-popover" | "none";
 
 /**
- * What pressing the header's Work button does: panel showing selects the Work tab; a width that
- * fits the column toggles the user's cardHidden; otherwise it opens the popover. No content or the
- * phone layout shows no button; tasks alone have only the column to toggle.
+ * What pressing the header's Work button does: a width that fits the column toggles the column; otherwise it opens the
+ * popover. No content or the phone layout shows no button; tasks alone have only the column to toggle. A showing side
+ * panel gives its place up first (SessionScreen), so there the press always shows the card.
  */
 export function workButtonAction(input: WorkPlacementInput): WorkButtonAction {
   if ((!input.hasContent && !input.hasTasks) || input.compact) return "none";
-  if (input.panelShowing) return input.hasContent ? "select-tab" : "none";
-  if (input.contentWidth >= workColumnThreshold(input.workWidth)) return "toggle-column";
+  if (workColumnFits(input)) return "toggle-column";
   return input.hasContent ? "open-popover" : "none";
 }

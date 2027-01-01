@@ -91,7 +91,6 @@ export function resourceKeyOf(target: PanelTarget): string {
 const BUILT_IN: Record<string, { label: string; icon: IconName; tooltip: string }> = {
   files: { label: "Files", icon: "files", tooltip: "Browse workspace files" },
   changes: { label: "Git", icon: "git-branch", tooltip: "Changes, commits and branches" },
-  work: { label: "Work", icon: "work", tooltip: "Work" },
 };
 
 export function tabTitle(target: PanelTarget): string {

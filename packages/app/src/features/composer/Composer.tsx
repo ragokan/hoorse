@@ -24,6 +24,7 @@ import { isNativeComposerCommand } from "./logic/native-command";
 import { type QueueCleanupSnapshot, type QueueFirst, queueCleanup, queueFirstAdmission } from "./queue-first";
 import { QUEUE_FIRST_COMMAND_ERROR, submitRoutedPrompt } from "./submit";
 import { AgentTracks } from "./tracks/agent-tracks";
+import type { WorkPillProps } from "./tracks/work";
 import { type ClientSlashCommand, type ResolvedClientSlashCommand, resolveClientSlashCommand } from "./logic/client-commands";
 import { COMPOSER_PILL_CLEARANCE } from "./logic/geometry";
 import { runClientCommand } from "./client-commands";
@@ -57,10 +58,8 @@ export interface ComposerProps {
   registerDropSink?: (sink: FileDropSink | null) => void;
   /** The session's tasks show in the Work card (a wide window's column, the phone's sheet): the pill row leaves them out. */
   tasksInWork?: () => boolean;
-  /** The compact layout's Work pill shows while the root session's Work card has at least one need. */
-  workPill?: () => boolean;
-  /** A press of the Work pill: opens the side-panel sheet on the Work tab (as the Agent actions menu does). */
-  onOpenWork?: () => void;
+  /** The compact layout's Work pill. */
+  workPill?: WorkPillProps;
 }
 
 /** The session composer. A different host or session makes a new one (with that session's draft). */
@@ -82,7 +81,6 @@ export function Composer(props: ComposerProps) {
           registerDropSink={props.registerDropSink}
           tasksInWork={props.tasksInWork}
           workPill={props.workPill}
-          onOpenWork={props.onOpenWork}
         />
       )}
     </Each>
@@ -443,7 +441,6 @@ function SessionComposer(props: ComposerProps) {
           onVisibleChange={(visible) => props.onTracksChange?.(visible)}
           tasksInWork={props.tasksInWork}
           workPill={props.workPill}
-          onOpenWork={props.onOpenWork}
         />
       </If>
       {/* Over the pill rail (z-10), so the completion list rising out of the input covers the pills as the

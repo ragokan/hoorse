@@ -36,7 +36,7 @@ async function openPanel(app: App) {
   await app.waitFor(PLUS);
 }
 
-/** A fourth tab after Files, Git and Work: more than the strip holds. */
+/** A third tab after Files and Git: more than the strip holds. */
 async function newSideChat(app: App) {
   await app.press(PLUS);
   await app.waitFor("id:side-panel-new-side-chat");
@@ -128,7 +128,7 @@ test("a tab in view leaves the strip where it is; a cut one scrolls it only as f
   await expectWhole(app, CLOSE_SIDE_CHAT);
   const atEnd = offset(app);
   expect(atEnd).toBeLessThan(atStart);
-  await app.press("role:tab[Work]");
+  await app.press("role:tab[Git]");
   await app.wait(50);
   expect(offset(app)).toBe(atEnd);
   // Files is cut at the left: it comes to the strip's edge, no further.

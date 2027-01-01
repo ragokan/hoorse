@@ -1,6 +1,6 @@
 // The Work shell over the Work fixture: placement decisions through SessionScreen and the header —
 // the 1200 pt popover with the Work button and count, the column at 1280 pt beside a 220 pt sidebar,
-// the side panel's fixed Work tab, the phone's toggle count and Agent actions Work item, and no Work
+// one of Work and the side panel at a time, the phone's Work sheet from its pill and Agent actions item, and no Work
 // UI without content or on a folder screen. The session's tasks: the Tasks section and no composer pill in the column on a
 // wide window and in the phone's Work sheet, the pill and no section everywhere else, a column or a sheet for tasks alone, and
 // a resize between the places.
@@ -285,45 +285,67 @@ test("1280 pt: hiding the column in one session leaves another session with no s
   expect(saved["@hoorse:work-card/card-hidden"]).toBeUndefined();
 }, 90_000);
 
-test("side panel open: the Work column yields to the Work tab, and the Work button selects it", async () => {
+/** The side panel lists Files and Git, and no Work. */
+const panelTabs = (app: App) => ["files", "git", "work"].map((tab) => app.count(`id:side-panel-tab-${tab}`));
+const workPressed = (app: App) => app.viewStyle("id:header-work-button")?.backgroundColor === SURFACE2;
+
+test("wide: one of the Work column and the side panel shows at a time, or neither", async () => {
   using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column");
+  // The side panel takes Work's place. It has no Work tab; the header's button shows the count and is not pressed.
   await app.press("id:side-panel-toggle");
-  await app.waitFor("id:side-panel");
+  await app.waitFor("id:side-panel-tab-files");
   await app.waitUntil(() => app.count("id:work-column") === 0);
-  // Files is selected first: the card is not visible, so the button shows the count.
-  await app.waitFor("id:side-panel-tab-work");
-  expect(app.count("id:side-panel-body >> id:work-card")).toBe(0);
+  expect(panelTabs(app)).toEqual([1, 1, 0]);
+  expect(app.count("id:work-card")).toBe(0);
   expect(app.shows("id:header-work-badge >> text:2")).toBe(true);
-  // The Work tab is after Files, with the count after its label.
-  const files = app.layout("id:side-panel-tab-files")!;
-  const workTab = app.layout("id:side-panel-tab-work")!;
-  expect(workTab.x).toBeGreaterThanOrEqual(files.x + files.width);
-  expect(app.shows("id:side-panel-tab-work >> id:side-panel-work-count >> text:2")).toBe(true);
-
-  // Pressing the header Work button selects the Work tab: the card shows in the body, pressed, no count.
+  expect(workPressed(app)).toBe(false);
+  // Work takes the side panel's.
   await app.press("id:header-work-button");
-  await app.waitFor("id:side-panel-work-count");
-  await app.waitFor("id:side-panel-body >> id:work-card");
-  expect(app.shows("id:header-work-badge")).toBe(false);
-  expect(app.viewStyle("id:header-work-button")?.backgroundColor).toBe(SURFACE2);
-  // Fixed tab: no close cross and no context menu.
-  expect(app.count("id:side-panel-tab-work-close")).toBe(0);
-
-  // Selecting Files again brings the count back and leaves the button unpressed.
-  await app.press("id:side-panel-tab-files");
-  await app.waitUntil(() => app.shows("id:header-work-badge"));
-  expect(app.viewStyle("id:header-work-button")?.backgroundColor ?? null).toBe(null);
+  await app.waitFor("id:work-column >> id:work-card");
+  await app.waitUntil(() => app.count("id:side-panel-tab-files") === 0);
+  expect(workPressed(app)).toBe(true);
+  // Work's button again: neither.
+  await app.press("id:header-work-button");
+  await app.waitUntil(() => app.count("id:work-column") === 0);
+  expect(app.count("id:side-panel-tab-files")).toBe(0);
+  // From a hidden column too, Work's button over the side panel shows Work.
+  await app.press("id:side-panel-toggle");
+  await app.waitFor("id:side-panel-tab-files");
+  await app.press("id:header-work-button");
+  await app.waitFor("id:work-column >> id:work-card");
+  await app.waitUntil(() => app.count("id:side-panel-tab-files") === 0);
 }, 60_000);
 
-test("phone: the toggle carries the count, Agent actions starts with Work, and Work opens the sheet on its tab", async () => {
+test("narrower than the column: the Work popover and the side panel take each other's place, the popover under its button", async () => {
+  // 1200 pt: the chat keeps the wide header beside the panel. 1000 pt: it takes the compact one, and the wide one comes back with the popover.
+  for (const width of [1200, 1000]) {
+    using app = await openWork({ ...MAC_1200, width, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+    await app.waitFor("id:header-work-button");
+    await app.press("id:side-panel-toggle");
+    await app.waitFor("id:side-panel-tab-files");
+    await app.press("id:header-work-button");
+    await app.waitFor("id:work-popover >> id:work-card");
+    await app.waitUntil(() => app.count("id:side-panel-tab-files") === 0);
+    await app.waitUntil(() => {
+      const anchor = app.layout("id:header-work-anchor");
+      const popover = app.layout("id:work-popover");
+      return !!anchor && !!popover && near(popover.x + popover.width, anchor.x + anchor.width, 1.5) && popover.y >= anchor.y + anchor.height;
+    });
+    // The side panel (its shortcut: the popover keeps presses outside it) closes the popover.
+    await app.keyboard.press("mod+l");
+    await app.waitFor("id:side-panel-tab-files");
+    await app.waitUntil(() => app.count("id:work-popover") === 0);
+  }
+}, 90_000);
+
+test("phone: Agent actions starts with Work and its count, and Work opens its own sheet", async () => {
   using app = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
   await app.waitFor("id:session-header >> id:compact-header");
   expect(app.count("id:header-work-button")).toBe(0);
   expect(app.count("id:work-column")).toBe(0);
-  await app.waitFor("id:side-panel-toggle-badge >> text:2");
-  const phoneBadge = app.layout("id:side-panel-toggle-badge")!;
-  expect(near(phoneBadge.width, 14, 0.5) && near(phoneBadge.height, 14, 0.5)).toBe(true);
+  // A closed sheet holds no card: nothing polls.
+  expect(app.count("id:work-card")).toBe(0);
 
   await app.press("id:workspace-header-menu-trigger");
   await app.waitFor("id:workspace-header-menu");
@@ -331,26 +353,24 @@ test("phone: the toggle carries the count, Agent actions starts with Work, and W
   expect(app.shows("id:workspace-header-work >> text:2 need you")).toBe(true);
   expect(app.shows("id:workspace-header-work >> id:workspace-header-work-chevron")).toBe(true);
   await app.press("id:workspace-header-work");
-  await app.waitFor("id:side-panel-sheet");
-  await app.waitFor("id:side-panel-sheet >> id:work-card");
-  expect(app.shows("id:side-panel-tab-work >> id:side-panel-work-count >> text:2")).toBe(true);
-  expect(app.shows("id:side-panel-sheet-header >> text:Work")).toBe(true);
+  await app.waitFor("id:work-sheet >> id:work-card");
+  expect(app.shows("id:work-sheet >> text:Work")).toBe(true);
+  expect(app.count("id:side-panel-sheet-header")).toBe(0);
 
   // A tap on a need closes the sheet before the jump.
-  await app.press("id:side-panel-sheet >> text:Pick the admin route slug");
-  await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
+  await app.press("id:work-sheet >> text:Pick the admin route slug");
+  await app.waitUntil(() => !app.shows("id:work-sheet"));
 }, 60_000);
 
-test("phone: a root session with a need shows the Work pill first in its row, no count, and a tap opens the sheet on Work", async () => {
+test("phone: the Work pill is first in its row with the count, and a tap opens the Work sheet", async () => {
   using app = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
   await app.waitFor("id:session-header >> id:compact-header");
   await app.waitFor("id:composer-work-pill");
-  // The Work icon and "Work": the label alone, no count and no "need you".
+  // The Work icon, "Work" and the count of what blocks the agent, as the header's Work button has it.
   expect(app.count("id:composer-work-pill >> id:composer-work-pill-icon")).toBe(1);
   expect(app.count("id:composer-work-pill >> text:Work")).toBe(1);
-  expect(app.count("id:composer-work-pill >> text:2")).toBe(0);
-  expect(app.count("id:composer-work-pill >> text:need you")).toBe(0);
-  expect(app.accessibility("id:composer-work-pill")?.label).toBe("Work");
+  expect(app.shows("id:composer-work-pill >> text:2")).toBe(true);
+  expect(app.accessibility("id:composer-work-pill")?.label).toBe("Work, 2 need you");
   // The existing pill frame and 6 pt row gap: same height as the subagents pill, and first, before it.
   await app.waitFor("id:subagents-track-header");
   const pill = app.layout("id:composer-work-pill")!;
@@ -362,17 +382,13 @@ test("phone: a root session with a need shows the Work pill first in its row, no
   expect(pill.height + 2 * PILL_HIT_SLOP("touch")).toBeGreaterThanOrEqual(44);
   expect(pill.height).toBeLessThan(44);
 
-  // A tap opens the side-panel sheet on the Work tab (the Agent actions menu's Work item), with the card's needs.
   await app.press("id:composer-work-pill");
-  await app.waitFor("id:side-panel-sheet >> id:work-card");
-  expect(app.accessibility("id:side-panel-tab-work")?.selected).toBe(true);
-  expect(app.shows("id:side-panel-sheet >> text:Pick the admin route slug")).toBe(true);
-  // The header toggle keeps its own count while the sheet shows.
-  expect(app.shows("id:side-panel-toggle-badge >> text:2")).toBe(true);
-  await app.press("id:side-panel-sheet-close");
-  await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
+  await app.waitFor("id:work-sheet >> id:work-card");
+  expect(app.shows("id:work-sheet >> text:Pick the admin route slug")).toBe(true);
+  await app.press("id:work-sheet-close");
+  await app.waitUntil(() => !app.shows("id:work-sheet"));
 
-  // The column keeps its own Work button and tab, and the wide layout draws no Work pill.
+  // The column has its own Work button, and the wide layout draws no Work pill.
   using mac = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await mac.waitFor("id:work-column >> id:work-card");
   expect(mac.count("id:composer-work-pill")).toBe(0);
@@ -381,68 +397,59 @@ test("phone: a root session with a need shows the Work pill first in its row, no
 test("phone: a session whose Work card has content but no needs still shows the Work pill, and it opens the card", async () => {
   using app = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.tree } });
   await app.waitFor("id:session-header >> id:compact-header");
-  // The card holds a repository and no needs: no count on the toggle, and the Work pill is there all the same.
+  // The card holds a repository and no needs: the Work pill is there all the same, with no count.
   await app.waitFor("id:composer-work-pill");
-  expect(app.count("id:side-panel-toggle-badge")).toBe(0);
-  expect(app.count("id:composer-work-pill >> text:Work")).toBe(1);
+  expect(app.count("id:composer-work-pill-count")).toBe(0);
+  expect(app.accessibility("id:composer-work-pill")?.label).toBe("Work");
   await app.press("id:composer-work-pill");
-  await app.waitFor("id:side-panel-sheet >> id:work-card");
-  expect(app.accessibility("id:side-panel-tab-work")?.selected).toBe(true);
-  expect(app.count("id:side-panel-sheet >> id:work-needs-list")).toBe(0);
+  await app.waitFor("id:work-sheet >> id:work-card");
+  expect(app.count("id:work-sheet >> id:work-needs-list")).toBe(0);
+  await app.press("id:work-sheet-close");
+  await app.waitUntil(() => !app.shows("id:work-sheet"));
+}, 60_000);
+
+test("phone: the header button opens the side panel on the tab it had, with no Work tab and no count", async () => {
+  using app = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
+  await app.waitFor("id:session-header >> id:compact-header");
+  await app.press("id:side-panel-toggle");
+  await app.waitFor("id:side-panel-sheet-header");
+  expect(panelTabs(app)).toEqual([1, 1, 0]);
+  expect(app.count("id:work-card")).toBe(0);
+  await app.press("id:side-panel-tab-git");
+  await app.waitUntil(() => app.accessibility("id:side-panel-tab-git")?.selected === true);
   await app.press("id:side-panel-sheet-close");
   await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
+  await app.press("id:side-panel-toggle");
+  await app.waitFor("id:side-panel-sheet-header");
+  expect(app.accessibility("id:side-panel-tab-git")?.selected).toBe(true);
 }, 60_000);
 
-test("phone: the header button opens the sheet on Work, whichever tab was open last; the column keeps its tab", async () => {
-  using phone = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
-  await phone.waitFor("id:session-header >> id:compact-header");
-  const selected = (app: App, tab: string) => app.accessibility(`id:side-panel-tab-${tab}`)?.selected === true;
-  await phone.press("id:side-panel-toggle");
-  await phone.waitFor("id:side-panel-sheet >> id:work-card");
-  expect(selected(phone, "work")).toBe(true);
-  // Switching inside the open sheet works as before.
-  await phone.press("id:side-panel-tab-git");
-  await phone.waitUntil(() => selected(phone, "git"));
-  await phone.press("id:side-panel-sheet-close");
-  await phone.waitUntil(() => !phone.shows("id:side-panel-sheet"));
-  // The next press lands on Work again, not on Git.
-  await phone.press("id:side-panel-toggle");
-  await phone.waitFor("id:side-panel-sheet");
-  await phone.waitUntil(() => selected(phone, "work"));
-  expect(selected(phone, "git")).toBe(false);
-
-  // The column (desktop, iPad) keeps the tab it had.
-  using mac = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
-  await mac.press("id:side-panel-toggle");
-  await mac.waitFor("id:side-panel-tab-git");
-  await mac.press("id:side-panel-tab-git");
-  await mac.waitUntil(() => selected(mac, "git"));
-  await mac.press("id:side-panel-toggle");
-  await mac.waitUntil(() => !mac.shows("id:side-panel-tab-git"));
-  await mac.press("id:side-panel-toggle");
-  await mac.waitFor("id:side-panel-tab-git");
-  expect(selected(mac, "git")).toBe(true);
+test("phone: a repository row in the Work sheet closes it and opens the side panel on Git", async () => {
+  using app = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
+  await app.waitFor("id:composer-work-pill");
+  await app.press("id:composer-work-pill");
+  await app.waitFor("id:work-sheet >> id:work-checkout-rendair-next-v1");
+  await app.press("id:work-checkout-rendair-next-v1");
+  await app.waitFor("id:side-panel-sheet-header");
+  await app.waitUntil(() => !app.shows("id:work-sheet"));
+  expect(app.accessibility("id:side-panel-tab-git")?.selected).toBe(true);
 }, 60_000);
-test("no content: no Work button, no Work tab, no phone count and no Work menu item", async () => {
+
+test("no content: no Work button, pill or menu item", async () => {
   using mac = await openWork({ storage: { [WORK_ROUTE_KEY]: "ses_fx_idle" } });
   await mac.waitFor("id:session-header");
   expect(mac.count("id:header-work-button")).toBe(0);
   expect(mac.count("id:work-column")).toBe(0);
-  await mac.press("id:side-panel-toggle");
-  await mac.waitFor("id:side-panel");
-  await mac.waitFor("id:side-panel-tab-files");
-  expect(mac.count("id:side-panel-tab-work")).toBe(0);
 
   using phone = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: "ses_fx_idle" } });
   await phone.waitFor("id:session-header >> id:compact-header");
-  expect(phone.count("id:side-panel-toggle-badge")).toBe(0);
   expect(phone.count("id:composer-work-pill")).toBe(0);
   await phone.press("id:workspace-header-menu-trigger");
   await phone.waitFor("id:workspace-header-menu");
   expect(phone.count("id:workspace-header-work")).toBe(0);
 }, 60_000);
 
-test("a subagent session has no Work button, column, tab, phone count or menu item, whatever its record and repository hold", async () => {
+test("a subagent session has no Work button, column, pill or menu item, whatever its record and repository hold", async () => {
   using mac = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_SUBAGENT_ROUTE, ...SIDEBAR_220 } });
   await mac.waitFor("id:session-header");
   await mac.waitFor("text:Review PR 2 of 3");
@@ -451,14 +458,10 @@ test("a subagent session has no Work button, column, tab, phone count or menu it
   expect(mac.count("id:header-work-button")).toBe(0);
   expect(mac.count("id:work-column")).toBe(0);
   expect(mac.count("id:work-card")).toBe(0);
-  await mac.press("id:side-panel-toggle");
-  await mac.waitFor("id:side-panel-tab-files");
-  expect(mac.count("id:side-panel-tab-work")).toBe(0);
 
   using phone = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_SUBAGENT_ROUTE } });
   await phone.waitFor("id:session-header >> id:compact-header");
   await phone.wait(1500);
-  expect(phone.count("id:side-panel-toggle-badge")).toBe(0);
   expect(phone.count("id:composer-work-pill")).toBe(0);
   await phone.press("id:workspace-header-menu-trigger");
   await phone.waitFor("id:workspace-header-menu");
@@ -479,12 +482,9 @@ test("a subagent's pending permission shows in the root's card and its badge, an
   await narrow.waitFor("id:header-work-badge >> text:4");
 }, 60_000);
 
-test("a folder screen has no Work tab or button", async () => {
+test("a folder screen has no Work button", async () => {
   using app = await openWork({ storage: { [WORK_ROUTE_KEY]: "folder:/Users/demo/code/aurora" } }, "id:folder-header");
   expect(app.count("id:header-work-button")).toBe(0);
-  await app.press("id:side-panel-toggle");
-  await app.waitFor("id:side-panel-tab-files");
-  expect(app.count("id:side-panel-tab-work")).toBe(0);
 }, 60_000);
 
 test("940 x 640: the popover stays under its anchor, right-aligned and inside the window", async () => {
@@ -565,16 +565,18 @@ test("narrower than the column: the composer keeps its Tasks pill, and the Work 
   expect(app.count("id:task-list-row")).toBe(7);
 });
 
-test("the side panel showing: the Tasks pill stays, and the Work tab has no Tasks section", async () => {
-  using app = await openWork({ ...MAC_1280, storage: withTasks(WORK_IDS.card, SIDEBAR_220) });
-  await app.waitFor(SECTION);
-  await app.press("id:side-panel-toggle");
-  await app.waitFor("id:side-panel");
-  await app.waitUntil(() => app.count("id:work-column") === 0);
-  await app.waitFor(PILL);
-  await app.press("id:side-panel-tab-work");
-  await app.waitFor("id:side-panel-body >> id:work-card");
-  expect(places(app)).toEqual({ section: 0, pill: 1 });
+test("the side panel in the column's place: the tasks are the pill's, for tasks alone too, and Work brings them back to the column", async () => {
+  for (const route of [WORK_IDS.card, WORK_IDS.tasks]) {
+    using app = await openWork({ ...MAC_1280, storage: withTasks(route, SIDEBAR_220) });
+    await app.waitFor(SECTION);
+    await app.press("id:side-panel-toggle");
+    await app.waitFor("id:side-panel-tab-files");
+    await app.waitFor(PILL);
+    expect(places(app)).toEqual({ section: 0, pill: 1 });
+    await app.press("id:header-work-button");
+    await app.waitFor(SECTION);
+    await app.waitUntil(() => app.count(PILL) === 0);
+  }
 });
 
 test("phone: the Work sheet lists the tasks after Attention, on touch-sized rows, and the composer has no Tasks pill", async () => {
@@ -583,7 +585,7 @@ test("phone: the Work sheet lists the tasks after Attention, on touch-sized rows
   await app.waitFor("id:composer-work-pill");
   expect(places(app)).toEqual({ section: 0, pill: 0 });
   await app.press("id:composer-work-pill");
-  await app.waitFor("id:side-panel-sheet >> id:work-card >> id:work-tasks");
+  await app.waitFor("id:work-sheet >> id:work-card >> id:work-tasks");
   expect(app.shows("id:work-tasks >> text:3/7")).toBe(true);
   expect(app.count("id:work-task-row")).toBe(7);
   const needs = app.layout("id:work-needs-list")!;
@@ -598,11 +600,11 @@ test("phone: tasks alone have the Work pill, the menu item and the sheet, which 
   await app.waitFor("id:session-header >> id:compact-header");
   await app.waitFor("id:composer-work-pill");
   expect(app.count(PILL)).toBe(0);
-  expect(app.count("id:side-panel-toggle-badge")).toBe(0);
+  expect(app.count("id:composer-work-pill-count")).toBe(0);
   await app.press("id:workspace-header-menu-trigger");
   await app.waitFor("id:workspace-header-work");
   await app.press("id:workspace-header-work");
-  await app.waitFor("id:side-panel-sheet >> id:work-card >> id:work-tasks");
+  await app.waitFor("id:work-sheet >> id:work-card >> id:work-tasks");
   expect(app.count("id:work-task-row")).toBe(7);
   expect(app.count("id:work-needs-list")).toBe(0);
   expect(app.count("id:work-links-list")).toBe(0);

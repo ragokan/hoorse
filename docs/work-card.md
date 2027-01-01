@@ -3,8 +3,8 @@
 The Work card tells you what a session is waiting on, what it is working on and what is scheduled for it,
 without scrolling the transcript. It lists what needs your attention, the GitHub issues and pull requests the
 session works on, the automations that concern it (timers, wake-ups, crons) and the state of its folder's
-repositories; as a column and on a phone it also lists the session's tasks. The app draws it as a column, a popover, a
-side-panel tab or a phone sheet, with the sections in this order: Attention, Tasks, Automations, Links,
+repositories; as a column and on a phone it also lists the session's tasks. The app draws it as a column, a popover or
+a phone sheet, with the sections in this order: Attention, Tasks, Automations, Links,
 Repository. A section's title collapses and expands it, as a sidebar status group's header does: a chevron after the
 title shows while hovered and while it is collapsed, and a collapsed section keeps its count or note. The TUI draws
 Attention, Links and Repository in its sidebar.
@@ -44,7 +44,7 @@ runs are not listed: it files no item any more, and the parent agent gets its re
 `needs_user` is for something the user really needs to read or do, and nothing else: a step only they can
 take (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a
 blocker ahead). It is quiet on purpose: an item shows in this section and in the transcript block, and
-it adds no count to the Work button or the phone toggle, no sidebar status, no push and no sound. A
+it adds no count to the Work button or the phone's Work pill, no sidebar status, no push and no sound. A
 question, meaning a choice, a decision or a preference, goes to the question tool, which blocks the agent
 and notifies; its pending state shows here too. An agent states an assumption it goes ahead on in its
 reply. The tool IDs (`needs_user`, `needs_user_done`) and the record's `needs` key keep their names so
@@ -87,8 +87,8 @@ the matcher takes both.
 
 A window wide enough for the column has the session's task list there, as a Tasks section after Attention
 and before Automations, and so does the phone's Work sheet; the composer then leaves its Tasks pill out. Every other
-place keeps the pill and has no Tasks section: the popover and a wide window's side-panel tab never list tasks, and a
-column the user hid hands them back to the pill. So does a subagent, which has no card. A Trustme chat has neither the card nor the
+place keeps the pill and has no Tasks section: the popover never lists tasks, and a column the user hid, or the side
+panel took the place of, hands them back to the pill. So does a subagent, which has no card. A Trustme chat has neither the card nor the
 pill ([requests](trustme.md#requests)). The section's note is done over all ("3/7"), as the
 pill's label is. Its rows (`TaskRow`) use the card's own scale and the status marks and lines of the
 pill's rows (`taskLine`), so they follow the Work card size. A list with every task done stays, as the
@@ -96,8 +96,8 @@ pill does; a failed read shows the pill's alert with Retry inside the section.
 
 The card and the pill read one source, `createSessionTasks` (`features/composer/tracks/session-tasks.ts`): the
 full-history todo read once it lands, the loaded transcript before. A source reads only while its place
-has the tasks: the session screen's on a phone and where the column fits (the Work tab, pill and menu item show for tasks
-alone, so it reads before the sheet opens; the sheet's own joins that read), the composer's for the pill. The composer's `tasksInWork` follows the Work placement, a computed
+has the tasks: the session screen's on a phone and where the column fits (the Work pill and menu item show for tasks
+alone, so it reads before the sheet opens), the composer's for the pill. The composer's `tasksInWork` follows the Work placement, a computed
 of the layout and the tasks, so a resize across the column threshold hands the tasks from one place to
 the other together: never a second copy, never a gap.
 
@@ -166,7 +166,7 @@ width does not fit they leave the column and are the composer's pill again.
 
 The choice reaches `workLayout()` in `SessionScreen` through one bound value (`workWidth`, a computed
 over the saved settings that no theme token reads), so changing it re-lays out the column in place: the transcript and
-the card do not remount and nothing reloads. The popover keeps its 240 pt, and the tab and the sheet fill their body.
+the card do not remount and nothing reloads. The popover keeps its 240 pt, and the sheet fills its body.
 
 The Standard column grows to 264 pt (`workCardWidth()`, 10% wider) once the transcript still keeps its full 900 pt chat
 width beside it: 264 + 32 + 900 = 1196 pt of content beside the sidebar, so a 1920 pt window with the default 304 pt
@@ -174,19 +174,23 @@ sidebar (1616 pt) gets 264. It is a function of the content width alone, so a wi
 layout and nothing animates. The 900 pt is the Standard chat width, not the Chat width setting, so a Wide or Wider
 chat does not move the threshold. Any other width is fixed and does not take it.
 
-| Situation                      | Placement                                                                                            |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Nothing to show, or a subagent | No card, no button, no tab                                                                           |
-| Phone, or any compact layout   | The Work tab in the side-panel sheet, opened from the Agent actions menu or the composer's Work pill |
-| The side panel is showing      | The fixed Work tab, and no column or popover                                                         |
-| Wide enough, not hidden        | The column beside the transcript                                                                     |
-| Otherwise                      | The popover under the header's Work button                                                           |
+| Situation                      | Placement                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| Nothing to show, or a subagent | No card, no button                                                                 |
+| Phone, or any compact layout   | A sheet of its own, opened from the Agent actions menu or the composer's Work pill |
+| The side panel is showing      | No card: the header's Work button hides the side panel and shows the card          |
+| Wide enough, not hidden        | The column beside the transcript                                                   |
+| Otherwise                      | The popover under the header's Work button                                         |
+
+Work and the side panel never show together: at most one of the two is on screen. Opening the side panel, from its button or
+by opening a file, hides the column and closes the popover and the phone's sheet. The Work button hides the side panel and shows the column or
+the popover, also in a session whose column you had hidden. Closing the side panel brings back a column you did not hide, so
+hide the column to have neither.
 
 Tasks alone make a column or a phone's sheet and nothing else: a session with tasks and no needs, links
-or repository gets the column where it fits (`workPlacement`'s `hasTasks`), on a phone the Work tab with its pill and menu
-item, and no popover or tab anywhere else. Its header Work button shows only where it toggles that column, and a column the
-user hid keeps the button so it can come back. The button's count and a wide window's fixed Work tab follow `hasContent` (needs, links, a repository or something scheduled), which
-tasks don't touch. A subagent has no card, so its tasks never make a column (SessionScreen passes `hasTasks` for root sessions only) and stay in the composer's pill. See [Tasks](#tasks).
+or repository gets the column where it fits (`workPlacement`'s `hasTasks`), on a phone the Work sheet with its pill and menu
+item, and no popover anywhere else. Its header Work button shows only where it toggles that column, and a column the
+user hid, or the side panel took the place of, keeps the button so it can come back. A subagent has no card, so its tasks never make a column (SessionScreen passes `hasTasks` for root sessions only) and stay in the composer's pill. See [Tasks](#tasks).
 
 Every text of the card is a step of its own ladder (`workFontSizes()`, `features/work/text.tsx`), set in Settings › Appearance › Work card
 size: 16 px on a pointer (a point over the Interface size's 15), 15 px, the phone's own sizes, on a touch device. The shared
@@ -195,16 +199,13 @@ reading weight; section headings stay medium (450 at 0), mono branch names keep 
 (300). See [design](design.md#components-and-hierarchy).
 
 The card scrolls inside its own area in every placement: it is a scroll view that shrinks to what its holder
-leaves (the column's pane ends with the window, the popover at its margin, the sheet and the tab with their
+leaves (the column's pane ends with the window, the popover at its margin, the sheet with its
 body), so a folder with many checkouts reaches its last row with the wheel, the trackpad or a finger.
 
 The Work button carries the count of needs that block the agent (a pending question, form, permission or error; not `needs_user` items) while the card is not on screen. On the phone the
-side-panel toggle carries it, and while a root session has a card (it has a Work tab) the compact layout's
-composer pill row starts with a Work pill: the Work icon and "Work", no count, 44 pt press area, opening the
-side-panel sheet's Work tab as the Agent actions menu's Work item does. A subagent and a session with an empty card
-show no pill. Work is a fixed tab of session panels after Files and Git; it is not
-persisted, and a Work tab that disappears while selected falls back to Files. See
-[side panel](side-panel.md#tabs).
+Work pill carries it: while a root session has a card the compact layout's composer pill row starts with the Work icon,
+"Work" and the count, 44 pt press area, opening the Work sheet (`features/work/sheet.tsx`) as the Agent actions menu's Work
+item does. A subagent and a session with an empty card show no pill.
 
 ## Kept state
 
@@ -227,7 +228,7 @@ the app keeps UI state ([data model](data-model.md#storage-owners)).
   Storage that is slow or fails must not hide the card: after 1.5 s it draws with the defaults, and a
   read that lands later still merges in.
 - Not kept: an open popover and the phone sheet. They are transient overlays that any press outside
-  closes. The side panel keeps its own open state and active tab (Work included).
+  closes. The side panel keeps its own open state and active tab.
 - Needs rows do not unfold and the Repository "more checkouts" row is not kept.
 
 A work tree's Repository section has up to three rows: the branch with its ahead and behind and,
@@ -258,8 +259,8 @@ takes the one `git merge-base` names, and so does the plugin) two more, and the 
 (`+5.2k`), in the uncommitted row's colours, after the ahead/behind; the branch name truncates first. A repository row
 narrower than 300 pt (`TOTAL_BESIDE_MIN` in `repo-rows.tsx`, measured on the row like a link row's 440 pt: 207 pt in the Narrow
 column, 226 in the popover, 248 in the Standard column, 272 in the Standard column on a wide window) puts the total on a line of its own
-under the uncommitted figures, right-aligned, so neither it nor the branch is cut or drawn over the other; the Wide column (344 pt), the
-tab (360) and the phone sheet (340 to 410) keep it beside the branch. The
+under the uncommitted figures, right-aligned, so neither it nor the branch is cut or drawn over the other; the Wide column (344 pt)
+and the phone sheet (340 to 410) keep it beside the branch. The
 total is left out when there is no default branch or merge base, when it is empty, and when it equals the
 uncommitted lines (no commits since the base, which includes the default branch with nothing ahead): the
 uncommitted row already says it. A nested checkout, and a worktree with a full row, carry the total of
@@ -321,7 +322,7 @@ have no glyph of their own:
   again. The details then leave the Status out, with no hint and no error. A `project` scope includes it.
 
 The row's width decides where the status goes: a row body of 440 pt or more keeps it beside the title; a narrower one (the 240 pt
-column and popover, the 380 pt tab, the phone sheet) puts a status that has words on a second line under the title. The failing
+column and popover, the phone sheet) puts a status that has words on a second line under the title. The failing
 count leaves the words ("Changes requested", the red dot and `14/15` still say it) where an estimate of the text's width says the line
 cannot hold it; the unfolded link and the row's accessibility label always have it, and the words then give way to an ellipsis. A status with figures only ("0/1") or one word ("Closed") stays at the right. The choice is the
 body's own measured width, the same in both layouts, so it cannot flip back and forth.

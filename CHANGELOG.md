@@ -2,6 +2,11 @@
 
 What each version changed, newest first.
 
+## 0.1.12 (not released)
+
+- **Work or the side panel, one at a time:** the side panel has no Work tab any more. On the Mac and the iPad, opening the side panel hides Work and the Work button hides the side panel; press the button of the one you see to hide it.
+- **Work has its own sheet on a phone,** from the Work pill above the message box or the chat's menu. The count of what needs you is now on that pill, and the side panel button opens the side panel on the tab you last used.
+
 ## 0.1.11 (2027-01-01)
 
 - **Separate panes:** on the Mac and the iPad, the sidebar, the chat and the side panel are rounded panes with a small gap between them, in place of the lines that divided them. Settings has the same two panes. Phones look as before.

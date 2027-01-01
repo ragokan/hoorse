@@ -28,7 +28,6 @@ const weight = (app: App, selector: string) => app.spanStyle(selector).fontWeigh
 for (const [variant, platform, width, height] of [
   ["column", "macos", 1280, 720],
   ["popover", "macos", 1280, 720],
-  ["tab", "macos", 1280, 720],
   ["sheet", "android", 390, 844],
 ] as const) {
   test(`${variant}: a row title draws book 400 at Font weight 0, the heading medium 450, and +50 lifts the title to 450`, async () => {

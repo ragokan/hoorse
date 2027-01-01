@@ -8,7 +8,7 @@ import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots"
 import { BottomSheet, IconButton, type SnapPoint, SHEET_BACKDROP_OPACITY, useSheetHiddenBottom, ToastHost, verticalHitSlop } from "../../ui";
 import { activeSidePanelScope, sidePanelSheetVisible } from "./active";
 import { TabBody } from "./SidePanelColumn";
-import { hideSidePanel, sidePanel, targetOf, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
+import { hideSidePanel, sidePanel, targetOf, type SidePanelScope } from "./side-panel-store";
 
 /** The sheet's detents: it opens at the first (65 % of the window) and a drag takes it to the second (92 %). */
 export const SIDE_PANEL_SHEET_SNAP_POINTS: SnapPoint[] = ["65%", "92%"];
@@ -57,10 +57,6 @@ function SheetBody(props: { scope: SidePanelScope }) {
 }
 
 export function SidePanelSheet() {
-  const workTabActive = () => {
-    const scope = activeSidePanelScope();
-    return scope !== null && sidePanel(scope).activeTabId === WORK_TAB_ID;
-  };
   /** A session's or a side chat's composer clears the safe area itself. */
   const chatTabActive = () => {
     const scope = activeSidePanelScope();
@@ -78,9 +74,7 @@ export function SidePanelSheet() {
       overlayClaim={{ keys: ["escape"] }}
       onClose={close}
       snapPoints={SIDE_PANEL_SHEET_SNAP_POINTS}
-      // The Work tab's body is one scroller: a claim over it would take the finger from the card on the web, where
-      // responders arbitrate, so it pans like any scroller in a sheet (scrolls first, hands a drag down over at its top).
-      contentPan={workTabActive()}
+      contentPan={false}
       padBottom={!chatTabActive()}
       header={
         <If when={activeSidePanelScope()}>

@@ -46,11 +46,9 @@ test("05 column at 1440: every kind the card lists", async () => {
   await shot(app, "05-column-1440-all");
 });
 
-test("06 popover and tab: every kind", async () => {
+test("06 popover: every kind", async () => {
   using popover = await frame("automations-all", "popover", 1200, 900);
   await shot(popover, "06-popover-all");
-  using tab = await frame("automations-all", "tab", 1280, 900);
-  await shot(tab, "06-tab-all");
 });
 
 test("07 phone sheet at 390: every kind", async () => {

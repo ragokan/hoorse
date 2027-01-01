@@ -175,13 +175,11 @@ export function BottomSheet(props: BottomSheetProps) {
   // The content-pan claim (contentPan === false): the wrapper answers every pan itself and
   // refuses termination, so the sheet's own pan never starts from the body. The grabber and any
   // header outside the wrapper still pan it.
-  // A caller that passes `contentPan` can switch it while open (the side panel sheet frees it on a tab whose body
-  // is one scroller): the claim exists then and answers only while `contentPan` is false.
   const contentClaim =
-    props.contentPan !== undefined
+    props.contentPan === false
       ? PanResponder.create({
-          onStartShouldSetPanResponder: () => props.contentPan === false,
-          onMoveShouldSetPanResponder: () => props.contentPan === false,
+          onStartShouldSetPanResponder: () => true,
+          onMoveShouldSetPanResponder: () => true,
           onPanResponderGrant: () => {},
           onPanResponderMove: () => {},
           onPanResponderRelease: () => {},
