@@ -129,6 +129,12 @@ host.on("git.branch-moved", () => {
   transport.emit("vcs.branch.updated", {}, { location: { directory: FOLDERS.aurora } });
 });
 
+// Work done outside the app, in a terminal or an editor: it sends no event.
+host.on<{ commit: string[] }>("git.outside", (data) => {
+  transport.git.stage(FOLDERS.aurora, { paths: data.commit });
+  transport.git.commit(FOLDERS.aurora, { message: "From a terminal" });
+});
+
 // The reads the app made so far: counts per RPC (diffs too) and the replies' JSON bytes (Storage key
 // @hoorse:git-dev/reads), then `git.reads-reset` starts a new window.
 let readSeq = 0;

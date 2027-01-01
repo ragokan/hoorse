@@ -385,10 +385,7 @@ export function ChangesTab(props: ChangesTabProps) {
             selectedRoot={selectedRoot}
             currentRepo={currentRepo}
             onSelectRepo={selectRepoRoot}
-            onRefreshRepos={() => {
-              refreshRepos.set(untracked(refreshRepos) + 1);
-              revision.set(untracked(revision) + 1);
-            }}
+            onRefreshRepos={refreshAll}
             groups={groups}
             statusLoading={statusLoading}
             statusError={statusError}

@@ -7,6 +7,7 @@ import { type App, expect, open, test } from "nsh/test";
 import { alertShown, confirmAlerts } from "../../../testing/alerts";
 import { openChanges } from "./screens";
 
+const BACKOFF = "src/dispatch/backoff.ts";
 const JITTER = "test/jitter.test.ts";
 const summary = (app: App) => app.accessibility("id:git-commit-summary")?.name;
 const says = (app: App, text: string) => app.waitUntil(() => summary(app) === text);
@@ -84,4 +85,12 @@ test("on the phone, Stage all in the list arms Commit", async () => {
   await app.press("id:git-stage-all-unstaged");
   await says(app, "2 changed files · 1 staged");
   expect(app.enabled("id:git-commit-submit")).toBe(true);
+});
+
+test("Refresh updates the commit box and the history, not the list alone", async () => {
+  using app = await openBox();
+  await app.host.send("git.outside", { commit: [BACKOFF] });
+  await app.press("id:git-refresh");
+  await says(app, "1 changed file · 0 staged");
+  await app.waitFor("text:From a terminal");
 });

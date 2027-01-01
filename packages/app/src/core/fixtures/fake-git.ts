@@ -463,7 +463,8 @@ export class FakeGit {
     const committed = repo.working.filter((file) => staged.has(file.file));
     repo.working = repo.working.filter((file) => !staged.has(file.file));
     repo.staged = [];
-    repo.untracked = (repo.untracked ?? []).filter((path) => !staged.has(path));
+    // Unset means "every added file is untracked", which stays true of the files left.
+    repo.untracked = repo.untracked?.filter((path) => !staged.has(path));
     repo.committed = [...repo.committed, ...committed];
     const sha = `${(repo.commits?.length ?? 0) + 1}`.padStart(7, "a");
     repo.commits = [
