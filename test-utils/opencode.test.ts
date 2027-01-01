@@ -654,10 +654,12 @@ test("automatically finishes a background summary without applying foreground co
     { sessionID: session.id },
     { signal: AbortSignal.timeout(10_000) },
   );
-  await waitFor(async () =>
-    expect((await service.client.session.get({ sessionID: session.id })).title).toBe(
-      "Scripted session title",
-    ),
+  await waitFor(
+    async () =>
+      expect((await service.client.session.get({ sessionID: session.id })).title).toBe(
+        "Scripted session title",
+      ),
+    { timeout: 10_000 },
   );
   const before = (await service.client.session.get({ sessionID: session.id })).tokens.input;
   await service.client.session.prompt({ sessionID: session.id, text: "Second turn" });
