@@ -33,7 +33,7 @@ commit. The plugin did not change, so `hoorse-live` stays at `73f4ef3a` and no O
 every check that ran there green.
 
 - **In:** spelling underlines on the Mac, a save dialog for downloads on the Mac, "Paste image" on Android, and "No matches" on a phone with the
-  keyboard closed. Before and after: `~/coding/hoorse-reports/add-0.1.10`.
+  keyboard closed.
 - **Tried for real:** the first two on AppKit (the dialog in a real window, its file on disk), the other two on the Android emulator. Not on the S25.
 - **Filed on NSH:** #9274 (a dialog's percentage height) and #9275 (private certificates on Android) ([issues](docs/nsh-upstream-issues.md)).
 
@@ -48,11 +48,11 @@ that ran there green.
   percentage `maxHeight` is ignored now), and a `Storage` write the disk refuses stopped a host from connecting and a phone from registering
   for notifications (such a write rejects now).
 - **What people can see:** JSON keys have the theme's `attribute` colour (orange, italic), 12.5 pt text on the Mac sits 1 px higher, and downloads go
-  to 64 MiB. The [changelog](CHANGELOG.md) has the rest. Before and after: `~/coding/hoorse-reports/nsh-0.12/frames.md`.
+  to 64 MiB. The [changelog](CHANGELOG.md) has the rest.
 - **Android refuses a private certificate** (`wss:` to a host whose certificate comes from an authority installed on the phone). NSH gives a packaged app no
   way to allow one.
 - **Speed and memory** on a Mac equal 0.1.8's: the same work within 3% in instructions (streaming, tool calls, switching chats), and 62 MB against
-  65 MB for the idle app with its helpers, two launches each. `~/coding/hoorse-reports/nsh-0.12/speed.md`, `~/coding/hoorse-reports/idle-0.1.9`.
+  65 MB for the idle app with its helpers, two launches each.
 - **Tests:** 0.12's selectors find only what is drawn on screen ([testing](docs/testing.md)). A "not shown" check on a phone can pass because the view is off
   screen; only the files that failed were gone through.
 - **Held dependencies:** `effect` 4.1.0 (OpenCode pins it), the plugin's `@types/bun` 1.4.4, `@types/node` 24 and `typescript-6`.
@@ -87,7 +87,7 @@ built from; nothing a Mac, iPad or phone runs differently.
 Beta 64 (`101070064`, commit `2a0e8ec4`) was on the three Macs from 2026-12-26. It is Beta 63 plus the Work card's icon colours. The gate passed.
 
 - **Work card:** an issue's or pull request's own icon takes its state's colour, and an issue's row has no status in words (the maintainer's
-  word). Images: `~/coding/hoorse-reports/work-status-colour`.
+  word).
 - **An unfolded link** shows an issue's board status, a pull request's branch and the failing count since the plugin of 2026-12-29:
   `work.state` read them, but its output schema did not name them, so OpenCode dropped them.
 
@@ -104,21 +104,19 @@ has used it on a phone or tablet.
 - **App:** a streamed word no longer works out the reply's styles, the tool groups, the Work card's needs and the permission card again
   (31% fewer instructions, 37% with a permission card open; 18% fewer switching chats and in a run of tool calls); a closed command
   palette lists nothing; tool groups, the outline rail and the Mac menu bar redo only what
-  changed. Evidence: `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
+  changed.
 - **The Git totals under the composer** look when a tool or run ends, on focus and every 10 s, not every 2 s
   ([file observation](docs/file-observation.md)). The maintainer accepted that an edit made elsewhere can show up to 10 s late.
-- **One hidden chat ready, not two,** on the Mac and iPad (14 to 29 MB), also the maintainer's word. No leak was found:
-  `~/coding/hoorse-reports/app-memory-2026-12-25`.
+- **One hidden chat ready, not two,** on the Mac and iPad (14 to 29 MB), also the maintainer's word. No leak was found.
 - **Daemon:** compressed frames prime zlib with 16 KiB (streaming −19% to −26% instructions), and its background git reads start no index
-  preload threads on macOS. Evidence: `~/coding/hoorse-reports/daemon-cost-2026-12-25`.
+  preload threads on macOS.
 - **The plugin's part** is on each host since 2026-12-29: `work.state` takes about
   half the CPU or less, and automatic archive looks every two minutes, not every 30 seconds (the maintainer's word).
 - **Seen, not changed:** eight child sessions that ended a day ago have no delegation record, so automatic archive never takes them.
 
 Beta 61 (`101070061`, commit `25f1fafd`) was on two Macs and the iPad from 2026-12-24; the third Mac and the S25 were away. It is Beta 60
 plus the fixes from a check of how the app uses NSH's elements (76 findings, some of them doubles:
-`~/.local/state/hoorse/nsh-elements-audit/findings.md`). The [changelog](CHANGELOG.md) lists what changed; before and after images:
-`~/coding/hoorse-reports/beta-61`.
+`~/.local/state/hoorse/nsh-elements-audit/findings.md`). The [changelog](CHANGELOG.md) lists what changed.
 
 - **Left out:** what only a screen reader user meets (VoiceOver, TalkBack), on the maintainer's word, and the keyboard focus rings some
   controls lack.
@@ -133,7 +131,7 @@ plus the fixes from a check of how the app uses NSH's elements (76 findings, som
 Beta 60 (`101070060`, commit `0d7829c7`), on every device since 2026-12-23, brought two changes:
 
 - **A selected side panel tab scrolls into view,** its close control included, and stays in view as its title
-  grows ([side panel](docs/side-panel.md#tabs)). Images before and after: `~/coding/hoorse-reports/side-panel-tab-scroll`. Run on
+  grows ([side panel](docs/side-panel.md#tabs)). Run on
   headless AppKit; the iPad simulator ran the scroll on selection, not the title growth. Nobody has watched it on a real device yet.
 - **The gate reused app test results it shouldn't have:** it no longer read NSH's newer output, so it recorded no opened files and a
   changed component kept its old pass. Fixed, with every older result dropped; all 445 app test files then ran on Beta 60's code and
@@ -156,13 +154,12 @@ daemon, CLI, protocol, client and plugin source is 0.1.6's: only their version m
   8 MiB (`writeFile` still has that limit and no append).
 - **Installs:** the root `package.json` runs oc-plugin's `prepare` on every `bun install`. Before, updating an existing checkout across an
   ArkType version kept the old validators and OpenCode could not load the plugin (it happened on Trustme's host on 2026-12-23).
-- **Images** before and after: `~/coding/hoorse-reports/nsh-0.11`.
 - **Installed (2026-12-23):** build `101071000` and Beta 59 from `0f670b51` on every device: three Macs, the iPad and the S25. The
   daemons were not restarted: they are the first build's 0.1.7.
 - **Idle use** (app open and connected, nothing running, 5-minute windows, first build): 0.1.7 equals 0.1.6. CPU and memory equal
   0.1.5's too (0.03% of a core and 57 MiB for the app, 0.02% and 12.5 MiB for the daemon), but since 0.1.6 the app wakes about 0.7 times
   a second instead of 0.45. The cause is not looked for. Two or three runs per version; a hidden app and one with no host were not
-  measured: `~/coding/hoorse-reports/idle-0.1.7`.
+  measured.
 - **On GitHub** since 2026-12-23, with the `v0.1.6` and `v0.1.7` tags (`v0.1.7` is the second build's commit).
 - **Open, for the maintainer:** Samsung's keyboard is untried with the new drag.
 
@@ -171,8 +168,7 @@ daemon, CLI, protocol, client and plugin source is 0.1.6's: only their version m
 Hoorse 0.1.6 (the app, the daemon, the CLI and Hoorse Beta) comes from Beta 56 on `beta/0.1.6`. Built from the Paseo
 comparison, it has the Git writes and reads, file names, Stop, archive and worktrees, pull request watches, chat sync and
 rewind, the composer, copying from an Attention block, OpenCode 2.6.7 as the tested version and NSH nightly `58f2f64`. The
-[changelog](CHANGELOG.md) lists them. Visible changes went in without image approval, each in its own commit; before and
-after images are in `~/coding/hoorse-reports/wave1`, `wave2` and `attention-copy`. `MIN_DAEMON_VERSION` stays 0.1.4, so a
+[changelog](CHANGELOG.md) lists them. Visible changes went in without image approval, each in its own commit. `MIN_DAEMON_VERSION` stays 0.1.4, so a
 0.1.6 app works with the 0.1.5 daemons and devices that have not moved yet. The cc-proxy pin is 0.1.5's.
 
 - **Installed (2026-12-23):** release commit `594efcd9` on every device: the daemon, CLI and app on two Macs, the app on the third
@@ -205,8 +201,7 @@ web shell.
 on a phone) get Clear chat: OpenCode's revert to the chat's first prompt, committed, so the chat keeps its id for its
 schedules and the agents that message it. The daemon tells the apps when a main chat's revert commits, so the Dashboard's
 last message clears. The same branch fixes the tasks pill after any rewind: a read that failed while an event made it
-stale now runs again (`core/ext/resource.ts`). Subagent chats under a cleared chat are not deleted. Before/after frames:
-`~/coding/hoorse-reports/trustme-clear-chat/`.
+stale now runs again (`core/ext/resource.ts`). Subagent chats under a cleared chat are not deleted.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

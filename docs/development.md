@@ -259,8 +259,7 @@ Remove probes that do not explain a measured cost.
   as well as its CPU. A streamed reply's JS halved the same day (instructions a second 410 to 282 million); what is left is the 60 Hz reveal
   and AppKit's commit. Compare instructions, not CPU %: they repeat within 3% on a busy Mac. On a Mac in use a simulated click can put the `--target macos` window behind a
   full-screen one: the app is then in the background, draws no stream, and measures as almost free. Read `lifecycle()` around each
-  measurement and switch chats with `navigate`. Evidence and the function profiler:
-  `~/coding/hoorse-reports/streaming-cost-2026-12-25`.
+  measurement and switch chats with `navigate`.
 - Archive and Mark as done latency in the isolated harness was mostly the event arriving after the
   RPC reply (archive ~48 ms of ~58 ms; done ~37 ms of ~45 ms), not the RPCs themselves (~10 ms and
   ~8 ms). Optimistic app state removes the wait; keep the server round-trip counts unchanged unless
