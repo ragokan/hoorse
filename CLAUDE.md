@@ -4,7 +4,7 @@ Hoorse monitors and controls OpenCode sessions from your phone, tablet and deskt
 
 **Runtime:** OpenCode V2 only, extended by hoorse-oc-plugin (oc-plugin), in `packages/oc-plugin`. The installed CLI is `hoorse`, workspace packages use `@hoorse/*`, and environment variables use `HOORSE_*`. [UPDATE.md](UPDATE.md#installed-identities) owns permanent installation identities.
 
-**Picking the work up?** Read [STATUS.md](STATUS.md) for where things stand and what comes next, then [MEMORY.md](MEMORY.md) for working agreements and the gotchas earlier sessions hit. Read [UPDATE.md](UPDATE.md) only when you build, sign, install or release. When you finish a task, update STATUS and MEMORY (and UPDATE.md when the release process changes), and add user-facing changes to [CHANGELOG.md](CHANGELOG.md).
+**Picking the work up?** Read [STATUS.md](STATUS.md) for where things stand and what comes next, then [MEMORY.md](MEMORY.md) for working agreements and the gotchas earlier sessions hit. Read [UPDATE.md](UPDATE.md) only when you build, sign, install or release. When you finish a task, update STATUS and MEMORY (and UPDATE.md when the release process changes), and add user-facing changes to [CHANGELOG.md](CHANGELOG.md). Then clean up what the task left behind (worktrees, build mirrors, temp files, servers, old reports), following `~/.config/hoorse/CLEANUP.md` on the maintainer's machines.
 
 Research reports, plans and QA evidence do not live in this repo: keep them outside the checkout and cite them by absolute path. Machine, device and account notes that name real hosts, addresses or people stay out of the repo too; local machine notes live in `~/.config/hoorse/machines.md`.
 
