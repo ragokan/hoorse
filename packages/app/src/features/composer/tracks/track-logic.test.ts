@@ -150,12 +150,7 @@ describe("subagents.test", () => {
       ).sort((left, right) => right.time.updated - left.time.updated);
       const { host } = hostOf(sessions);
       const tree = projectSessionTree([{ serverId: "local", catalog: sessions }], { keepSideChats: true });
-      const live = new Map(sessions.map((entry) => [entry.id, entry]));
       for (const entry of sessions) {
-        // Archiving a session archives its subagents with it, so a live session under an archived one is not compared.
-        let above = entry.parentID ? live.get(entry.parentID) : undefined;
-        while (above && !above.time.archived) above = above.parentID ? live.get(above.parentID) : undefined;
-        if (above) continue;
         const want = [...(find(tree, entry.id)?.children ?? [])].sort((left, right) => left.session.time.created - right.session.time.created);
         expect(createSubagentRows(() => host, entry.id)().map((row) => row.id)).toEqual(want.map((node) => node.session.id));
       }

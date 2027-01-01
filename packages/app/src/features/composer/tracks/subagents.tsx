@@ -86,6 +86,16 @@ function childStatus(host: HostStore, session: SessionInfo, launched: boolean): 
   return bucket ?? (session.outcome === "failed" ? "failed" : "done");
 }
 
+/** Whether a session or one above it is archived; a parent that leads back to it ends the way up. */
+function archivedFrom(host: HostStore, session: SessionInfo): boolean {
+  const seen = new Set<string>();
+  for (let at: SessionInfo | undefined = session; at && !seen.has(at.id); at = at.parentID ? host.session(at.parentID) : undefined) {
+    if (at.time.archived) return true;
+    seen.add(at.id);
+  }
+  return false;
+}
+
 /**
  * A session's direct children (a Side chat lists its own too), oldest first. The host's catalog changes with every
  * session's events: only the records below this session are read then, and the rows stay the same array until one of
@@ -96,7 +106,7 @@ export function createSubagentRows(hostOf: () => HostStore | undefined, sessionI
     (): readonly SessionInfo[] => {
       const host = hostOf();
       const session = host?.session(sessionId);
-      return host && session && !session.time.archived ? host.descendants([session]).slice(1) : [];
+      return host && session && !archivedFrom(host, session) ? host.descendants([session]).slice(1) : [];
     },
     { equals: sameElements },
   );
