@@ -14,7 +14,7 @@ What each version changed, newest first.
 - **"Hoorse ran into a problem"** no longer appears when an agent starts thinking while one of its tools is still running, or as you scroll a chat that is being written.
 - **Long chats open faster on the Mac and the iPad:** one with thousands of messages takes about a third of the work to open and less memory, and scrolling it is as light as in a short chat. The marks beside a chat with more than 100 prompts are one stop for the keyboard and VoiceOver: the arrow keys, Home and End move through the prompts, and Return jumps to one.
 - **Less work while sessions run:** the sidebar and the chat update only what changed, which helps most with several hosts. The Mac app wakes less while idle, and the Machine page stops reading while Settings covers it.
-- **Coming back after a short disconnect** no longer loads the whole session list again. After ten minutes the app reads everything once more, in the background.
+- **Coming back after a short disconnect** no longer loads the whole session list again. After ten minutes the app reads everything once more, in the background. A session archived while the app reconnects no longer goes missing from the archive.
 - **History with thousands of archived sessions** opens at once instead of freezing the app for a moment.
 - **Writing a long message on a phone** takes less work per key and less memory, and a reply with a long code block uses less power while it is written.
 - **Your computer does less for the apps:** the daemon needs less than half the work for a small request, and OpenCode about 80% less to load a chat's history. With the 0.1.11 plugin, opening a folder is lighter too, and OpenCode does less while nothing runs.

@@ -210,7 +210,6 @@ export {
   closeSidePanelTabs,
   hideSidePanel,
   setSidePanelSheetOpen,
-  FILES_TAB_ID,
   GIT_TAB_ID,
   isFixedTabId,
   openInSidePanel,
