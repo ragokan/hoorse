@@ -3,6 +3,7 @@ import { runtimeSpecifiers } from "@ark/aot/internal/host.js";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inputDigest as fileDigest } from "../../../scripts/test-cache.ts";
 
 const protocol = fileURLToPath(new URL("../../protocol/", import.meta.url));
 const config = join(protocol, "arktype.config.js");
@@ -26,7 +27,7 @@ function inputDigest(inputs) {
     fileURLToPath(import.meta.url),
   ]) {
     hash.update(`\0${relative(protocol, path)}\0`);
-    hash.update(readFileSync(path));
+    hash.update(fileDigest(path, readFileSync(path)));
   }
   return hash.digest("hex");
 }
