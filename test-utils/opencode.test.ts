@@ -640,7 +640,8 @@ test("automatically finishes a background summary without applying foreground co
   await using cleanup = new AsyncDisposableStack();
   const model = startFakeModel({
     contextWindow: 100_000,
-    titleDelayMs: 50,
+    // Well after the turn's last event, on a busy machine too: OpenCode drops a title stored beside another event.
+    titleDelayMs: 1_000,
     turns: [{ text: "First" }, { text: "Near ceiling", inputTokens: 75_000 }],
   });
   cleanup.defer(() => model.stop());
