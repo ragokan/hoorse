@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JOBS, reads } from "./ci-local";
-import { GITHUB_JOBS, newestPassed, plan } from "./ci-plan";
+import { GITHUB_JOBS, newestPassed, plan, WORKFLOW } from "./ci-plan";
 
 const root = join(import.meta.dir, "..");
 const tracked = new Set(
@@ -51,6 +51,30 @@ planTest(
     expect(of("packages/oc-plugin/src/index.ts")).toEqual({ plugin: true, app: false });
     expect(of("packages/oc-plugin/src/work/state.ts")).toEqual({ plugin: true, app: false });
     expect(of(first("packages/protocol/src/"))).toEqual({ plugin: false, app: true });
+  },
+);
+
+planTest(
+  "a file the workflow runs by path runs every job, and one only the local gate runs runs none",
+  () => {
+    const workflow = [...tracked]
+      .filter((path) => path.startsWith(".github/") && path.endsWith(".yml"))
+      .map((path) => readFileSync(join(root, path), "utf8").replaceAll(/^\s*#.*$/gm, ""))
+      .join("\n");
+    // The planner, and the gate its skip notice points to, test nothing there.
+    const named = [...tracked].filter(
+      (path) =>
+        /^(scripts|test-utils)\//.test(path) &&
+        !/ci-(plan|local)\.ts$/.test(path) &&
+        workflow.includes(path),
+    );
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((path) => !WORKFLOW.test(path))).toEqual([]);
+    for (const path of named) expect([path, of(path)]).toEqual([path, { plugin: true, app: true }]);
+    expect(of("test-utils/opencode.test.ts", "scripts/app-sweep.ts")).toEqual({
+      plugin: false,
+      app: false,
+    });
   },
 );
 
