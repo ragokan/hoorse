@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { toolResultAttachment } from "../../packages/protocol/src/opencode/tool-attachment";
 import { TRUSTME_AGENT } from "./src/agents";
@@ -41,6 +41,7 @@ test("show_image returns the agent's picture as an image the app draws and the m
       const session = await service.client.session.create({
         location: { directory: service.directory },
       });
+      await awaitActivePlugins(service, "trustme");
       await service.client.session.prompt({ sessionID: session.id, text: "Draw a daisy." });
       await service.client.experimental.session.wait({ sessionID: session.id });
 

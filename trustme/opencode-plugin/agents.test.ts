@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { TRUSTME_AGENT } from "./src/agents";
 import {
@@ -246,10 +246,7 @@ test("the isolated OpenCode honours a folder's opencode.json default_agent and t
     });
     const location = { directory: agentDir };
     const session = await service.client.session.create({ location });
-    await awaitLocationActivation(
-      { client: service.client, directory: agentDir },
-      { pluginID: "trustme" },
-    );
+    await awaitActivePlugins({ client: service.client, directory: agentDir }, "trustme");
     const agents = await service.client.agent.list({ location });
     const helper = agents.data.find((agent) => agent.id === "helper-alex");
     expect(helper).toBeDefined();

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { dayOf } from "./src/date";
 
@@ -123,7 +123,7 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
   try {
     const { client } = service;
     const { id: sessionID } = await client.session.create({ location: { directory: alpha } });
-    await awaitLocationActivation({ client, directory: alpha }, { pluginID: "trustme" });
+    await awaitActivePlugins({ client, directory: alpha }, "trustme");
     await client.session.prompt({
       sessionID,
       text: "File these.",

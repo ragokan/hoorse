@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { GEMINI_AI_PROVIDER } from "../instance/config";
 import { TRUSTME_AGENT } from "./src/agents";
@@ -40,11 +40,7 @@ test("Trustme's plugin adds the trustme Agent as the default, and a new session 
     try {
       const location = { directory: service.directory };
       await service.client.session.create({ location });
-      await awaitLocationActivation(service);
-      const plugins = await service.client.plugin.list({ location });
-      expect(plugins.data).toContainEqual(
-        expect.objectContaining({ id: "trustme", state: { status: "active" } }),
-      );
+      await awaitActivePlugins(service, "trustme");
       const agents = await service.client.agent.list({ location });
       expect(agents.data).toContainEqual(
         expect.objectContaining({
@@ -87,7 +83,7 @@ test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, Gemin
   try {
     const location = { directory: service.directory };
     await service.client.session.create({ location });
-    await awaitLocationActivation(service);
+    await awaitActivePlugins(service, "trustme");
     const providers = await service.client.provider.list({ location });
     expect(
       providers.data

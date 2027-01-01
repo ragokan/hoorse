@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { pathToFileURL } from "node:url";
-import { startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import type { GenuiSpec } from "../../packages/protocol/src/trustme/genui";
 
@@ -54,6 +54,7 @@ test("the plugin offers the four GenUI tools and the fake model's calls are stor
     try {
       const location = { directory: service.directory };
       const session = await service.client.session.create({ location });
+      await awaitActivePlugins(service, "trustme");
       await service.client.session.prompt({ sessionID: session.id, text: "Pack for the trip." });
       await service.client.experimental.session.wait({ sessionID: session.id });
       await service.client.session.prompt({
@@ -141,6 +142,7 @@ test("a bad spec is refused with feedback the model can fix from, and the stored
     try {
       const location = { directory: service.directory };
       const session = await service.client.session.create({ location });
+      await awaitActivePlugins(service, "trustme");
       await service.client.session.prompt({ sessionID: session.id, text: "Draw a card." });
       await service.client.experimental.session.wait({ sessionID: session.id });
       const context = await service.client.session.context({ sessionID: session.id });
