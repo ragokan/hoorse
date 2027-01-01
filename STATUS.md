@@ -6,7 +6,7 @@ history keeps earlier states.
 
 ## 0.1.13 (in progress)
 
-On `beta/0.1.13`. Hoorse Beta 73 (`101130073`, from `0959634d`) is on two of the three Macs and the iPad; the third Mac and the S25 were away. It is
+On `beta/0.1.13`. Hoorse Beta 73 (`101130073`, from `0959634d`) is on the three Macs, the iPad and the S25. It is
 the app only: the plugin, the daemons and OpenCode are still 0.1.12's.
 
 - **Checks and releases are faster.** A small change takes about 1m20s in the gate, every test from scratch about 3m10s (6m30s to 10m before),
