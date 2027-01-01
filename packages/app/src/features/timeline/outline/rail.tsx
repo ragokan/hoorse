@@ -9,6 +9,7 @@ import {
   CHAT_OUTLINE_RAIL_LEFT,
   CHAT_OUTLINE_RAIL_WIDTH,
   createChatOutlineHoverIntent,
+  createStripPlace,
   OUTLINE_MAGNIFY_RADIUS,
   promptTickMagnification,
   stripTicks,
@@ -169,7 +170,7 @@ function OutlineStrip(props: ChatOutlineRailProps) {
   const eased = signal<readonly { index: number; until: number }[]>([]);
   let easing: ReturnType<typeof setTimeout> | undefined;
   const easingStill = () => eased().filter((tick) => tick.until > Date.now());
-  const { attention, focused, focus, intent } = createAttention((index) => {
+  const { attention, focus, intent } = createAttention((index) => {
     eased.set([...untracked(easingStill), { index, until: Date.now() + EASE_BACK_MS }]);
     clearTimeout(easing);
     easing = setTimeout(() => eased.set([]), EASE_BACK_MS);
@@ -184,14 +185,23 @@ function OutlineStrip(props: ChatOutlineRailProps) {
   const ticks = computed(() => stripTicks({ count: props.prompts.length, slot: slot(), top: top(), pixel: 1 / pixelRatio() }));
   const last = () => props.prompts.length - 1;
   const activeIndex = computed(() => props.prompts.findIndex((prompt) => prompt.messageID === props.activeMessageID));
-  // A staged revert takes prompts from the end: the focus stays on one that is left.
-  const current = () => Math.min(last(), focused() ?? Math.max(0, activeIndex()));
+  const place = createStripPlace({
+    last,
+    reading: () => Math.max(0, activeIndex()),
+    preview: focus,
+    schedule: (callback, delayMs) => setTimeout(callback, delayMs) as unknown as number,
+    cancel: (timerId) => clearTimeout(timerId),
+  });
+  cleanup(() => place.dispose());
+  const current = place.current;
+  // Shown as long as the control has the keyboard, with the preview or without it.
+  const ringAt = computed(() => (place.hasFocus() && inputModality() === "keyboard" ? current() : null));
 
   // The band, and as many ticks beyond it as its tallest pill overlaps, so the drawing never shows through it wrongly.
   const drawnApart = computed(() => {
     const reach = OUTLINE_MAGNIFY_RADIUS + Math.ceil(MAGNIFIED_PILL_HEIGHT / Math.max(slot(), 0.01));
     const apart = new Set<number>();
-    for (const center of [attention(), ...eased().map((tick) => tick.index)])
+    for (const center of [attention(), ringAt(), ...eased().map((tick) => tick.index)])
       if (center !== null) for (let index = Math.max(0, center - reach); index <= Math.min(last(), center + reach); index++) apart.add(index);
     return apart;
   });
@@ -204,12 +214,11 @@ function OutlineStrip(props: ChatOutlineRailProps) {
     pointed = index;
     intent.pointAt(index);
   };
-  const step = (to: number) => focus(Math.min(last(), Math.max(0, to)));
   const keys: Record<string, () => void> = {
-    ArrowUp: () => step(current() - 1),
-    ArrowDown: () => step(current() + 1),
-    Home: () => step(0),
-    End: () => step(last()),
+    ArrowUp: () => place.step(current() - 1),
+    ArrowDown: () => place.step(current() + 1),
+    Home: () => place.step(0),
+    End: () => place.step(last()),
   };
   return (
     <>
@@ -223,19 +232,23 @@ function OutlineStrip(props: ChatOutlineRailProps) {
           accessibilityLabel="Prompts"
           accessibilityValue={{ min: 1, max: props.prompts.length, now: current() + 1, text: `${current() + 1} of ${props.prompts.length}: ${props.prompts[current()]!.preview}` }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-          onAccessibilityAction={(event) => step(current() + (event.actionName === "increment" ? 1 : -1))}
+          onAccessibilityAction={(event) => place.stepUnseen(current() + (event.actionName === "increment" ? 1 : -1))}
           captureKeys={["up", "down", "home", "end"]}
           onKeyDown={(event) => keys[event.key]?.()}
           testID="chat-outline-strip"
           onMouseEnter={(event) => pointAt(event.position.y)}
           onMouseMove={(event) => pointAt(event.position.y)}
           onMouseLeave={() => (pointed = null)}
-          onFocusIn={() => focus(inputModality() === "keyboard" ? current() : pointed)}
-          onFocusOut={() => focus(null)}
+          onFocusIn={() => {
+            place.focusIn();
+            if (inputModality() === "keyboard") place.step(current());
+            else focus(pointed);
+          }}
+          onFocusOut={() => place.focusOut()}
           onPress={(event) => {
             // No clicks: Return, Space or a screen reader's press, which have no place on the rail.
             props.onJumpToPrompt(props.prompts[event.clickCount ? ticks().indexAt(event.position.y) : current()]!.messageID);
-            focus(null);
+            place.pressed(!event.clickCount);
           }}
         >
           <Canvas
@@ -263,7 +276,8 @@ function OutlineStrip(props: ChatOutlineRailProps) {
               const offset = computed(() => (mounted() ? bandOffset(index(), attention()) : null));
               return (
                 <View
-                  class={`pointer-events-none absolute left-0 items-start justify-center rounded-(--radius-legacy-2) pl-1 ${focused() === index() && inputModality() === "keyboard" ? "outline-2 outline-accent-bright -outline-offset-2" : ""}`}
+                  class={`pointer-events-none absolute left-0 items-start justify-center rounded-(--radius-legacy-2) pl-1 ${ringAt() === index() ? "outline-2 outline-accent-bright -outline-offset-2" : ""}`}
+                  testID={ringAt() === index() ? "chat-outline-focus" : undefined}
                   style={{ width: CHAT_OUTLINE_RAIL_WIDTH, top: index() * slot(), height: slot() }}
                 >
                   <TickMark offset={offset()} active={index() === activeIndex()} preview={props.prompts[index()]?.preview ?? ""} />

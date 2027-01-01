@@ -1,5 +1,6 @@
 // The prompt index's search and snippets, the rail's dock-style magnification, the active prompt and the
 // rail's hover intent.
+import { signal, untracked } from "nsh";
 import { CHAT_COLUMN_SIDE_PADDING } from "../../../app/constants";
 import { compareText } from "../../../core";
 
@@ -130,6 +131,62 @@ export function resolveActivePromptID(
     active = prompt.messageID;
   }
   return active;
+}
+
+// ---- the strip's place ----
+
+/** How long the preview of a screen reader's step stays. */
+const UNSEEN_PREVIEW_MS = 4_000;
+
+/**
+ * Where the keys or a screen reader are on the strip, the prompt being read until they move. `preview` shows a
+ * prompt's text, or none; a press takes only that down, and the keys go on from the prompt they pressed.
+ */
+export function createStripPlace(input: {
+  last: () => number;
+  reading: () => number;
+  preview: (index: number | null) => void;
+  schedule: (callback: () => void, delayMs: number) => number;
+  cancel: (timerId: number) => void;
+}) {
+  const hasFocus = signal(false);
+  const place = signal<number | null>(null);
+  let timerId: number | null = null;
+  const dispose = () => {
+    if (timerId !== null) input.cancel(timerId);
+    timerId = null;
+  };
+  const step = (to: number) => {
+    place.set(Math.min(input.last(), Math.max(0, to)));
+    input.preview(untracked(place));
+  };
+  return {
+    hasFocus,
+    // A staged revert takes prompts from the end: the place stays on one that is left.
+    current: () => Math.min(input.last(), place() ?? input.reading()),
+    step,
+    /** A screen reader's step: it need not focus the strip, so nothing tells when it has gone and the preview leaves by itself. */
+    stepUnseen(to: number) {
+      step(to);
+      dispose();
+      timerId = input.schedule(() => {
+        timerId = null;
+        if (!untracked(hasFocus)) input.preview(null);
+      }, UNSEEN_PREVIEW_MS);
+    },
+    focusIn: () => hasFocus.set(true),
+    focusOut() {
+      hasFocus.set(false);
+      place.set(null);
+      input.preview(null);
+    },
+    /** After a click or a screen reader's press the place is the prompt being read again. */
+    pressed(byKey: boolean) {
+      if (!byKey || !untracked(hasFocus)) place.set(null);
+      input.preview(null);
+    },
+    dispose,
+  };
 }
 
 // ---- hover intent ----

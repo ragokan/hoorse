@@ -587,8 +587,14 @@ describe("timeline.outline.test", () => {
       await app.waitUntil(() => !app.shows("id:chat-outline-preview"));
       // The chat is there: the control's value is the prompt being read, and the keys go on from it.
       await app.waitUntil(() => value() === "1 of 180");
+      // It keeps the keyboard, and shows so; the other ticks around are at rest.
+      await app.wait(300);
+      const ring = app.layout("id:chat-outline-focus")!;
+      expect(Math.abs(ring.y - app.layout(STRIP)!.y)).toBeLessThanOrEqual(1);
       await app.keyboard.press("ArrowDown");
       expect(value()).toBe("2 of 180");
+      await app.keyboard.press("Tab");
+      expect(app.count("id:chat-outline-focus")).toBe(0);
     }, 180);
   }, 60_000);
 
