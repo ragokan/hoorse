@@ -100,8 +100,10 @@ is live in every visible folder:
   own). Branch and plugin events re-read at once; the branch list and a commit's diff ignore file writes.
 - OpenCode 2.6 sends no event when an agent writes a file, so a tool that succeeded or a run that
   ended in that folder counts as a file write (`agentWorkedIn`). Tool events reach the app only for
-  the sessions it follows; a subagent's edits show when its run ends. An edit made outside OpenCode
-  shows at the next of these, on Refresh or when the tab is shown again. A daemon whose commits answer
+  the sessions it follows; a subagent's edits show when its run ends. A commit or an edit made outside
+  OpenCode shows at the next of these, on Refresh, when the tab is shown again, or when a file is chosen
+  (or the phone goes back to the list): the tab reads the status once, and the rest only if the answer
+  differs from what it shows. A daemon whose commits answer
   has no `total` runs three git processes a commit, so there a tool re-reads only the status and the
   history waits for the run to end (`readsHistoryAfter`). The tab does not poll: a
   `vcs.status` probe like the pill's would cost 4 to 5 git processes every two seconds.

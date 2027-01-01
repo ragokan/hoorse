@@ -85,8 +85,8 @@ function editorLauncher(): { ensureEnv(): Promise<void>; loginPath(): string | n
  * The app's data folder is NSH's `process.dataDir`; the fake Mac (headless runs) gets one of its own.
  */
 export function configureLocalDaemonSystem(next: LocalDaemonSystem | null): void {
-  if (ownedCheck !== null) clearInterval(ownedCheck);
-  ownedCheck = null;
+  stopOwnedCheck?.();
+  stopOwnedCheck = null;
   system = next;
   localDaemon = null;
   createdLocalDaemon = null;
@@ -217,13 +217,10 @@ function broadcastStatus(status: LocalDaemonStatus): void {
   }
 }
 
-// How often the app looks for a crash of the daemon it started (LocalDaemon.checkOwned).
-const OWNED_CHECK_INTERVAL_MS = 5_000;
-
 let localDaemon: Promise<LocalDaemon> | null = null;
 let createdLocalDaemon: LocalDaemon | null = null;
-/** The crash check's timer: an `unref()`ed interval, which ends with the app's process here. */
-let ownedCheck: ReturnType<typeof setInterval> | null = null;
+/** Ends the controller's crash check, so that a reconfigured system leaves no timer behind. */
+let stopOwnedCheck: (() => void) | null = null;
 
 /** Created after the login shell environment arrives, since HOORSE_HOME and PATH come from it. */
 export function getLocalDaemon(): Promise<LocalDaemon> {
@@ -257,17 +254,18 @@ export function getLocalDaemon(): Promise<LocalDaemon> {
         : [`${identity.binaryName} daemon stop --home ${JSON.stringify(identity.home)}`],
       owners: createOwnerStore(userDataPath, system),
       now: Date.now,
+      every: (ms, run) => {
+        const timer = setInterval(() => {
+          run().catch((error: unknown) => console.warn("[local-daemon] check failed", error));
+        }, ms);
+        stopOwnedCheck = () => clearInterval(timer);
+        return stopOwnedCheck;
+      },
       onStatus: broadcastStatus,
       warn: (message, details) =>
         console.warn(`[local-daemon] ${message}`, JSON.stringify(details)),
     });
-    const daemon = createdLocalDaemon;
-    ownedCheck = setInterval(() => {
-      daemon
-        .checkOwned()
-        .catch((error: unknown) => console.warn("[local-daemon] check failed", error));
-    }, OWNED_CHECK_INTERVAL_MS);
-    return daemon;
+    return createdLocalDaemon;
   });
   return localDaemon;
 }

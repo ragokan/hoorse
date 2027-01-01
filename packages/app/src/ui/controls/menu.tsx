@@ -61,8 +61,6 @@ export interface MenuProps {
   trigger: JSX.Element;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** The user tried to close it without choosing (Escape or back, a press outside or on the backdrop). */
-  onCancel?: () => void;
   /**
    * A press outside closes it (default true); with false a secondary click on another trigger opens that menu in one
    * click, and any other outside press still closes it (NSH reports that press to onCancel).
@@ -122,10 +120,7 @@ export function Menu(props: MenuProps) {
         state.heard(e.open);
         props.onOpenChange?.(e.open);
       }}
-      onCancel={() => {
-        state.heard(false);
-        props.onCancel?.();
-      }}
+      onCancel={() => state.heard(false)}
       onClose={() => state.heard(false)}
       placement={props.placement ?? "bottom"}
       align={props.align ?? "start"}
@@ -157,8 +152,6 @@ export interface ContextMenuProps {
   children: JSX.Element;
   /** The menu's items. */
   items: JSX.Element;
-  /** The user tried to close it without choosing (Escape or back, a press outside or on the backdrop). */
-  onCancel?: () => void;
   /**
    * A press outside closes it (default true); with false a secondary click on another context menu's area opens that
    * menu in one click, and any other outside press still closes it (NSH reports that press to onCancel).
@@ -237,10 +230,7 @@ export function ContextMenu(props: ContextMenuProps) {
         state.heard(e.open);
         props.onOpenChange?.(e.open);
       }}
-      onCancel={() => {
-        state.heard(false);
-        props.onCancel?.();
-      }}
+      onCancel={() => state.heard(false)}
       onClose={() => state.heard(false)}
       margin={8}
       popupClass={menuPopupClass(compactMode())}
@@ -363,7 +353,6 @@ export interface SubmenuProps {
   value?: string;
   /** A 6 pt `accent` dot before the chevron (`indicator`). */
   indicator?: boolean;
-  disabled?: boolean;
   testID?: string;
   children?: JSX.Element;
 }
@@ -372,7 +361,6 @@ export interface SubmenuProps {
 export function Submenu(props: SubmenuProps) {
   return (
     <BaseSubmenu
-      disabled={props.disabled}
       offset={4}
       trigger={
         <View class={MENU_ITEM_CLASS} testID={props.testID} accessibilityLabel={props.value ? `${props.label}, ${props.value}` : props.label}>

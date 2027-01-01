@@ -3,33 +3,13 @@
 // repository directory every call carries, and switching the selected repository.
 //   nsh test src/features/git/dev/commit.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { CALLS_KEY, REPO_CHANGED_KEY } from "./TrackCEntry";
+import { REPO_CHANGED_KEY, callsOf, recordedCalls } from "./TrackCEntry";
 import { AU, HARBOR } from "./fixture";
 
 const ENTRY = "./TrackCEntry.tsx";
 const MAC = { platform: "macos" as const, width: 900, height: 800 };
 const PHONE = { platform: "ios" as const, width: 390, height: 844 };
 
-interface RecordedCall {
-  method: string;
-  directory: string;
-  args: unknown[];
-  state: {
-    branch: string | null;
-    upstream: string | null;
-    ahead: number;
-    staged: string[];
-    working: string[];
-    commitMessages: string[];
-    syncs: string[];
-    commits: string[];
-  };
-  refused?: string;
-  threw?: string;
-}
-
-const calls = (app: App) => JSON.parse(app.storage()[CALLS_KEY] ?? "[]") as RecordedCall[];
-const callsOf = (app: App, method: string) => calls(app).filter((call) => call.method === method);
 const changed = (app: App) => Number(app.storage()[REPO_CHANGED_KEY] ?? 0);
 const text = (app: App, id: string) => app.accessibility(`id:${id}`)?.name ?? "";
 
@@ -181,7 +161,7 @@ test("a push refusal after the commit keeps the commit, clears the message and s
   expect(text(app, "git-commit-error")).toBe("Non-fast-forward update refused; pull first.");
   // The commit landed and the repository changed; the message was consumed.
   expect(callsOf(app, "commit")).toHaveLength(1);
-  expect(calls(app).find((call) => call.state.commitMessages.includes("Ship the retry work"))).toBeDefined();
+  expect(recordedCalls(app).find((call) => call.state.commitMessages.includes("Ship the retry work"))).toBeDefined();
   expect(app.value("id:git-commit-message")).toBe("");
   expect(changed(app)).toBe(1);
   expect(app.shows("id:git-commit-success")).toBe(false);
@@ -312,7 +292,7 @@ test("switching selectedRepoRoot re-labels the box and commits to the new reposi
   expect(text(app, "git-commit-repo")).toBe("Repository harbor-api");
   expect(text(app, "git-commit-target")).toBe("· release");
   // Every call in the whole test used the selected root, never the session folder.
-  for (const call of calls(app)) expect([AU, HARBOR]).toContain(call.directory);
+  for (const call of recordedCalls(app)) expect([AU, HARBOR]).toContain(call.directory);
   expect(changed(app)).toBe(1);
 });
 

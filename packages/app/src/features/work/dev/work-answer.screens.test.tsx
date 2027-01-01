@@ -2,10 +2,10 @@
 //   nsh test --target web src/features/work/dev/work-answer.screens.test.tsx
 // Saved to artifacts/answer/.
 import { type App, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const KEY = "@hoorse:dev/work-card";
 const NEED = "id:work-need-needs_user:ses_fx_work_card:need_fx_slug";
-let drawn = true;
 
 async function frame(variant: string, width: number, height: number): Promise<App> {
   const app = await open("./Entry.tsx", {
@@ -20,15 +20,7 @@ async function frame(variant: string, width: number, height: number): Promise<Ap
   return app;
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot(`artifacts/answer/${name}.png`);
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => `artifacts/answer/${name}.png`);
 
 test("Mac column: the row with Answer, and the form", async () => {
   using app = await frame("column", 1280, 720);

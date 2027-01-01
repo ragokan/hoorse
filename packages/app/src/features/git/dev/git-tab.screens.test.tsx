@@ -2,8 +2,9 @@
 // state, and the phone side sheet with the tab row. Frames land in artifacts/git-tab/.
 //   nsh test --target web --browser <chrome-headless-shell> src/features/git/dev/git-tab.screens.test.tsx
 // Headless runs draw nothing: there the test only walks the screens.
-import { type App, expect, open, test } from "nsh/test";
+import { expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -13,14 +14,7 @@ const CLOSED_PANEL = JSON.stringify({ version: 1, width: 780, panels: { [`local\
 const MAC = { platform: "macos" as const, width: 1440, height: 900, colorScheme: "dark" as const };
 const PHONE = { platform: "web" as const, width: 412, height: 915, colorScheme: "dark" as const, safeArea: { top: 24, bottom: 24 } };
 
-async function shot(app: App, name: string): Promise<void> {
-  await app.wait(500);
-  try {
-    await app.screenshot(`artifacts/git-tab/${name}.png`);
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-  }
-}
+const shot = createShot(500, (_app, name: string) => `artifacts/git-tab/${name}.png`);
 
 test("desktop: a repository with changes in the Git tab", async () => {
   using app = await open(ENTRY, { ...MAC, storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL } });

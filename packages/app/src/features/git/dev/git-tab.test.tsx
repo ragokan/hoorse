@@ -4,6 +4,7 @@
 //   nsh test src/features/git/dev/git-tab.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
+import { reads } from "./screens";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -14,25 +15,7 @@ const MAC = { platform: "macos" as const, width: 1440, height: 900 };
 const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
 const START = 1_800_000_000_000;
 
-interface Reads {
-  seq: number;
-  counts: { repos: number; status: number; commits: number };
-}
-let lastSeq = 0;
-
-async function reads(app: App): Promise<Reads> {
-  await app.host.send("git.reads");
-  await app.waitUntil(() => {
-    const raw = app.storage()["@hoorse:git-dev/reads"];
-    return raw !== undefined && (JSON.parse(raw) as Reads).seq > lastSeq;
-  });
-  const value = JSON.parse(app.storage()["@hoorse:git-dev/reads"]!) as Reads;
-  lastSeq = value.seq;
-  return value;
-}
-
 async function openSession(extra: { clock?: { time: number } } = {}): Promise<App> {
-  lastSeq = 0;
   const app = await open(ENTRY, {
     ...MAC,
     ...extra,

@@ -21,7 +21,6 @@ export interface FileListProps {
   /** Unstage every file of the Staged section. */
   onUnstageAll: (section: GitFileSection) => void;
   busy: () => boolean;
-  testID?: string;
 }
 
 type Row = FlatFileRow | TreeFileRow;
@@ -227,7 +226,7 @@ export function FileList(props: FileListProps) {
     expanded.set(next);
   };
   return (
-    <View class="min-h-0 flex-1" testID={props.testID ?? "git-file-list"}>
+    <View class="min-h-0 flex-1" testID="git-file-list">
       <List each={rows()} keyExtractor={keyOf} estimatedItemSize={32} class="min-h-0 flex-1" testID="git-file-list-scroll">
         {(row) => (
           <FileListRow

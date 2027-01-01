@@ -1,6 +1,6 @@
 // History's multi-select (click, Cmd/Ctrl+click toggles, Shift+click ranges, Select all), with the
 // state as a signal.
-import { signal } from "nsh";
+import { computed, signal } from "nsh";
 
 export interface HistorySelectionState {
   selected: ReadonlySet<string>;
@@ -102,14 +102,16 @@ export function pruned(state: HistorySelectionState, keys: ReadonlySet<string>):
 /** `useHistorySelection` as signals: call in a component body with the shown order (reactive). */
 export function createHistorySelection(orderedKeys: () => readonly string[]) {
   const raw = signal<HistorySelectionState>(EMPTY_SELECTION);
+  // Memoized: every row and every listed session reads the selection, and History lists thousands.
+  const shown = computed(() => new Set(orderedKeys()));
   // A row the filters, a delete or a refresh took away is no longer selected, and does not come
   // back selected when the filters do.
-  const state = () => {
+  const state = computed(() => {
     const current = raw();
-    const next = pruned(current, new Set(orderedKeys()));
-    if (next !== current) queueMicrotask(() => raw.set(pruned(raw(), new Set(orderedKeys()))));
+    const next = pruned(current, shown());
+    if (next !== current) queueMicrotask(() => raw.set(pruned(raw(), shown())));
     return next;
-  };
+  });
   const update = (change: (s: HistorySelectionState) => HistorySelectionState) => raw.set(change(state()));
   return {
     selected: () => state().selected,

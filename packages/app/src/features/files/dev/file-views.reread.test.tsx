@@ -2,20 +2,14 @@
 // object, the same revision) and must not undo the reader's scroll by revealing it again.
 //   nsh test src/features/files/dev/file-views.reread.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { showFiles } from "./rows";
 
 const ENTRY = "./Entry.tsx";
 const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } };
 const ROOT = "/Users/demo/code/aurora";
 
-async function openFiles(): Promise<App> {
-  const app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:placeholder-session");
-  await app.keyboard.press("mod+l");
-  await app.waitFor("id:file-explorer-pane");
-  await app.waitFor("id:file-explorer-row-0");
-  return app;
-}
+const openFiles = async () => showFiles(await open(ENTRY, WINDOW));
 
 const PAGED = Array.from({ length: 2500 }, (_, i) => "export const row" + (i + 1) + " = " + (i + 1) + ";").join("\n");
 

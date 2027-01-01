@@ -76,8 +76,6 @@ export interface ComboboxPopoverProps {
   searchable?: boolean;
   /** Default "Search...". */
   searchPlaceholder?: string;
-  /** What screen readers call the search field (default the placeholder). */
-  searchAccessibilityLabel?: string;
   /** The dialog's search field. The popover's is Command's and takes no test id: find it by its accessibility label. */
   searchTestID?: string;
   /**
@@ -116,8 +114,6 @@ export interface ComboboxPopoverProps {
   minWidth?: number;
   /** The most it is wide, border included (the host filter's 400 or its anchor's). */
   maxWidth?: number;
-  /** Its fixed width, border included. */
-  width?: number;
   /** Each row's test id, by value (an option's own `testID` comes first). */
   optionTestID?: (value: string) => string;
   /** The empty line's test id (default `combobox-empty-text`). */
@@ -205,7 +201,7 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
               onChange={(e) => query.set(e.value)}
               onEscape={() => setOpen(false)}
               placeholder={props.searchPlaceholder ?? "Search..."}
-              accessibilityLabel={props.searchAccessibilityLabel ?? props.searchPlaceholder ?? "Search..."}
+              accessibilityLabel={props.searchPlaceholder ?? "Search..."}
               autoFocus={!isCompact()}
               testID={props.searchTestID}
             />
@@ -236,7 +232,6 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
           popupStyle={[
             props.minWidth ? { minWidth: props.minWidth } : undefined,
             props.maxWidth ? { maxWidth: props.maxWidth } : undefined,
-            props.width ? { width: props.width } : undefined,
           ]}
         >
           <ComboboxList {...props} choose={choose} />
@@ -262,7 +257,6 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
           motion().style,
           props.minWidth ? { minWidth: props.minWidth } : undefined,
           props.maxWidth ? { maxWidth: props.maxWidth } : undefined,
-          props.width ? { width: props.width } : undefined,
         ]}
       >
         <ComboboxList {...props} choose={choose} />
@@ -352,7 +346,7 @@ function ComboboxList(props: ComboboxPopoverProps & { choose: (value: string) =>
         onQueryChange={(e) => query.set(e.query)}
         onSelect={(e) => props.choose(e.id)}
         placeholder={props.searchPlaceholder ?? "Search..."}
-        searchAccessibilityLabel={props.searchAccessibilityLabel ?? props.searchPlaceholder ?? "Search..."}
+        searchAccessibilityLabel={props.searchPlaceholder ?? "Search..."}
         searchBarClass={cx(COMBOBOX_SEARCH_ROW_CLASS, "min-h-[43px]")}
         searchClass={cx(bareInputClass(), "min-w-0 flex-1 py-3")}
         searchPrefix={<Icon name="search" size={16} color="foreground-muted" />}

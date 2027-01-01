@@ -3,20 +3,7 @@
 //   nsh test src/features/git/dev/file-list.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
-
-const ENTRY = "./Entry.tsx";
-const MAC = { platform: "macos" as const, width: 1440, height: 900 };
-const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
-/** A saved side panel left closed, so the column (wide, two-pane) presentation is the one used. */
-const CLOSED_PANEL = JSON.stringify({ version: 1, width: 780, panels: { [`local\u0000${FOLDERS.aurora}\u0000ses_fx_idle`]: { tabs: [], activeTabId: "files", previewTabId: null, open: false } } });
-
-async function openChanges(): Promise<App> {
-  const app = await open(ENTRY, { clock: {}, ...MAC, storage: { "@hoorse:app/last-route": SESSION_ROUTE, "@hoorse:app/side-panel": CLOSED_PANEL } });
-  await app.waitFor("id:composer-diff-stat-pill", { timeout: 15000 });
-  await app.press("id:composer-diff-stat-pill");
-  await app.waitFor("id:git-file-list");
-  return app;
-}
+import { openChanges } from "./screens";
 
 const ROW = "id:git-file-unstaged-src/dispatch/backoff.ts";
 const NEW = "id:git-file-untracked-test/jitter.test.ts";

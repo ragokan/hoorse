@@ -27,8 +27,6 @@ export function BoardAvatar(props: {
   size?: number;
   /** A bot or an app: the glyph, and no image is asked for. */
   bot?: boolean;
-  /** The viewer: an accent ring. */
-  me?: boolean;
   /** The item page's quieter square: surface3 and secondary text. */
   muted?: boolean;
   /** A card's smaller letter and glyph. */
@@ -78,11 +76,6 @@ export function BoardAvatar(props: {
         if (status === "error") boardAvatars.broken(props.login);
       }}
       testID={props.testID}
-    >
-      {/* Over the image, which would cover a border of the tile's own at the corners. */}
-      <If when={props.me}>
-        <View class="absolute inset-0 rounded-(--radius-small) border border-accent" style={{ pointerEvents: "none" }} />
-      </If>
-    </Avatar>
+    />
   );
 }

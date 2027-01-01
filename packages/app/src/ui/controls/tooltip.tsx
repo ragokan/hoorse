@@ -54,8 +54,6 @@ export interface TooltipContentProps {
   offset?: number;
   /** Rest before it shows, ms (default 0; many rows pass 250). */
   delay?: number;
-  /** Never shows (also while a `TooltipsHidden` around it says so: its trigger's popup is open). */
-  disabled?: boolean;
   /** Max width (default 280). */
   maxWidth?: number;
   /**
@@ -86,7 +84,7 @@ export function TooltipContent(props: TooltipContentProps) {
       align={props.align ?? "center"}
       offset={props.offset ?? 6}
       delay={props.delay ?? 0}
-      disabled={props.disabled || hidden()}
+      disabled={hidden()}
       open={props.open}
       onOpenChange={props.onOpenChange ? (e) => props.onOpenChange?.(e.open) : undefined}
       class="rounded-(--radius-container) border border-border bg-surface2 px-2 py-1 shadow-md transition-opacity"

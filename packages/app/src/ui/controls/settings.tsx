@@ -25,9 +25,9 @@ export function SettingsSection(props: {
 }
 
 /** The section label (the Ink look, SPEC H2 `t3`): the `section` role (semibold, wide tracking) at the `sm` step, uppercase in `foreground-muted` (lifted to AA 4.5:1 on surface2 in every theme), 6 pt in and 8 pt above the content. */
-export function SectionHeader(props: { title: string; info?: JSX.Element; trailing?: JSX.Element; class?: string }) {
+export function SectionHeader(props: { title: string; info?: JSX.Element; trailing?: JSX.Element }) {
   return (
-    <View class={cx("mb-2 ml-1.5 flex-row items-center justify-between gap-2", props.class)}>
+    <View class="mb-2 ml-1.5 flex-row items-center justify-between gap-2">
       <View class="min-w-0 shrink flex-row items-center gap-2">
         <UiText {...textRole("section")} size="sm" color="foreground-muted" class="shrink uppercase">
           {props.title}
@@ -116,12 +116,10 @@ export function SettingsSwitch(props: {
   value: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
-  /** More classes for the row (`border-t-0`: see `SettingsRow`). */
-  class?: string;
   testID?: string;
 }) {
   return (
-    <SettingsRow label={props.label} hint={props.hint} class={props.class} testID={props.testID}>
+    <SettingsRow label={props.label} hint={props.hint} testID={props.testID}>
       <Switch checked={props.value} onChange={props.onChange} disabled={props.disabled} accessibilityLabel={props.label} />
     </SettingsRow>
   );
@@ -130,25 +128,22 @@ export function SettingsSwitch(props: {
 /** A row with a dropdown of options (`SettingsSelect`): an `sm` `DropdownTrigger` and a 220 wide menu, aligned end. */
 export function SettingsSelect<V extends string>(props: {
   label: string;
-  hint?: string;
   value: V;
   options: readonly { label: string; value: V }[];
   onChange: (value: V) => void;
-  disabled?: boolean;
   testID?: string;
 }) {
   const selectedLabel = () => props.options.find((o) => o.value === props.value)?.label ?? props.value;
   return (
-    <SettingsRow label={props.label} hint={props.hint} stackOnCompact testID={props.testID}>
+    <SettingsRow label={props.label} stackOnCompact testID={props.testID}>
       <Select
         align="end"
         popupMinWidth={220}
         accessibilityLabel={`${props.label}: ${selectedLabel()}`}
         value={props.value}
         options={props.options}
-        disabled={props.disabled}
         onChange={(value) => props.onChange(value as V)}
-        trigger={<DropdownTrigger label={selectedLabel()} disabled={props.disabled} />}
+        trigger={<DropdownTrigger label={selectedLabel()} />}
       />
     </SettingsRow>
   );

@@ -86,11 +86,8 @@ export interface AnchoredPopupProps {
   flip?: boolean;
   /** Escape closes it (default true); either way `onCancel` hears it. */
   closeOnEscape?: boolean;
-  /** A press outside closes it (default true); either way `onCancel` hears it. */
-  closeOnPressOutside?: boolean;
+  /** Heard on Escape and on a press outside, which closes it. */
   onCancel?: () => void;
-  /** It is gone, after its exit. */
-  onClose?: () => void;
   /** How it comes and goes (default `"menu"`); see `PopupAnimation`. */
   animation?: PopupAnimation;
   /** The popup's look (the popover's or the combobox surface's classes). */
@@ -129,7 +126,6 @@ export function AnchoredPopup(props: AnchoredPopupProps) {
           if (!closing()) return;
           closing.set(false);
           shown.set(false);
-          props.onClose?.();
         }}
       />
     </If>
@@ -191,7 +187,7 @@ function AnchoredSurface(props: AnchoredPopupProps & { closing: boolean; gone: (
 
   const pressOutside = () => {
     props.onCancel?.();
-    if (props.closeOnPressOutside !== false) props.onOpenChange?.(false);
+    props.onOpenChange?.(false);
   };
   // On a touch screen the press outside is the popup's alone, as nsh/base Popover's is. A popup at a point (the code
   // view's copy menu) leaves it to what is below: a selection handle there takes a drag at once.
@@ -208,7 +204,7 @@ function AnchoredSurface(props: AnchoredPopupProps & { closing: boolean; gone: (
           class="inset-0"
           focusable={false}
           accessibilityElementsHidden
-          style={{ pointerEvents: !props.closing && props.closeOnPressOutside !== false ? "auto" : "none" }}
+          style={{ pointerEvents: props.closing ? "none" : "auto" }}
           onPress={pressOutside}
           testID={props.testID ? `${props.testID}-backdrop` : undefined}
         />
@@ -229,7 +225,7 @@ function AnchoredSurface(props: AnchoredPopupProps & { closing: boolean; gone: (
         style={{ opacity: placed() ? 1 : 0 }}
         onPressOutside={() => {
           // The backdrop took it.
-          if (takesPressOutside && props.closeOnPressOutside !== false) return;
+          if (takesPressOutside) return;
           pressOutside();
         }}
         onCancel={() => {

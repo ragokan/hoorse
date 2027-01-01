@@ -1,25 +1,17 @@
 // Frames of the Project view's Table over the fake Board source, drawn headless in Chrome (07 hovered row, 08 a pull request's menu):
 //   nsh test --target web src/features/board/project/dev/table.screens.test.tsx
 // Saved to artifacts/board-table/.
-import { type App, open, test } from "nsh/test";
+import { open, test } from "nsh/test";
+import { createShot } from "../../../../testing/screenshot";
 
 const ENTRY = "../../dev/Entry.tsx";
 const PROJECT = JSON.stringify({ kind: "board" });
-let drawn = true;
 
 function storage(prefs: object = { projectLayout: "table" }) {
   return { "@hoorse:app/last-route": PROJECT, "@hoorse:dev/board": JSON.stringify({}), "@hoorse:board": JSON.stringify(prefs) };
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot("artifacts/board-table/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/board-table/" + name + ".png");
 
 const MAC = { platform: "macos" as const, height: 900, colorScheme: "dark" as const };
 const PHONE = { width: 390, height: 844, safeArea: { top: 24, bottom: 24 }, colorScheme: "dark" as const };

@@ -49,6 +49,8 @@ export interface LocalDaemonDeps {
   strayStopCommands?: readonly string[];
   owners: OwnerStore;
   now(): number;
+  /** Runs `run` every `ms` until the returned function is called: the crash check's timer. */
+  every(ms: number, run: () => Promise<void>): () => void;
   onStatus(status: LocalDaemonStatus): void;
   warn?(message: string, details: Record<string, unknown>): void;
 }
@@ -65,10 +67,10 @@ export interface LocalDaemon {
   mayOwnDaemon(): boolean;
   /** Stops the daemon this app started, if that same process still runs. */
   stopOwned(): Promise<"stopped" | "not_owned">;
-  /** Starts the daemon this app started again after it crashed. The app calls it on a timer. */
-  checkOwned(): Promise<void>;
 }
 
+// How often the app looks for a crash of the daemon it started.
+const OWNED_CHECK_INTERVAL_MS = 5_000;
 const START_TIMEOUT_S = 60;
 const STOP_TIMEOUT_S = 15;
 const CLI_GRACE_MS = 5_000;
@@ -131,6 +133,7 @@ export function createLocalDaemon(deps: LocalDaemonDeps): LocalDaemon {
   let deadSince: number | null = null;
   let relaunches = 0;
   let lastRelaunchAt = Number.NEGATIVE_INFINITY;
+  let stopChecking: (() => void) | null = null;
 
   /** Who runs a daemon this app didn't start: the user's installed OS service, or someone else. */
   async function unownedStartedBy(lock: DaemonLock): Promise<"service" | "other"> {
@@ -143,6 +146,12 @@ export function createLocalDaemon(deps: LocalDaemonDeps): LocalDaemon {
 
   async function setOwner(record: OwnerRecord | null): Promise<void> {
     owner = record;
+    // Only a daemon this app owns is checked, so an app that owns none wakes for nothing.
+    if (record?.daemon) stopChecking ??= deps.every(OWNED_CHECK_INTERVAL_MS, checkOwned);
+    else {
+      stopChecking?.();
+      stopChecking = null;
+    }
     await deps.owners.write(record);
   }
 
@@ -281,8 +290,6 @@ export function createLocalDaemon(deps: LocalDaemonDeps): LocalDaemon {
     status: currentStatus,
 
     ensureRunning,
-    checkOwned,
-
     async release() {
       // A start that failed is reported to whoever started it; this only waits for it to settle before closing.
       await start?.catch(() => undefined);

@@ -4,7 +4,8 @@
 //   nsh test --target web src/features/files/dev/delete.screens.test.tsx
 // Saved to artifacts/files-delete/.
 import { type App, open, test } from "nsh/test";
-import { rowOf } from "./rows";
+import { rowOf, showFiles } from "./rows";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -12,18 +13,10 @@ const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", session
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800, storage: { [ROUTE_KEY]: SESSION_ROUTE } };
 
 async function openFiles(options: typeof WINDOW | (Omit<typeof WINDOW, "width" | "height"> & { width: number; height: number }) = WINDOW): Promise<App> {
-  const app = await open(ENTRY, options);
-  await app.waitFor("id:placeholder-session");
-  await app.keyboard.press("mod+l");
-  await app.waitFor("id:file-explorer-pane");
-  await app.waitFor("id:file-explorer-row-0");
-  return app;
+  return showFiles(await open(ENTRY, options));
 }
 
-async function shot(app: App, name: string) {
-  await app.wait(400);
-  await app.screenshot("artifacts/files-delete/" + name + ".png");
-}
+const shot = createShot(400, (_app, name: string) => "artifacts/files-delete/" + name + ".png");
 
 async function closeMenu(app: App) {
   await app.keyboard.press("escape");

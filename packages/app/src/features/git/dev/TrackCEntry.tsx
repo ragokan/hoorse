@@ -25,6 +25,7 @@
 // repository's public state after the call), so tests assert on the directory each action used and
 // on what it changed, without reaching into the app's engine. `onRepoChanged` calls count in
 // REPO_CHANGED_KEY.
+import type { App } from "nsh/test";
 import { effect, host, mount, signal, Storage, untracked, View } from "nsh";
 import { OverlayLayer } from "../../../app";
 import { AppearanceProvider } from "../../../ui/appearance";
@@ -94,6 +95,19 @@ function snapshot(directory: string) {
     commits: (repo.commits ?? []).map((commit) => commit.sha),
   };
 }
+
+/** One recorded host.git.* call, as the tests read it back. */
+export interface RecordedCall {
+  method: string;
+  directory: string;
+  args: unknown[];
+  state: ReturnType<typeof snapshot>;
+  refused?: string;
+  threw?: string;
+}
+
+export const recordedCalls = (app: App) => JSON.parse(app.storage()[CALLS_KEY] ?? "[]") as RecordedCall[];
+export const callsOf = (app: App, method: string) => recordedCalls(app).filter((call) => call.method === method);
 
 const calls: unknown[] = [];
 function record(method: GitMethod, directory: unknown, args: unknown[], after: () => void) {

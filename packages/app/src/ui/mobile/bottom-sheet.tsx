@@ -43,26 +43,20 @@ export interface BottomSheetProps {
    * Back (unless `backEnabled`). The owner sets `open` false (`onClose`).
    */
   onClose: () => void;
-  /** It came in. */
-  onOpen?: () => void;
   /** It has gone, whoever closed it (gorhom's `onDismiss`): open the next surface or navigate here. */
   onDismiss?: () => void;
   /**
    * The heights it rests at, ascending (gorhom's `snapPoints`: `"65%"` of the window or points); a drag moves it
-   * between them. None: it fits its content (gorhom's dynamic sizing) up to `maxHeight`.
+   * between them. None: it fits its content (gorhom's dynamic sizing) up to `FIT_CONTENT_MAX_HEIGHT` of the window.
    */
   snapPoints?: SnapPoint[];
   /** The snap point it opens at (gorhom's `index`, default 0, the lowest). */
   index?: number;
-  /** A content-sized sheet's cap in points (`maxDynamicContentSize`; default 80 % of the window). */
-  maxHeight?: number;
   /**
    * The backdrop: black at this opacity (the app's sheets and menus: `SHEET_BACKDROP_OPACITY`), and a press on it closes the
    * sheet. None: a clear backdrop that keeps it open (gorhom without a `backdropComponent`).
    */
   backdropOpacity?: number;
-  /** A drag down past the lowest snap point closes it (`enablePanDownToClose`, default true). */
-  closeOnSwipe?: boolean;
   /**
    * A drag on the content pans the sheet (default true). False
    * (`enableContentPanningGesture={false}`: the side-panel sheet, the native dialog, a full-page
@@ -206,14 +200,14 @@ export function BottomSheet(props: BottomSheetProps) {
         const index = height === null ? -1 : heights().indexOf(height);
         if (index >= 0) snapIndex.set(index);
       }}
-      closeOnSwipe={props.dismissible !== false && props.closeOnSwipe !== false}
+      closeOnSwipe={props.dismissible !== false}
       closeOnEscape={props.dismissible !== false && !back()}
       closeOnBackdropPress={props.dismissible !== false && props.backdropOpacity !== undefined}
       grabber={props.handle !== false}
       grabberClass={SHEET_GRABBER_CLASS}
       grabberAccessibilityLabel="Bottom sheet handle"
       popupClass={props.surface === false ? "bg-transparent" : SHEET_SURFACE_CLASS}
-      popupStyle={fitsContent() ? { maxHeight: props.maxHeight ?? windowSize().height * FIT_CONTENT_MAX_HEIGHT } : undefined}
+      popupStyle={fitsContent() ? { maxHeight: windowSize().height * FIT_CONTENT_MAX_HEIGHT } : undefined}
       backdropClass={backdropClass(props.backdropOpacity)}
       accessibilityLabel={props.accessibilityLabel}
       onOpenChange={(e) => {
@@ -229,7 +223,6 @@ export function BottomSheet(props: BottomSheetProps) {
           if (!closing && props.open) back()?.();
         }, 0);
       }}
-      onOpen={() => props.onOpen?.()}
       onClose={() => props.onDismiss?.()}
       footer={
         fitsContent() ? undefined : (
@@ -292,7 +285,6 @@ export function BottomSheetScroll(props: {
   extraBottom?: number;
   /** The safe area's bottom inset pads the content (default true; false when the frame pads it). */
   padBottom?: boolean;
-  class?: string;
   contentClass?: string;
   testID?: string;
   children?: JSX.Element;
@@ -304,7 +296,7 @@ export function BottomSheetScroll(props: {
   return (
     <Scroll
       testID={props.testID}
-      class={cx(props.fill ? "min-h-0 flex-1" : "min-h-0 shrink", props.class)}
+      class={props.fill ? "min-h-0 flex-1" : "min-h-0 shrink"}
       contentClass={props.contentClass}
       contentStyle={{ paddingBottom: paddingBottom() }}
       scrollbar={false}

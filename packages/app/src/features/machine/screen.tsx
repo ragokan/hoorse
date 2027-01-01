@@ -14,6 +14,7 @@ import {
   CompactHeader,
   isCompact,
   pollWhileAppDataActive,
+  usePageShown,
   ScreenHeader,
   SidebarMenuToggle,
   whileAppDataActive,
@@ -89,6 +90,7 @@ function MachineHost(props: {
   daemons: MachineDaemons;
   onSelect: (key: string) => void;
 }) {
+  const shown = usePageShown();
   const initial = untracked(() => props.machine);
   const monitor = initial ? new MachineMonitor(initial.key, initial.routes, untracked(() => props.daemons)) : null;
   if (monitor) {
@@ -97,11 +99,13 @@ function MachineHost(props: {
       const routes = props.machine?.routes;
       if (routes) untracked(() => monitor.setRoutes(routes));
     });
-    // The view drives the monitor's reads: every 3 s while the user works in the app.
-    cleanup(monitor.start({ poll: (read, ms) => pollWhileAppDataActive(read, ms, { actively: true }) }));
+    // The view drives the monitor's reads: every 3 s while the user works in the app and sees this page
+    // (none under Settings).
+    const watching = { actively: true, when: shown };
+    cleanup(monitor.start({ poll: (read, ms) => pollWhileAppDataActive(read, ms, watching) }));
     // The source starts polling again on each return (useFocusEffect on visibility): a read at once, even
     // within the 3 s or after polling stopped. It joins the poll's own first read.
-    whileAppDataActive(() => monitor.resume(), { actively: true });
+    whileAppDataActive(() => monitor.resume(), watching);
   }
   const reading = () => monitor?.reading() ?? ({ kind: "loading" } as const);
   const snapshot = (): MachineSnapshot | null => {

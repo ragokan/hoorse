@@ -4,9 +4,9 @@
 //   @hoorse:files/explorer);
 // - reveal requests.
 import { Storage, signal } from "nsh";
-import type { HostStore } from "../../../core";
+import { escapeExplorerPath, type HostStore } from "../../../core";
 import { openInSidePanel, type SidePanelScope } from "../../../app";
-import { toExplorerPath, escapeExplorerPath } from "../logic/paths";
+import { toExplorerPath } from "../logic/paths";
 import {
   DIRECTORY_LISTING_INVALIDATED,
   isExplorerPathWithin,
