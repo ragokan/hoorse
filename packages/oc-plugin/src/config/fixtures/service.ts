@@ -48,8 +48,8 @@ type Settings = Awaited<ReturnType<typeof startSettings>> & { booted: Set<string
 /**
  * `startSettings` on one service that a file's cases share (see sharedPool). A case gets its own
  * global config and a reload of every Location, so OpenCode and the plugin read it as on a first
- * load; what the last case added beside it is gone. A case that checks a fresh process, or needs
- * another plugin, uses `startSettings`.
+ * load; what the last case added beside it is gone. A case that checks a fresh process, needs
+ * another plugin, or saves MCP display names (plugin storage outlives a reload) uses `startSettings`.
  */
 export function sharedSettings() {
   const shared = sharedPool<Settings, never>({

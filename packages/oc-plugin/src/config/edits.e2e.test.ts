@@ -477,7 +477,7 @@ test("concurrent global writes refuse the stale contender and malformed files re
 test("MCP display names persist outside native config and share its stale-write guard", async () => {
   const source =
     '{"mcp":{"servers":{"tools":{"type":"remote","url":"https://example.invalid/mcp","disabled":true}}}}';
-  const service = await settings(source);
+  const service = await startSettings(source);
   interface ConfigView {
     revision: string;
     mcp: Record<string, { displayName?: string; value: Record<string, unknown> }>;
