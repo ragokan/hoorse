@@ -93,6 +93,39 @@ describe("grapheme-safe reveal boundaries", () => {
     });
   }
 
+  test("random runs of marks, emoji, flags, jamo and line breaks cut where segmentation does", () => {
+    const pieces = ["a", " ", "\n", "\r", "\r\n", "\u0301", "\ufe0f", "\u200d", "😀", "👍🏽", "👩‍👩‍👧", "\u{1f3fb}", "🇹🇷", "\u{1f1f9}", "\u1100", "\u1161", "\u11a8", "각", "नि", "❤", "©"];
+    let state = 11;
+    const random = (limit: number) => (state = (state * 48271) % 2147483647) % limit;
+    for (let round = 0; round < 80; round++) {
+      // A few kinds at a time, so runs of one kind get long.
+      const kinds = Array.from({ length: 1 + random(4) }, () => pieces[random(pieces.length)]!);
+      const text = Array.from({ length: 24 }, () => kinds[random(kinds.length)]!).join("");
+      for (let index = 0; index <= text.length; index++) expect([text, index, clampToSafeRevealBoundary(text, index)]).toEqual([text, index, boundaryOf(text, index)]);
+    }
+  });
+
+  test("a cut in a long line or column of emoji or flags segments only the characters at it", () => {
+    const characters = ["😀", "👍🏽", "👩‍👩‍👧‍👦", "🇹🇷", "😀\n", "\n", "\r\n"];
+    const wanted = characters.map((character) => Array.from({ length: character.length * 20 }, (_, index) => boundaryOf(character.repeat(21), index)));
+    const original = FallbackSegmenter.prototype.segment;
+    let longest = 0;
+    FallbackSegmenter.prototype.segment = function (this: FallbackSegmenter, input: string) {
+      longest = Math.max(longest, input.length);
+      return original.call(this, input);
+    };
+    try {
+      for (const [at, character] of characters.entries()) {
+        const text = character.repeat(2_000);
+        const before = character.length * 1_970;
+        wanted[at]!.forEach((cut, index) => expect(clampToSafeRevealBoundary(text, before + index)).toBe(before + cut));
+      }
+      expect(longest).toBeLessThan(40);
+    } finally {
+      FallbackSegmenter.prototype.segment = original;
+    }
+  });
+
   test("visible reveal scans a local boundary instead of re-segmenting the whole text", () => {
     const original = FallbackSegmenter.prototype.segment;
     let segmented = 0;

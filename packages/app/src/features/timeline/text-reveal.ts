@@ -28,25 +28,33 @@ export function computeRevealStep(input: {
 
 const ZERO_WIDTH_JOINER = 0x200d;
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-/** What may continue the character before it: marks, emoji and their joiners, flags, Hangul jamo, a line feed after a return. */
-const MAY_CONTINUE = /^[\n\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\u{e0020}-\u{e007f}\u1100-\u11ff]/u;
+/** What may continue the character before it: marks, skin tones, joiners, the second half of a flag, Hangul jamo. */
+const MAY_CONTINUE = /^[\p{M}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\u{e0020}-\u{e007f}\u1100-\u11ff]/u;
 
 function startsCharacter(text: string, at: number): boolean {
   const unit = text.charCodeAt(at);
-  if (unit < 0xa9) return unit !== 0x0a;
-  return (unit < 0xdc00 || unit > 0xdfff) && !MAY_CONTINUE.test(text.slice(at, at + 2));
+  if (unit === 0x0a) return text.charCodeAt(at - 1) !== 0x0d;
+  if (unit < 0xa9) return true;
+  // After a joiner an emoji is part of the one before it.
+  return (unit < 0xdc00 || unit > 0xdfff) && text.charCodeAt(at - 1) !== ZERO_WIDTH_JOINER && !MAY_CONTINUE.test(text.slice(at, at + 2));
 }
 
 /**
  * The last cut at or before `index` that splits no character a reader sees as one (an emoji sequence, a flag, a letter
- * with its marks). Runs each frame: a plain letter there is answered at once, and only the text from the last one is
- * segmented otherwise.
+ * with its marks). Runs each frame: a plain letter there is answered at once, and only the text from the last start of a
+ * character is segmented otherwise. Flags pair up from where their run starts, so those before the cut are counted.
  */
 export function clampToSafeRevealBoundary(text: string, index: number): number {
   if (index <= 0) return 0;
   if (index >= text.length) return text.length;
   let from = index;
-  while (from > 0 && !startsCharacter(text, from)) from--;
+  while (from > 0 && !startsCharacter(text, from)) {
+    if (isRegionalIndicator(text, from)) {
+      if (countTrailingRegionalIndicators(text, from) % 2 === 1) from -= 2;
+      break;
+    }
+    from--;
+  }
   if (from === index) return index;
   // Two code points past the cut: a joiner continues an emoji only when another follows it.
   return from + GRAPHEMES.segment(text.slice(from, index + 4)).containing(index - from)!.index;
@@ -96,16 +104,15 @@ export function isTextRevealSettled(state: TextRevealState): boolean {
   return state.revealed >= state.target.length;
 }
 
-function countTrailingRegionalIndicators(text: string): number {
-  let count = 0;
-  let cursor = text.length;
-  while (cursor >= 2) {
-    const codePoint = text.codePointAt(cursor - 2);
-    if (codePoint === undefined || codePoint < 0x1f1e6 || codePoint > 0x1f1ff) break;
-    count += 1;
-    cursor -= 2;
-  }
-  return count;
+function isRegionalIndicator(text: string, at: number): boolean {
+  const low = text.charCodeAt(at + 1);
+  return text.charCodeAt(at) === 0xd83c && low >= 0xdde6 && low <= 0xddff;
+}
+
+function countTrailingRegionalIndicators(text: string, end = text.length): number {
+  let cursor = end;
+  while (cursor >= 2 && isRegionalIndicator(text, cursor - 2)) cursor -= 2;
+  return (end - cursor) / 2;
 }
 
 function trimIncompleteTrailingCluster(text: string): string {
