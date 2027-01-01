@@ -204,6 +204,16 @@ test("trustme: a cold launch offline shows the Dashboard from the last data, and
   expect(app.texts().some((text) => text.startsWith("Done. The short answer"))).toBe(true);
 });
 
+test("trustme: a request that could not be read in an offline launch is read once the host is back", async () => {
+  const saved = await warmDashboard("alex");
+  using app = await open(ENTRY, { ...PHONE, storage: { ...saved, ...HOUSEHOLD, [START_KEY]: "offline" } });
+  await app.waitFor("id:trustme-request-failed", { timeout: 20_000 });
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  await app.press("id:offline-go-online");
+  await app.waitFor("id:trustme-request-failed", { state: "gone" });
+  expect(app.texts("id:trustme-request-rows").join("\n")).toContain("src/dispatch/backoff.ts");
+});
+
 test("trustme: a host lost in the middle of use keeps the Dashboard on screen", async () => {
   const saved = await warmDashboard("alex");
   using app = await open(ENTRY, { ...PHONE, storage: { ...saved, ...HOUSEHOLD } });

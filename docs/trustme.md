@@ -87,7 +87,8 @@ The household reads "helper" wherever Hoorse says agent. Names in the code, rout
 happens after a yes, and two equal answers. One card serves the chat, above its message field, and the Dashboard.
 
 - The card is built from the tool call's input (`trustme/opencode-plugin/src/google/tools.ts`), which the request does not
-  carry: the app reads the message it names. Until that is read, Yes is off and No works.
+  carry: the app reads the message it names. Until that is read, Yes is off and No works. A read that failed runs again
+  when the host or its event stream is back, or the person returns to the app, for requests the host says still wait.
 - An email or event is drawn as one only when every field is known, of its kind, and names the people the request names.
   Anything else shows its whole input. **Add a field to one of those tools and `requests/content.ts` must learn it**; until
   then its requests fall back to the plain view, so nothing goes unsaid. Every email and event also offers its exact input.

@@ -2,9 +2,11 @@
 // requests. Test runs resolve #trustme to off.ts, so this entry registers the Trustme runtime
 // itself.
 // Storage "@hoorse:dev/trustme-household": the scenario. "@hoorse:dev/trustme-replies": the answers the host was sent, as JSON.
+// "@hoorse:dev/trustme-unread": "1" makes every read of a request's message fail until "reads" says otherwise; "@hoorse:dev/trustme-reads"
+// counts those reads by message, as JSON.
 import { host, mount, platform, Storage } from "nsh";
 import { HoorseApp } from "../../../app";
-import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, fixtureTransport, type FakeLink } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerFeatures } from "../../../features";
 import { registerTrustme, registerTrustmeSidebar } from "../../agents/runtime";
@@ -12,8 +14,10 @@ import { householdAgents, installHousehold, MY_ADDRESS, folderOf, SESSIONS, type
 
 const SCENARIO_KEY = "@hoorse:dev/trustme-household";
 const REPLIES_KEY = "@hoorse:dev/trustme-replies";
+const UNREAD_KEY = "@hoorse:dev/trustme-unread";
+const READS_KEY = "@hoorse:dev/trustme-reads";
 
-function start(scenario: HouseholdScenario): void {
+function start(scenario: HouseholdScenario, unread: boolean): void {
   void Storage.setItem("harness.platform", platform.os);
   const now = Date.now();
   const core = createFixtureCore({ autoReply: false, streamDelayMs: 1, offlineHost: false, now });
@@ -71,7 +75,8 @@ function start(scenario: HouseholdScenario): void {
   });
   // Every answer the host is sent, in order; "answer-elsewhere" plays another device's answer to a request.
   const replies: unknown[] = [];
-  const api = core.host("local")!.api;
+  const local = core.host("local")!;
+  const api = local.api;
   const record = (reply: unknown) => {
     replies.push(reply);
     void Storage.setItem(REPLIES_KEY, JSON.stringify(replies));
@@ -87,6 +92,29 @@ function start(scenario: HouseholdScenario): void {
     return replyForm(form, answer);
   };
   host.on<{ type: string; data: Record<string, unknown> }>("emit", (event) => transport.emit(event.type, event.data));
+  // The reads of a request's message: counted, and made to fail or to wait.
+  const reads: Record<string, number> = {};
+  let fail = unread;
+  let held: Promise<void> | null = null;
+  let release = () => {};
+  const getMessage = api.getMessage.bind(api);
+  api.getMessage = async (sessionID, messageID, signal) => {
+    reads[messageID] = (reads[messageID] ?? 0) + 1;
+    void Storage.setItem(READS_KEY, JSON.stringify(reads));
+    const refused = fail;
+    await held;
+    if (refused) throw Object.assign(new Error("Host disconnected"), { code: "connection_lost" });
+    return getMessage(sessionID, messageID, signal);
+  };
+  host.on<"fail" | "hold" | "answer">("reads", (mode) => {
+    fail = mode === "fail";
+    release();
+    held = mode === "hold" ? new Promise((resolve) => (release = resolve)) : null;
+  });
+  host.on<"online" | "offline">("link", (status) => (local.link as FakeLink).setStatus(status));
+  host.on<"resumed">("stream", (type) => transport.frame({ type }));
+  // Another device answers while this one is away: the host says nothing about it.
+  host.on<string>("answer-unseen", (id) => (transport.permissions = transport.permissions.filter((request) => request.id !== id)));
 
   registerFeatures(core);
   registerTrustme(core);
@@ -94,6 +122,6 @@ function start(scenario: HouseholdScenario): void {
   mount(() => <HoorseApp core={core} />);
 }
 
-void Storage.getItem(SCENARIO_KEY)
-  .catch(() => null)
-  .then((scenario) => start((scenario ?? "default") as HouseholdScenario));
+void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(UNREAD_KEY)])
+  .catch(() => [null, null])
+  .then(([scenario, unread]) => start((scenario ?? "default") as HouseholdScenario, unread === "1"));
