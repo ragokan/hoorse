@@ -46,6 +46,7 @@ async function harness(
     assistantProvider?: string;
     model?: string;
     coldReads?: number;
+    version?: string;
   } = {},
 ): Promise<Harness> {
   const root = mkdtempSync(join(tmpdir(), "trustme-checks-test-"));
@@ -90,6 +91,7 @@ async function harness(
       "instance-password",
       "--cold-reads",
       String(overrides.coldReads ?? 0),
+      ...(overrides.version ? ["--version", overrides.version] : []),
     ],
     { stdout: "ignore", stderr: "inherit", env: { ...process.env, FAKE_STATE_FILE: stateFile } },
   );
@@ -178,6 +180,13 @@ describe("trustme acceptance checks", () => {
     expect(state.deletes).toBe(1);
     const claude = results.find((entry) => entry.name === "claude-turn")!;
     expect(claude.detail).toContain("TRUSTME-OK");
+  });
+
+  test("an OpenCode older than the tested version fails instance-registered, which names both", async () => {
+    const h = await harness({ version: "2.6.3" });
+    const [registered] = await runChecks(h.options);
+    expect(registered).toMatchObject({ name: "instance-registered", ok: false });
+    expect(registered.detail).toContain("OpenCode 2.6.3 is older than 2.7.0");
   });
 
   test("a turn answered by another provider, or without the reply, fails claude-turn", async () => {

@@ -1,10 +1,6 @@
 import { ownService as discover, OwnServiceError } from "../runtime/own-service.js";
 import { Error as ToolError } from "@opencode/plugin/promise/tool";
-import {
-  compareOpenCodeVersion,
-  InvalidOpenCodeVersionError,
-  TESTED_OPENCODE_VERSION,
-} from "../opencode-version.js";
+import { meetsMinimum, TESTED_OPENCODE_VERSION } from "../opencode-version.js";
 
 class DelegationServiceError extends ToolError {
   constructor(
@@ -35,15 +31,6 @@ export async function ownService(signal?: AbortSignal) {
         "Delegation needs this process's managed OpenCode service",
       );
     }
-    throw error;
-  }
-}
-
-export function meetsMinimum(version: string) {
-  try {
-    return compareOpenCodeVersion(version) !== "older";
-  } catch (error) {
-    if (error instanceof InvalidOpenCodeVersionError) return false;
     throw error;
   }
 }

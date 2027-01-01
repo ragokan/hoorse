@@ -47,7 +47,10 @@ interface FakeContext {
   author: string | undefined;
 }
 
-function fakeContext(author: string | undefined): FakeContext {
+function fakeContext(
+  author: string | undefined,
+  version: string | undefined = "2.7.0",
+): FakeContext {
   const location = { directory: agentDir };
   const state: Omit<FakeContext, "ctx"> = {
     location,
@@ -56,6 +59,7 @@ function fakeContext(author: string | undefined): FakeContext {
     author,
   };
   const ctx = standIn<Plugin.Context>({
+    app: { name: "opencode", version, channel: "latest" },
     location,
     options: {},
     session: {
@@ -309,6 +313,26 @@ test("all fourteen Google tools are registered under the contract names", () => 
     ].sort(),
   );
   expect(plugins.map((entry) => entry.name)).toEqual([...GMAIL_TOOLS, ...CALENDAR_TOOLS]);
+});
+
+test("on an OpenCode older than the tested one nothing is sent or created, even where it would be allowed", async () => {
+  // permission.assert lets everything through here, as an OpenCode that knows none of the rules would.
+  for (const version of ["2.6.3", "2.7.0-beta.1", "dev"]) {
+    const state = fakeContext("alex", version);
+    const tools = createGoogleTools(state.ctx, options);
+    calls.length = 0;
+    for (const [name, input] of [
+      ["gmail_send_message", { to: ["sam@example.test"], body: "Hi" }],
+      ["gmail_send_draft", { draftId: "d1" }],
+      ["calendar_create_event", { summary: "Tea", startTime: "a", endTime: "b" }],
+    ] as const)
+      await expect(toolFor(tools, name).execute(input, toolContext())).rejects.toThrow(
+        `Nothing was sent or created. This host's OpenCode is ${version}`,
+      );
+    expect([calls, state.permissions]).toEqual([[], []]);
+    await toolFor(tools, "gmail_list_labels").execute({}, toolContext());
+    expect(calls).toHaveLength(1);
+  }
 });
 
 test("a Gmail call uses the turn author's own Google connection and the stateless MCP shape", async () => {

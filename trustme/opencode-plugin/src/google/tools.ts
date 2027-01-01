@@ -5,6 +5,10 @@
 // before anything leaves the host.
 import type { Plugin } from "@opencode/plugin";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
+import {
+  meetsMinimum,
+  TESTED_OPENCODE_VERSION,
+} from "../../../../packages/oc-plugin/src/opencode-version";
 import { GoogleAccounts } from "./accounts";
 import { ACTING_TOOLS, type GoogleToolName } from "./names";
 import { GoogleAuthError, type GoogleConnector } from "./oauth";
@@ -300,6 +304,18 @@ function resultParts(result: GoogleMcpResult) {
   return content;
 }
 
+/**
+ * Asking is OpenCode's: its policies, the plugin's `evaluate` hook and `permission.assert`. An OpenCode older than the
+ * tested one may leave some of that out and say nothing, so nothing is sent or created there, whatever its rules say.
+ */
+function refuseUntested(ctx: Plugin.Context) {
+  const version: unknown = ctx.app?.version;
+  if (typeof version === "string" && meetsMinimum(version)) return;
+  throw new Error(
+    `Nothing was sent or created. This host's OpenCode is ${String(version)}, and only ${TESTED_OPENCODE_VERSION} or newer is known to ask the person first. Whoever looks after the host can update it.`,
+  );
+}
+
 export function createGoogleTools(ctx: Plugin.Context, options: TrustmeToolsOptions): Info[] {
   if (options.googleDir === undefined) return [];
   const accounts = new GoogleAccounts(options.googleDir);
@@ -310,6 +326,7 @@ export function createGoogleTools(ctx: Plugin.Context, options: TrustmeToolsOpti
     input: spec.input,
     async execute(rawInput: unknown, context: ToolContext) {
       const input = isRecord(rawInput) ? rawInput : {};
+      if (ACTING_TOOLS.has(spec.name)) refuseUntested(ctx);
       const settings = await readAgentSettings(options, directory);
       const connectorOn =
         spec.connector === "gmail"

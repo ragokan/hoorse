@@ -17,6 +17,10 @@ import {
   awaitLocationPlugins,
 } from "../../packages/oc-plugin/src/runtime/activation";
 import {
+  meetsMinimum,
+  TESTED_OPENCODE_VERSION,
+} from "../../packages/oc-plugin/src/opencode-version";
+import {
   Args,
   DAEMON_PORT,
   EXIT_FAIL,
@@ -315,6 +319,8 @@ async function checkInstanceRegistered(options: ChecksOptions): Promise<CheckRes
   ) {
     problems.push(`url ${String(reg.url)} is not http://127.0.0.1:${options.instancePort}`);
   }
+  if (!meetsMinimum(String(reg.version)))
+    problems.push(`OpenCode ${String(reg.version)} is older than ${TESTED_OPENCODE_VERSION}`);
   if (!reg.password) problems.push("registration has no password");
   if (reg.password && !problems.length) {
     const infoProblem = await instanceInfoProblem(options, reg);

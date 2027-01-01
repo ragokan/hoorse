@@ -33,13 +33,17 @@ command, because the names must start with `./`:
 find . -type f ! -name SHA256SUMS -print0 | xargs -0 shasum -a 256 >SHA256SUMS
 ```
 
-- `check` reads only. `rehearse` also moves a throwaway copy of the checkout, installs its dependencies and loads both
-  plugins. Run both before `go`.
+- `check` reads only. It names the OpenCode that runs now and the one the update will start, which is the one in the
+  installed plist, and refuses one older than the new commit's tested version. `rehearse` also moves a throwaway copy of
+  the checkout, installs its dependencies, loads both plugins and prints every value `go` would change in the instance's
+  four files (`bootstrap.ts --dry-run` from the copy). Run both before `go`, and read those lines: a value set by hand
+  on the host shows up there.
 - `go` waits until Trustme is idle (`precheck.ts`), copies what it replaces to `<root>/backups/<commit>`, moves the
   checkout and puts the new Claude launcher in place. Then it stops OpenCode, runs `bootstrap.ts`, which writes the
-  config and starts it, and replaces the daemon and the web shell. It prints what changed in `opencode.json` and, with
+  config and starts it, and replaces the daemon and the web shell. It prints what changed in the instance's files and, with
   `--hostname`, runs `checks.ts`.
-- When OpenCode or the daemon doesn't come up, or on Ctrl-C, `go` goes back by itself. `rollback` does the same later. A
+- When OpenCode or the daemon doesn't come up, when the OpenCode that runs isn't the version `check` named or the
+  plist's binary, or on Ctrl-C, `go` goes back by itself. `rollback` does the same later. A
   step that fails on the way back stops none of the others, so OpenCode and the old daemon start again; it then exits 1
   and names the backup.
 - Ctrl-C takes effect when the step under way ends, and never during a way back.
@@ -62,7 +66,7 @@ backup exists: move that away first.
 ```
 bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
      [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE]
-     [--restart] [--dry-run] [--json]
+     [--from DIR] [--restart] [--dry-run] [--json]
 ```
 
 First it puts a current Claude launcher for `--oc-plugin` in the instance's `.local/bin`, by copy or a build of the
@@ -71,12 +75,20 @@ Then it generates the instance files with the checkout's `trustme/instance/confi
 the host's pool key once to `<root>/cc-proxy/secrets/pool-key` (0600, byte-for-byte; default source
 `~/.cc-proxy/secrets/remote-key`), installs the plist into `~/Library/LaunchAgents/` and bootstraps
 `com.ragokan.trustme-opencode`. Defaults mirror the host: checkout `<root>/hoorse`, live
-opencode-improved `<checkout>/packages/oc-plugin`, OpenCode `<root>/opencode/bin/opencode` (Trustme's own copy of the host's binary, which
+opencode-improved `<checkout>/packages/oc-plugin`, on a new host OpenCode `<root>/opencode/bin/opencode` (Trustme's own copy of the host's binary, which
 it refuses to run without),
 `cc-proxy`/`claude` under `~/.local/bin` when present. It compares the generated files against the
 installed ones: a second run with the same inputs is a no-op (no writes, no launchctl change), and a
-difference while the instance is loaded is refused unless `--restart`. The browser settings (`--browser-person` and the
-Ardia paths) stay as installed when a run doesn't name them; `--browser-person ""` removes the person. Last, it pulls the computers' image
+difference while the instance is loaded is refused unless `--restart`.
+
+A value the host runs stays when a run doesn't name it: the OpenCode, `cc-proxy` and `claude` binaries and the order of
+the PATH from the installed plist, the pool's address from `cc-proxy/config.json`, and the browser settings
+(`--browser-person` and the Ardia paths; `--browser-person ""` removes the person). Every other value that differs is
+replaced by the generator's and printed, as `would change in <file>: <value>: <old> → <new>` or `changed in …`; secrets
+and variables set by hand are named without their value. An OpenCode older than the tested version
+(`packages/oc-plugin/src/opencode-version.ts`), or one that doesn't say its version, is refused before anything changes.
+`--from DIR` reads the code from another checkout while `--checkout` still holds the old commit; `update.sh rehearse`
+uses it. Last, it pulls the computers' image
 ([computers.ts](#computersts) `--pull`), also on an up-to-date run.
 
 ## daemon.ts
@@ -114,7 +126,8 @@ bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout 
 Prints PASS/FAIL for each check and exits 0 only when all pass (1 otherwise):
 
 - `instance-registered`: `~/.trustme/opencode/state/opencode/service.json` is 0600, the pid is alive,
-  the URL is `http://127.0.0.1:49375`, and `/api/info` with Basic auth matches pid and version.
+  the URL is `http://127.0.0.1:49375`, `/api/info` with Basic auth matches pid and version, and the version is not older
+  than the tested one.
 - `plugins-active`: `/api/plugin?location[directory]=<root>/home` lists active local
   `opencode-improved` (from `--oc-plugin`) and `trustme` (from `<checkout>/trustme/opencode-plugin`).
 - `claude-turn`: creates a scratch session in `<root>/home` (the instance's project folder; other

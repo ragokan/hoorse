@@ -93,6 +93,14 @@ function writeFake(source: string, dest: string): void {
   chmodSync(dest, 0o755);
 }
 
+const LABEL = "com.ragokan.trustme-opencode";
+
+/** A program that answers --version as OpenCode does. */
+function openCode(file: string, version: string): void {
+  writeFileSync(file, `#!/bin/sh\necho "opencode v${version}"\n`);
+  chmodSync(file, 0o755);
+}
+
 function fixture(): Fixture {
   const root = mkdtempSync(join(tmpdir(), "trustme-bootstrap-test-"));
   const checkout = join(root, "checkout");
@@ -104,7 +112,7 @@ function fixture(): Fixture {
   mkdirSync(join(checkout, "trustme/opencode-plugin"), { recursive: true });
   mkdirSync(ocPlugin, { recursive: true });
   mkdirSync(join(root, "opencode-bin"), { recursive: true });
-  writeFileSync(join(root, "opencode-bin/opencode"), "#!/bin/sh\n");
+  openCode(join(root, "opencode-bin/opencode"), "2.7.0");
   mkdirSync(join(home, ".cache/hoorse/tools"), { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(join(root, ".cc-proxy/secrets"), { recursive: true });
@@ -162,7 +170,8 @@ describe("trustme instance bootstrap", () => {
     expect(options.root).toBe("/Users/alex/.trustme");
     expect(options.checkout).toBe("/Users/alex/.trustme/hoorse");
     expect(options.ocPlugin).toBe("/Users/alex/.trustme/hoorse/packages/oc-plugin");
-    expect(options.opencode).toBe("/Users/alex/.trustme/opencode/bin/opencode");
+    // The installed plist may name another.
+    expect(options.opencode).toBeUndefined();
     expect(options.poolKeySource).toBe("/Users/alex/.cc-proxy/secrets/remote-key");
     expect(options.dryRun).toBe(true);
   });
@@ -357,6 +366,129 @@ describe("trustme instance bootstrap", () => {
       expect(plugins(generated({ browserPerson: "" }))).toContainEqual(
         expect.objectContaining({ options: { root: f.prefix, ...browser } }),
       );
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  /** A host as it can be: the real generator, an old `opencode` beside the `opencode-aot` its plist runs, and values set by hand. */
+  async function handSetHost() {
+    const f = fixture();
+    const real = join(import.meta.dir, "../instance/config.ts");
+    writeFileSync(f.fakeGenerator, `export * from ${JSON.stringify(real)};\n`);
+    const bin = join(f.prefix, "opencode/bin");
+    mkdirSync(bin, { recursive: true });
+    openCode(join(bin, "opencode"), "2.6.3");
+    openCode(join(bin, "opencode-aot"), "2.7.0");
+    const own = join(f.root, "own");
+    mkdirSync(own);
+    for (const name of ["cc-proxy", "claude"]) openCode(join(own, name), "1.0.0");
+    const unnamed = { opencode: undefined, ccProxyPath: undefined, claudePath: undefined };
+    const options = (extra: Partial<BootstrapOptions> = {}) =>
+      optionsFor(f, { ...unnamed, ...extra });
+    const first = options({
+      opencode: join(bin, "opencode-aot"),
+      ccProxyPath: join(own, "cc-proxy"),
+      claudePath: join(own, "claude"),
+    });
+    expect((await bootstrapInstance(first)).code).toBe(0);
+    const plist = join(f.home, `Library/LaunchAgents/${LABEL}.plist`);
+    const configDir = join(f.prefix, "opencode/config/opencode");
+    const pool = join(f.prefix, "cc-proxy/config.json");
+    const edit = (file: string, from: string, to: string) => {
+      const text = readFileSync(file, "utf8");
+      expect(text).toContain(from);
+      writeFileSync(file, text.replace(from, to));
+    };
+    return { f, bin, own, options, plist, configDir, pool, edit };
+  }
+
+  test("a run keeps the OpenCode, cc-proxy, claude, PATH and pool the host runs, whatever else lies beside them", async () => {
+    const { f, bin, own, options, plist, pool, edit } = await handSetHost();
+    try {
+      // The defaults it must not fall back to.
+      mkdirSync(join(f.home, ".local/bin"), { recursive: true });
+      for (const name of ["cc-proxy", "claude"])
+        openCode(join(f.home, ".local/bin", name), "1.0.0");
+      const local = join(f.home, ".local/bin");
+      edit(plist, `<string>${bin}:${local}:`, `<string>/opt/mine/bin:${local}:${bin}:`);
+      edit(pool, "http://127.0.0.1:7476", "http://127.0.0.1:7999");
+      const before = readFileSync(plist, "utf8");
+      const again = await bootstrapInstance(options({ restart: true }));
+      expect([again.code, again.lines]).toEqual([
+        0,
+        expect.arrayContaining([`OpenCode 2.7.0: ${bin}/opencode-aot`]),
+      ]);
+      expect(readFileSync(plist, "utf8")).toBe(before);
+      expect(before).toContain(`<string>${bin}/opencode-aot</string>`);
+      for (const name of ["cc-proxy", "claude"])
+        expect(before).toContain(`${own}/${name}</string>`);
+      expect(readFileSync(pool, "utf8")).toContain("7999");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("what a run does change in the installed files is named first, without secrets", async () => {
+    const { f, bin, options, plist, configDir, edit } = await handSetHost();
+    try {
+      openCode(join(bin, "opencode-next"), "2.7.0");
+      edit(plist, "<string>WARN</string>", "<string>DEBUG</string>");
+      edit(plist, "<key>LANG</key>", "<key>MY_PAT</key><string>hidden-1</string><key>LANG</key>");
+      edit(
+        plist,
+        "<key>RunAtLoad</key>",
+        "<key>Nice</key><integer>5</integer><key>RunAtLoad</key>",
+      );
+      edit(join(configDir, "opencode.json"), '"todo": true', '"todo": false, "apiKey": "hidden-2"');
+      edit(join(configDir, "service.json"), "49375", "49999");
+      const named = options({ opencode: join(bin, "opencode-next") });
+      const text = plist.replace(/^/, "in ");
+      const wanted = [
+        `${text}: ProgramArguments[0]: "${bin}/opencode-aot" → "${bin}/opencode-next"`,
+        `${text}: EnvironmentVariables.OPENCODE_LOG_LEVEL: "DEBUG" → "WARN"`,
+        `${text}: EnvironmentVariables.MY_PAT: (not shown) → (not set)`,
+        `${text}: Nice: 5 → (not set)`,
+        `in ${configDir}/opencode.json: experimental.todo: false → true`,
+        `in ${configDir}/opencode.json: experimental.apiKey: (not shown) → (not set)`,
+        `in ${configDir}/service.json: port: 49999 → 49375`,
+      ];
+      const planned = await bootstrapInstance({ ...named, dryRun: true });
+      const changes = planned.lines.filter((line) => line.startsWith("would change "));
+      expect(changes.toSorted()).toEqual(wanted.map((line) => `would change ${line}`).toSorted());
+      const refused = await bootstrapInstance(named);
+      expect([refused.code, refused.lines]).toEqual([
+        3,
+        expect.arrayContaining(wanted.map((line) => `  ${line}`)),
+      ]);
+      const done = await bootstrapInstance({ ...named, restart: true });
+      expect(done.lines).toEqual(expect.arrayContaining(wanted.map((line) => `changed ${line}`)));
+      for (const { lines } of [planned, refused, done])
+        expect(lines.join("\n")).not.toContain("hidden-");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("an OpenCode older than the tested one, or one that says no version, is refused before anything changes", async () => {
+    const { f, bin, options, plist, edit } = await handSetHost();
+    try {
+      const before = readFileSync(plist, "utf8");
+      const commands = f.fake.commands().length;
+      const old = options({ opencode: join(bin, "opencode"), restart: true });
+      await expect(bootstrapInstance(old)).rejects.toThrow(
+        `OpenCode ${bin}/opencode is 2.6.3, older than 2.7.0`,
+      );
+      expect(readFileSync(plist, "utf8")).toBe(before);
+      expect(f.fake.commands()).toHaveLength(commands);
+      // The plist's own, when it is the old one.
+      edit(plist, "opencode-aot</string>", "opencode</string>");
+      await expect(bootstrapInstance(options({ dryRun: true }))).rejects.toThrow("is 2.6.3, older");
+      writeFileSync(join(bin, "opencode"), "#!/bin/sh\n");
+      await expect(bootstrapInstance(options())).rejects.toThrow("doesn't say its version");
+      // A plist it can't read names nothing to keep.
+      writeFileSync(plist, "bplist00");
+      await expect(bootstrapInstance(options())).rejects.toThrow("plutil -convert xml1");
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }
