@@ -148,14 +148,14 @@ Edit. Queue first counts queued prompts only. What leaves a steer behind is in
 
 ## Layout
 
-- `Composer.tsx`: the composer, its queue track and the Send / Stop / Steer / Queue controls.
-- `draft.ts` (draft store, submission, retry), `controls.ts` (resolved selection), `completions.ts`,
+- `Composer.tsx`: the composer and the Send / Stop / Steer / Queue controls.
+- `draft.ts` (draft store, submission, retry), `draft-checkpoint.ts` (its record and files on the device), `controls.ts` (resolved selection), `completions.ts`,
   `attachments.ts`, `actions.ts`, `insert-command.ts`, `add-to-chat.ts`, `queue-first.ts`, `submit.ts`,
   `client-commands.ts`, `side-question.tsx`, `speed-preferences.ts`, `host-adapters.ts` (the `/` and `$`
   catalogs), `hash-links.ts` (the `#` picks and a send's links) and `archive.ts`.
 - `logic/`: pure logic (state, geometry, labels, recall, autocomplete, mentions, native and client commands, model
   picker view, folding and speed, context window, queue).
-- `ui/`: the message input, dock, toolbar, agent controls, model picker, compact settings, completions
+- `ui/`: the message input, queue track, dock, toolbar, agent controls, model picker, compact settings, completions
   popover, attachments and context-window meter.
 - `tracks/`: the pill rail above the input (tasks, subagents, parent, MCP, background jobs, script dialog and
   diff stat).
