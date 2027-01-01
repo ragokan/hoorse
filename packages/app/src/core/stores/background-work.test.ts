@@ -379,6 +379,7 @@ describe("session todos", () => {
     let release = todos.retain();
     await until(() => todos.state().phase === "ready", "the scan");
     release();
+    await settle();
 
     // Shown again while its timeline is open: the kept list, no read.
     let before = reads();

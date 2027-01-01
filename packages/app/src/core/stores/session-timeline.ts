@@ -820,6 +820,7 @@ export class SessionTimeline {
     });
     try {
       // Inbox, permissions and forms are read while the range is checked.
+      const inputsAsked = this.host.inputsAsked();
       const inputs = Promise.all([
         this.host.readWhileCreated(id, () => api.listInbox(id, controller.signal), controller.signal).catch(() => [] as InboxItem[]),
         this.host.readWhileCreated(id, () => api.listPermissions(id, controller.signal), controller.signal).catch(() => null),
@@ -887,7 +888,7 @@ export class SessionTimeline {
           // A kept page has no native cursor: the first older read finds its place (`loadOlder`).
           this.trimmed = true;
         }
-        this.host.setSessionInputs(id, permissions, forms);
+        this.host.setSessionInputs(id, permissions, forms, inputsAsked);
         this.errorSignal.set(null);
         this.notFoundSignal.set(false);
         this.unavailableAttempts = 0;

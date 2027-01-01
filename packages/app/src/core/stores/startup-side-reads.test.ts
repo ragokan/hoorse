@@ -2,7 +2,7 @@
 // never gates the projects list, and each error surfaces as soon as its own read settles.
 import { describe, expect, test } from "nsh/test";
 import { buildFixture, FakeLink, FakeTransport, FIXTURE_CONTROL } from "../fixtures";
-import { deferred, until } from "../fixtures/test-helpers";
+import { deferred, sleep, until } from "../fixtures/test-helpers";
 import type { HostEntry } from "../hosts/registry";
 import { HostStore } from "./host-store";
 
@@ -53,6 +53,30 @@ describe("independent startup side reads", () => {
     }
   });
 
+  test("a slow projects read cannot put back what a newer one replaced", async () => {
+    const { fake, link, host } = fixtureHost();
+    const gate = deferred<void>();
+    let reads = 0;
+    fake.addRoute(async (call, next) => {
+      if (call.path !== "/api/worktree" || call.query?.projectID !== "prj_aurora" || reads++) return undefined;
+      const before = await next();
+      await gate.promise;
+      return before;
+    });
+    const worktrees = () => host.projects().find((project) => project.id === "prj_aurora")?.worktrees ?? [];
+    try {
+      link.setStatus("online");
+      await until(() => reads === 1, "the first read");
+      fake.createWorktree("prj_aurora", "made-meanwhile");
+      await until(() => worktrees().some((directory) => directory.endsWith("made-meanwhile")), "the newer read");
+      gate.resolve();
+      await sleep(50);
+      expect(worktrees().some((directory) => directory.endsWith("made-meanwhile"))).toBe(true);
+    } finally {
+      gate.resolve();
+      host.dispose();
+    }
+  });
   test("a late projects.list answer replaces the native fallback and brings its icons and throwaway marks", async () => {
     const { fake, link, host } = fixtureHost();
     const gate = deferred<void>();

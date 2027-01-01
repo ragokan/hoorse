@@ -322,18 +322,21 @@ describe("one host's statuses", () => {
     await sleep(100);
     let changes = -1;
     effect(() => void (host.sessions(), changes++));
+    let cost: number | undefined;
+    effect(() => void (cost = host.sessionCost(id)));
     const reads = () => fake.calls.filter((call) => call.path === `/api/session/${id}`).length;
     for (const [event, count] of [["session.execution.started", 1], ["session.execution.succeeded", 2]] as const) {
       const before = reads();
       fake.emit(event, { sessionID: id });
       expect(changes).toBe(count);
-      // OpenCode's own `time.updated` is a few milliseconds off the event's.
+      // OpenCode's own `time.updated` is a few milliseconds off the event's, and the record knows what the run cost.
       const record = fake.sessions.get(id)!;
       const updated = record.time.updated - 4;
-      fake.sessions.set(id, { ...record, time: { ...record.time, updated } });
+      fake.sessions.set(id, { ...record, cost: count / 2, time: { ...record.time, updated } });
       await until(() => reads() > before && host.session(id)?.time.updated === updated, "the record's read");
       expect(changes).toBe(count);
       expect(host.sessions().find((session) => session.id === id)?.time.updated).toBe(updated);
+      expect(cost).toBe(count / 2);
     }
 
     fake.sessions.set(id, { ...fake.sessions.get(id)!, title: "Renamed elsewhere" });
@@ -342,6 +345,33 @@ describe("one host's statuses", () => {
     expect(changes).toBe(3);
   });
 
+  test("two rows that change places within the same second are told", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const [first, second] = [testSession("ses_first", { time: { created: 1, updated: NOW + 5400 } }), testSession("ses_second", { time: { created: 1, updated: NOW + 5000 } })];
+    for (const session of [first, second]) {
+      fake.sessions.set(session.id, session);
+      host.upsertSession(session);
+    }
+    let top: string[] = [];
+    effect(() => void (top = host.sessions().slice(0, 2).map((session) => session.id)));
+    expect(top).toEqual([first.id, second.id]);
+    fake.sessions.set(second.id, { ...second, time: { created: 1, updated: NOW + 5900 } });
+    host.queueRefresh(second.id);
+    await until(() => host.session(second.id)?.time.updated === NOW + 5900, "the record's read");
+    expect(top).toEqual([second.id, first.id]);
+  });
+
+  test("a row read through a tree taken before its session changed keeps the session's status now", async () => {
+    const { host } = await ready({ offlineHost: false });
+    const id = fixtureIds.readyToReview;
+    const before = findNode(host.statuses.tree(), id)!;
+    const session = host.session(id)!;
+    host.upsertSession({ ...session, time: { ...session.time, viewed: session.time.idle! + 1 } });
+    const statuses = host.statuses.current();
+    expect(statuses.bucket(before)).toBe("idle");
+    expect(statuses.bucket(findNode(host.statuses.tree(), id)!)).toBe("idle");
+  });
   test("a child whose parent leaves the catalog counts its own unread, though its record did not change", async () => {
     const { host } = await ready({ offlineHost: false });
     const { parent } = fixtureIds;

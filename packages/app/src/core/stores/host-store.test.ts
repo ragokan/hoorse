@@ -1,7 +1,7 @@
 // The stores over a fixture host: sync, statuses of every fixture session, the sidebar model,
 // live events (a streamed turn), actions (prompt with a msg_ id, permission and form replies,
 // rename, archive) and message paging. Runs the real HostStore on the in-memory FakeTransport.
-import { readyFixtureCore, until } from "../fixtures/test-helpers";
+import { deferred, readyFixtureCore, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
 import { computed, effect } from "nsh";
 import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
@@ -80,23 +80,25 @@ describe("fixture host", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    let entered = false;
-    fake.addRpcHandler(async (method) => {
+    let entered = 0;
+    const asked: string[][] = [];
+    fake.addRpcHandler(async (method, input) => {
       if (method !== "sessions.pending.list") return undefined;
-      entered = true;
+      asked.push(input.sessions.map((session: { id: string }) => session.id));
+      if (entered++) return undefined;
+      // What the host had as it was asked, and not what the rest of the test changes.
+      const output = { permissions: [...fake.permissions], forms: [...fake.forms] };
       await gate;
-      return undefined;
+      return { output };
     });
     // A request no event touches: it shows up only through the late answer, which proves it landed.
     fake.permissions.push({ id: "per_late_only", sessionID: fixtureIds.working, action: "shell", resources: ["pwd"], metadata: {}, message: "Run pwd?" });
     const syncing = host.sync();
-    await until(() => entered, "the pending read to start");
+    await until(() => entered > 0, "the pending read to start");
     // During the stall: a new request is asked for the idle session, and the held one is replied to.
-    host.handleEvent({
-      type: "permission.asked",
-      data: { id: "per_during_stall", sessionID: fixtureIds.idle, action: "shell", resources: ["ls"], metadata: {}, message: "Run ls?" },
-    } as never);
-    host.handleEvent({ type: "permission.replied", data: { sessionID: fixtureIds.needsPermission, requestID: held.id, reply: "once" } } as never);
+    const during = { id: "per_during_stall", sessionID: fixtureIds.idle, action: "shell", resources: ["ls"], metadata: {}, message: "Run ls?" };
+    fake.permissions = [...fake.permissions.filter((request) => request.id !== held.id && request.sessionID !== fixtureIds.longTimeline), during];
+    host.handleEvent({ type: "permission.asked", data: during } as never);    host.handleEvent({ type: "permission.replied", data: { sessionID: fixtureIds.needsPermission, requestID: held.id, reply: "once" } } as never);
     // An open timeline's native read can settle a request without emitting a discovery event.
     expect(host.sessionPermissions(fixtureIds.longTimeline).length).toBeGreaterThan(0);
     host.setSessionInputs(fixtureIds.longTimeline, [], null);
@@ -108,8 +110,37 @@ describe("fixture host", () => {
     expect(host.sessionPermissions(fixtureIds.idle).map((request) => request.id)).toContain("per_during_stall");
     expect(host.sessionPermissions(fixtureIds.needsPermission).map((request) => request.id)).not.toContain(held.id);
     expect(host.sessionPermissions(fixtureIds.longTimeline)).toHaveLength(0);
+    // The chats whose part of the late answer was left out are asked for again, and no others.
+    expect(asked.slice(1).map((ids) => ids.sort())).toEqual([[fixtureIds.needsPermission, fixtureIds.longTimeline].sort()]);
   });
-  describe("an execution ending reconciles held permissions with what OpenCode still lists", () => {
+
+  test("a card answered elsewhere goes, and a new one shows, whatever else the chat did while the cards were read", async () => {
+    const { core, host } = await ready({ autoReply: false });
+    const fake = fixtureTransport(core);
+    const { idle, needsPermission } = fixtureIds;
+    const ids = (session: string) => host.sessionPermissions(session).map((request) => request.id);
+    // The reset skipped the events of both changes.
+    fake.permissions = [
+      ...fake.permissions.filter((request) => request.sessionID !== needsPermission),
+      { id: "per_unheard", sessionID: idle, action: "shell", resources: ["ls"], metadata: {}, message: "Run ls?" },
+    ];
+    const gate = deferred<void>();
+    let reads = 0;
+    fake.addRpcHandler(async (method) => {
+      if (method === "sessions.pending.list" && !reads++) await gate.promise;
+      return undefined;
+    });
+    fake.frame({ type: "reset", reason: "restart" });
+    await until(() => reads === 1, "the pending read to start");
+    for (const sessionID of [idle, needsPermission]) fake.emit("session.renamed", { sessionID, title: "Renamed meanwhile" });
+    // Another card of the same chat: its event says nothing of the one the reset skipped.
+    fake.permissions.push({ id: "per_heard", sessionID: idle, action: "shell", resources: ["pwd"], metadata: {}, message: "Run pwd?" });
+    fake.emit("permission.asked", fake.permissions.at(-1)! as never);
+    gate.resolve();
+    await until(() => ids(idle).length === 2, "both cards");
+    expect(ids(idle)).toEqual(["per_unheard", "per_heard"]);
+    expect(ids(needsPermission)).toEqual([]);
+  });  describe("an execution ending reconciles held permissions with what OpenCode still lists", () => {
     const PERMISSION_ROUTE = /^\/api\/session\/[^/]+\/permission$/;
     /** Answers the permission list read with `reply` (counting reads); everything else passes through. */
     function answerPermissionList(core: Core, reply: OpenCodeCallResult | (() => Promise<OpenCodeCallResult>)) {

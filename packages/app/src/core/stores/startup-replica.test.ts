@@ -298,6 +298,26 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
+  test("a person found after a sync keeps the rows the host itself listed, the ones it found as they were saved too", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake, { person: "alex" }));
+    const { host, link } = coldHost(fake, storage);
+    // The cards not read yet: until then the host still holds what it was seeded with.
+    const gate = deferred<void>();
+    fake.addRpcHandler(async (method) => (method === "sessions.pending.list" ? gate.promise.then(() => undefined) : undefined));
+    try {
+      await until(() => host.sessions().length > 0, "the replica seed");
+      const rows = host.sessions().length;
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the sync");
+      host.setPerson("robin");
+      expect(host.sessions()).toHaveLength(rows);
+    } finally {
+      gate.resolve();
+      host.dispose();
+    }
+  });
   test("removing a host or changing its connection clears what it kept too", async () => {
     const storage = memoryTailStorage();
     const core = createCore({ autoConnect: false, includeLocal: false, persist: false, tails: { storage } });
@@ -365,6 +385,30 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
+  test("a host comes online whatever shape its saved projects and sessions have", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const saved = JSON.parse(boundReplica(fixtureReplica(fake)));
+    const old = { id: "prj_old", canonical: "/old", name: "Old" };
+    for (const { replica, kept } of [
+      { replica: { ...saved, projects: [old] }, kept: true },
+      { replica: { ...saved, projects: { old } }, kept: false },
+      { replica: { ...saved, catalog: [{ ...saved.catalog[0], id: "ses_nowhere", location: undefined }] }, kept: false },
+    ]) {
+      await storage.setMany({ [V3("local")]: JSON.stringify(replica) });
+      const { host, link } = coldHost(fake, storage);
+      try {
+        await sleep(50);
+        expect(host.sessions().length > 0).toBe(kept);
+        expect((await storage.getAllKeys()).includes(V3("local"))).toBe(kept);
+        link.setStatus("online");
+        await until(() => host.phase() === "ready" && host.session(fixtureIds.idle) !== undefined, "the fresh sync");
+      } finally {
+        host.dispose();
+      }
+      await storage.removeMany([V3("local")]);
+    }
+  });
   test("a seeded folder identity replaced by a differing fresh answer moves rows once, never empty", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });

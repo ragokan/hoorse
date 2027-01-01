@@ -70,7 +70,8 @@ export class StatusSnapshot {
     const nested = nodeNested(node);
     // The root of a parent cycle has a parent in the catalog, but none in the tree.
     const kept = row?.nested === nested ? row.own : {};
-    kept[purpose] ??= nodeOwnBucket(node.session, nested, row?.sources ?? this.host.statusSources(node.session.id), purpose === "quietness");
+    // The row's record, not the node's: what is kept here is for every node of the session.
+    kept[purpose] ??= nodeOwnBucket(row?.session ?? node.session, nested, row?.sources ?? this.host.statusSources(node.session.id), purpose === "quietness");
     return kept[purpose];
   }
 

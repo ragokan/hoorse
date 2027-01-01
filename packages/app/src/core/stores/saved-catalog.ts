@@ -172,14 +172,18 @@ export class SavedCatalog {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.invalidated = true;
+    // After a sync the sessions shown are the host's, the ones it found as they were saved too.
+    const landed = this.synced;
     this.synced = false;
     this.updatedAt.set(null);
     const seed = this.seed;
     if (seed) {
       batch(() => {
-        const sessions = new Map(this.state.sessions());
-        for (const session of seed.catalog) if (sessions.get(session.id) === session) sessions.delete(session.id);
-        this.state.sessions.set(sessions);
+        if (!landed) {
+          const sessions = new Map(this.state.sessions());
+          for (const session of seed.catalog) if (sessions.get(session.id) === session) sessions.delete(session.id);
+          this.state.sessions.set(sessions);
+        }
         const answered = this.state.answered();
         const projectsSeeded = seed.projects !== undefined && this.state.projects() === seed.projects;
         const controlSeeded = seed.controlFolder !== undefined && this.state.controlFolder() === seed.controlFolder;
@@ -256,6 +260,8 @@ export class SavedCatalog {
     const hiddenKnown = this.hiddenKnown;
     try {
       batch(() => this.show(replica));
+      // Coming online goes over the folders: a record without one must show now, while the file can still go.
+      this.host.activeCatalogFolders();
       // A chat a screen opened before the replica was read had no catalog entry to check its kept page against.
       this.host.chats.seedKept();
     } catch (error) {
@@ -268,8 +274,9 @@ export class SavedCatalog {
     }
   }
 
-  private show(replica: CachedReplica) {
+  private show(saved: CachedReplica) {
     // What a broken file trips over comes first: nothing of it shows then.
+    const replica = { ...saved, projects: saved.projects?.map((project) => ({ ...project, sandboxes: project.sandboxes ?? [] })) };
     const sessions = new Map(replica.catalog.map((session) => [session.id, session]));
     const folders = new Map(Object.entries(replica.folders ?? {}).map(([directory, identity]) => [directory, { identity }]));
     const permissions = new Map<string, readonly PermissionRequest[]>();
