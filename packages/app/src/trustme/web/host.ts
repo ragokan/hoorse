@@ -3,7 +3,8 @@
 // the daemon recognize the signed-in person from the Access JWT on the upgrade.
 import { UrlScheme } from "nsh";
 import type { Core } from "../../core";
-import { fetchBootstrap, type FetchBootstrapOptions, type TrustmeBootstrap } from "./bootstrap";
+import type { WebBootstrap } from "@hoorse/protocol/trustme/views";
+import { fetchBootstrap, type FetchBootstrapOptions } from "./bootstrap";
 
 /** The saved host's label on this device (the app's name; the daemon's hostname stays its own). */
 export const WEB_HOST_LABEL = "Trustme";
@@ -30,14 +31,14 @@ export interface AdoptBootstrapOptions extends FetchBootstrapOptions {
   /** Defaults to UrlScheme.url() (the page the shell runs on). */
   pageUrl?: string | null;
   /** An already-read bootstrap (tests, one fetch for several uses). */
-  bootstrap?: TrustmeBootstrap;
+  bootstrap?: WebBootstrap;
 }
 
 /**
  * Reads /trustme/bootstrap.json and saves (or refreshes) the daemon as this device's encrypted
  * primary host. Core connects it as the registry emits the change. Returns the bootstrap.
  */
-export async function adoptBootstrap(core: Core, options: AdoptBootstrapOptions = {}): Promise<TrustmeBootstrap> {
+export async function adoptBootstrap(core: Core, options: AdoptBootstrapOptions = {}): Promise<WebBootstrap> {
   const bootstrap = options.bootstrap ?? (await fetchBootstrap(options));
   const pageUrl = options.pageUrl !== undefined ? options.pageUrl : UrlScheme.url();
   const url = hostUrlForPage(pageUrl);

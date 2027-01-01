@@ -62,7 +62,8 @@ Command Center (`ResultMarkSlot`, which draws its children in Hoorse).
 | Done                        | outline only                         |
 
 - Every screen reads agents from one store, `trustmeAgents(host)` (`agents/store.ts`), the only reader of
-  `trustme.agents.list`. `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard
+  `trustme.agents.list`. It reads the list again on every change, so it names the pictures it holds and the daemon sends
+  only the others; an app or a daemon from before 0.1.11 names none, and every picture goes along. `agentState` (`agents/status.ts`) is the one state of an agent, so the sidebar and the Dashboard
   can't show two faces for one agent. The shape carries it, and the label names it with `agentStateLabel`.
 - "Needs you" is the daemon's count per agent, `activity.needsYou`: the Dashboard's badge adds them up and an agent's row
   shows its own, at least one while the live chat asks, failed or hit a usage limit. Counting the Dashboard's requests instead would make them differ.

@@ -160,8 +160,8 @@ describe("the device RPCs", () => {
     const { api, calls } = fakeApi(() => ({ payload: { devices: [device, other, { id: "" }, null] } }));
     expect(await listDevices(api)).toEqual([device, other]);
     expect(calls).toEqual([["trustme.devices.list", {}]]);
-    await expect(listDevices(fakeApi(() => ({ payload: {} })).api)).rejects.toThrow("unexpected device list");
-    expect(parseDevice({ ...device, createdAt: "yesterday" })).toBeNull();
+    await expect(listDevices(fakeApi(() => ({ payload: {} })).api)).rejects.toThrow("unexpected list");
+    expect(parseDevice({ ...device, createdAt: "yesterday" })).toBeUndefined();
   });
 
   test("revokes a device by id", async () => {

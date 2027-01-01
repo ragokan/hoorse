@@ -16,7 +16,7 @@ import { registerTrustme } from "../../runtime";
 import { openNewAgent } from "../../new-agent/dialog";
 import { openShare } from "../../share";
 import { openAgentSettings } from "../sheet";
-import type { AgentSettings } from "../types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 
 export const SCENARIO_KEY = "@hoorse:dev/trustme-settings-scenario";
 export const CALLS_KEY = "@hoorse:dev/trustme-settings-calls";
@@ -38,7 +38,7 @@ interface Row {
   name: string;
   owner: string;
   sharedWith: string[];
-  settings: Omit<AgentSettings, "directory" | "name" | "owner" | "sharedWith" | "canEdit" | "canShare" | "canArchive" | "canDelete">;
+  settings: Omit<AgentSettingsView, "directory" | "name" | "owner" | "sharedWith" | "canEdit" | "canShare" | "canArchive" | "canDelete">;
   mainSessionId?: string;
 }
 
@@ -96,7 +96,7 @@ function start(scenario: string): void {
     if (!row || (row.owner !== meId && !row.sharedWith.includes(meId))) throw new FakeCallError(400, { message: "No such agent" });
     return row;
   };
-  const view = (row: Row): AgentSettings => ({ directory: row.directory, name: row.name, owner: row.owner, sharedWith: [...row.sharedWith], canEdit: row.owner === meId, canShare: row.owner === meId, canArchive: row.owner === meId, canDelete: row.owner === meId, ...row.settings });
+  const view = (row: Row): AgentSettingsView => ({ directory: row.directory, name: row.name, owner: row.owner, sharedWith: [...row.sharedWith], canEdit: row.owner === meId, canShare: row.owner === meId, canArchive: row.owner === meId, canDelete: row.owner === meId, ...row.settings });
   const listed = () =>
     rows
       .filter((row) => !row.settings.archived && (row.owner === meId || row.sharedWith.includes(meId)))

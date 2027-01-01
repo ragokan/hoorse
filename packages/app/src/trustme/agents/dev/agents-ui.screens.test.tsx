@@ -6,6 +6,7 @@
 //   mkdir -p artifacts/mobile/android && scripts/device-test.sh android src/trustme/agents/dev/agents-ui.screens.test.tsx
 //   → artifacts/mobile/android/agents-ui-*.png
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -50,11 +51,9 @@ async function start(
   return app;
 }
 
-async function shot(app: App, dir: "agents-ui-web" | "android", name: string) {
-  await app.wait(450);
-  const path = dir === "android" ? `artifacts/mobile/android/agents-ui-${name}.png` : `artifacts/agents-ui/web/${name}.png`;
-  await app.screenshot(path);
-}
+const shot = createShot(450, (_app, dir: "agents-ui-web" | "android", name: string) =>
+  dir === "android" ? `artifacts/mobile/android/agents-ui-${name}.png` : `artifacts/agents-ui/web/${name}.png`,
+);
 
 test("web: Trustme Dashboard, sharing, agent conversation and side panel column", async () => {
   const app = await start({ platform: "macos", width: 1200, height: 800 });

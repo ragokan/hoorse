@@ -37,7 +37,11 @@ export function ScheduleRow(props: {
         ? hostAutomations(props.host).resume(automation().id)
         : hostAutomations(props.host).pause(automation().id),
     );
-  const canEdit = () => formFromTrigger(automation().trigger, new Date()) !== undefined;
+  /** The editor writes a prompt to a chat at the times its form has; the daemon refuses any other action. */
+  const canEdit = () => {
+    const { action, trigger } = automation();
+    return action.type === "prompt" && action.to.session !== undefined && formFromTrigger(trigger, new Date()) !== undefined;
+  };
   return (
     <View class="gap-2 border-b border-border px-4 py-3" testID={"trustme-schedule-" + automation().id}>
       <View class="flex-row items-center gap-3">

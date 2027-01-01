@@ -2,6 +2,7 @@
 // visibility in the OpenCode tunnel, the agents, devices and Settings RPCs, the author stamp on prompts, and the web shell
 // and Google's sign-in answer on the tunnel host.
 import { join } from "node:path";
+import type { ArchivedAgentView } from "@hoorse/protocol/trustme/views";
 import type {
   DaemonExtension,
   DaemonExtensionContext,
@@ -40,14 +41,6 @@ export interface TrustmeExtensionOptions {
   /** The instance root, e.g. ~/.trustme (people and agents under daemon/, the web shell under web/). */
   root: string;
   certs?: AccessCerts;
-}
-
-/** Settings → Archived agents' row: the instance's picture when it has one, else the agent's colour. */
-interface ArchivedRow {
-  directory: string;
-  name: string;
-  archivedAt: number;
-  icon?: { override?: string; color?: string };
 }
 
 export function createTrustmeExtension(options: TrustmeExtensionOptions): DaemonExtension {
@@ -109,7 +102,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     const icons = new Map(projects.map((project) => [project.worktree, project.icon]));
     return {
       agents: settings!.archived(person).agents.map((agent) => {
-        const row: ArchivedRow = {
+        const row: ArchivedAgentView = {
           directory: agent.directory,
           name: agent.name,
           archivedAt: agent.archivedAt,

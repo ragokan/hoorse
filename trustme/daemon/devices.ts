@@ -4,6 +4,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { DeviceView } from "@hoorse/protocol/trustme/views";
 import { isRecord } from "../opencode-plugin/src/record";
 import { writeJson } from "./agent-settings-files";
 
@@ -27,16 +28,6 @@ export interface DeviceRecord {
   tokenHash: string;
   createdAt: number;
   lastSeenAt?: number;
-}
-
-export interface DeviceView {
-  id: string;
-  name: string;
-  platform: string;
-  createdAt: number;
-  lastSeenAt?: number;
-  /** The device asking. */
-  current: boolean;
 }
 
 /** A device's connections act as this principal; its person comes from devices.json. */

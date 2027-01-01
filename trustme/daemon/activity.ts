@@ -5,24 +5,9 @@
 // OpenCode's shared read time, so nothing they had already seen turns unread.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AgentActivity, LastMessage } from "@hoorse/protocol/trustme/views";
 import { isAutomationPrompt } from "../opencode-plugin/src/settings/author";
 import { record, writeJson } from "./agent-settings-files";
-
-export interface LastMessage {
-  /** Plain text, at most 140 characters. */
-  text: string;
-  time: number;
-  role: "user" | "assistant";
-  /** The person who sent a user message, when a person did. */
-  author?: string;
-}
-
-export interface AgentActivity {
-  lastMessage?: LastMessage;
-  running: boolean;
-  needsYou: number;
-  unread: number;
-}
 
 export const NO_ACTIVITY: AgentActivity = { running: false, needsYou: 0, unread: 0 };
 

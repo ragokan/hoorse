@@ -6,7 +6,7 @@ import { type HostStore } from "../../core";
 import { Alert, Button, confirmDialog, SettingsCard, SettingsRow, SettingsSection, StatusBadge, toast, UiText } from "../../ui";
 import { formatWhen, slugOf } from "./format";
 import { trustmeSettings } from "./store";
-import type { AgentGoogleUse, GoogleConnectionView } from "./types";
+import type { AgentGoogleUse, GoogleConnectionView } from "@hoorse/protocol/trustme/views";
 
 const SERVICE_NAMES = { gmail: "Gmail", calendar: "Calendar" } as const;
 

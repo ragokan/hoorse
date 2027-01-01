@@ -3,9 +3,10 @@
 // is a PNG, JPEG or WebP data URI of at most 96 KB (the app resizes it first), written to a new file
 // <root>/daemon/avatars/<id>-<time>.<ext>: nothing an earlier picture lives in is overwritten or removed.
 import { join } from "node:path";
+import { AVATAR_MAX_BYTES } from "@hoorse/protocol/trustme/views";
 import { writeAtomic } from "../opencode-plugin/src/disk";
 import { readJson, record, writeJson } from "./agent-settings-files";
-import { AgentError, AVATAR_MAX_BYTES } from "./agents";
+import { AgentError } from "./agents";
 import { parsePeople, type People, type Person } from "./people";
 
 const NAME_MAX = 60;
@@ -15,12 +16,6 @@ const EXTENSIONS: Record<string, string> = {
   "image/jpeg": ".jpg",
   "image/webp": ".webp",
 };
-
-export interface ProfileUpdate {
-  name?: string;
-  /** A data URI, or null to remove the picture. */
-  avatar?: string | null;
-}
 
 export function parseProfileName(value: unknown): string {
   if (typeof value !== "string") throw new AgentError("The name must be text");

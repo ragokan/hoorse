@@ -1,4 +1,4 @@
-// Per-agent settings (INTERFACES.md §6, §9): <instance config dir>/trustme-agents.json's `agents`, keyed by agent
+// Per-agent settings: <instance config dir>/trustme-agents.json's `agents`, keyed by agent
 // folder (the entries the agents reader turns into OpenCode Agents). Read per call, so an edit applies without a reload.
 import { readFile } from "node:fs/promises";
 import { realPath } from "../disk";

@@ -3,14 +3,14 @@
 import type { HostStore } from "../../core";
 import { ExtResource, HostResources, perHost } from "../../core/ext";
 import { listDevices, revokeDevice } from "./rpc";
-import type { TrustmeDevice } from "./types";
+import type { DeviceView } from "@hoorse/protocol/trustme/views";
 
 export class TrustmeDevicesStore {
-  private readonly resource: ExtResource<TrustmeDevice[]>;
+  private readonly resource: ExtResource<DeviceView[]>;
   private readonly binding: HostResources;
 
   constructor(readonly host: HostStore) {
-    this.resource = new ExtResource<TrustmeDevice[]>("trustme-devices", (signal) => listDevices(host.api, signal));
+    this.resource = new ExtResource<DeviceView[]>("trustme-devices", (signal) => listDevices(host.api, signal));
     this.binding = new HostResources(host, [this.resource]);
   }
 

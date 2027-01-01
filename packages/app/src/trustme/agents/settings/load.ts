@@ -2,10 +2,10 @@
 import { signal } from "nsh";
 import type { HostStore } from "../../../core";
 import { readAgentSettings } from "./rpc";
-import type { AgentSettings } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 
 export function loadSettings(host: HostStore, directory: string) {
-  const settings = signal<AgentSettings | null>(null);
+  const settings = signal<AgentSettingsView | null>(null);
   const error = signal<string | null>(null);
   let alive = true;
   const load = async () => {

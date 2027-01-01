@@ -616,6 +616,9 @@ export class ExtFixtureHost {
     }
     // An update changes only the fields it carries; `false` removes an expiry or timeout (a time, here, is an instant).
     if (call.method === "PATCH" && !match[2]) {
+      const expires = body.expires === undefined ? automation.expires : Date.parse(body.expires);
+      if (body.trigger?.type === "at" && Date.parse(body.trigger.at) > Number(expires))
+        return json({ name: "InvalidRequestError", data: { message: "The automation expires before it first runs" } }, 400);
       if (body.name !== undefined) automation.name = body.name;
       if (body.trigger !== undefined) automation.trigger = body.trigger;
       if (body.action !== undefined) automation.action = body.action;
