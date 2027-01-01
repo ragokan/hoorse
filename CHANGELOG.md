@@ -12,7 +12,18 @@ What each version changed, newest first.
 - **Fainter lines:** the outlines of cards, menus and the message box, and the lines between areas, are about half as strong in every theme. Corners are the same.
 - **Usage in the sidebar** has no box any more: each plan shows its icon and percentage over a thin bar, lined up with the icons below. A plan you haven't used is grey.
 - **"Hoorse ran into a problem"** no longer appears when an agent starts thinking while one of its tools is still running, or as you scroll a chat that is being written.
-- **Trustme: every agent has a face** in its own colour that shows what it is doing: wide eyes when it needs you, a smile when there is something to review, behind a laptop while it works, asleep when it is idle. It takes the place of the icon and the status dot. A picture you uploaded stays, and the picture settings now offer a colour or an upload.
+- **Long chats open faster on the Mac and the iPad:** one with thousands of messages takes about a third of the work to open and less memory, and scrolling it is as light as in a short chat. The marks beside a chat with more than 100 prompts are one stop for the keyboard and VoiceOver: the arrow keys, Home and End move through the prompts, and Return jumps to one.
+- **Less work while sessions run:** the sidebar and the chat update only what changed, which helps most with several hosts. The Mac app wakes less while idle, and the Machine page stops reading while Settings covers it.
+- **Coming back after a short disconnect** no longer loads the whole session list again. After ten minutes the app reads everything once more, in the background.
+- **History with thousands of archived sessions** opens at once instead of freezing the app for a moment.
+- **Writing a long message on a phone** takes less work per key and less memory, and a reply with a long code block uses less power while it is written.
+- **Your computer does less for the apps:** the daemon needs less than half the work for a small request, and OpenCode about 80% less to load a chat's history. With the 0.1.11 plugin, opening a folder is lighter too, and OpenCode does less while nothing runs.
+- **Changes:** the commit box, history and sync follow at once after "Stage all" on a phone and after Refresh. Choosing a file does one quick check and reads the rest again only when something changed.
+- **Trustme looks calmer:** a simpler sidebar, Dashboard and chat, with a helper's chats and files in one place. Agents are called helpers, their steps read as sentences, and chats no longer show the task list, the model picker or the schedule chip. Model and thinking are in the helper's Settings and also apply to its open chats.
+- **Trustme: every helper has a face** in its own colour that shows what it is doing: wide eyes when it needs you, a smile when there is something to review, behind a laptop while it works, asleep when it is idle. A picture you uploaded stays, and the picture settings now offer a colour or an upload.
+- **Trustme: you see what you approve.** A request shows the actual email or event with its links, pictures, Google account and calendar, says what a yes does, and can show exactly what will be sent. "Needs you" opens the chat that asks.
+- **Trustme: safer helpers.** Turning Web or Images off also covers web search and subagents, and a step that is running while Trustme restarts can't send mail, create events or run commands on the host.
+- **Trustme: what you change stays.** Checklist ticks are saved, a deleted memory stays deleted, and editing a schedule keeps its history, time zone and end date.
 
 ## 0.1.10 (2026-12-30)
 
