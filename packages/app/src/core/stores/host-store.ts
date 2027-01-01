@@ -1579,6 +1579,8 @@ export class HostStore {
       // Two rows updated within the same second may change places.
       if (this.sessions().some((session, index) => session.id !== order[index]!.id)) this.sessionsSignal.set(new Map(held));
       this.usageRevision.update((revision) => revision + 1);
+      // The list can have been the first to say that a chat was unarchived; the archive, read before it, still has it.
+      this.followArchive(held, upserts.flatMap((session) => (session.time.archived ? [] : session.id)));
     } else {
       const map = new Map(held);
       for (const session of upserts) map.set(session.id, session);
@@ -1623,15 +1625,20 @@ export class HostStore {
   /** A change of the catalog after its sync, to the sessions `changed`. A loaded archive follows it. */
   private setCatalog(catalog: ReadonlyMap<string, SessionInfo>, changed: readonly string[]): void {
     const previous = untracked(this.sessionsSignal);
+    batch(() => {
+      this.sessionsSignal.set(catalog);
+      this.followArchive(catalog, changed);
+    });
+    this.saved.noteCatalogChange(previous, catalog, changed);
+  }
+
+  /** Of the sessions `changed`, a loaded archive and one being read hold what the catalog says. */
+  private followArchive(catalog: ReadonlyMap<string, SessionInfo>, changed: readonly string[]): void {
     for (const read of this.archiveReads) for (const id of changed) read.add(id);
     const archive = untracked(this.archivedSignal);
     const archived = changed.flatMap((id) => catalog.get(id) ?? []).filter((session) => session.time.archived);
-    batch(() => {
-      this.sessionsSignal.set(catalog);
-      if (archive && (archived.length || archive.some((session) => changed.includes(session.id))))
-        this.archivedSignal.set([...archived, ...archive.filter((session) => !changed.includes(session.id))]);
-    });
-    this.saved.noteCatalogChange(previous, catalog, changed);
+    if (archive && (archived.length || archive.some((session) => changed.includes(session.id))))
+      this.archivedSignal.set([...archived, ...archive.filter((session) => !changed.includes(session.id))]);
   }
 
   private patchSession(id: string, fn: (info: SessionInfo) => SessionInfo) {

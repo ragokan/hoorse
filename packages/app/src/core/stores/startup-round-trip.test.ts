@@ -299,6 +299,33 @@ describe("first reads and the event stream", () => {
     }
   });
 
+  test("a chat unarchived between the catalog's two reads leaves the archive with its event", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    const chat = testSession("ses_between", { time: { created: 1, updated: 2 } });
+    const archived = { ...chat, time: { ...chat.time, archived: 3 } };
+    const inArchive = () => host.archivedSessions()!.some((entry) => entry.id === chat.id);
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      // The archive is read before it was unarchived and the other chats after: both lists have it.
+      fake.sessions.set(chat.id, chat);
+      fake.addRoute((call) =>
+        call.path === "/api/session" && call.query?.archived === "true"
+          ? { status: 200, headers: { "content-type": "application/json" }, body: { encoding: "json", data: { data: [archived], cursor: {} } } }
+          : undefined,
+      );
+      await host.loadArchived();
+      fake.frame({ type: "reset", reason: "restart" });
+      await until(() => !!host.session(chat.id) && inArchive(), "the chat in both lists", 1000);
+      await sleep(50);
+      fake.emit("session.unarchived", { sessionID: chat.id });
+      await until(() => !inArchive(), "the chat to leave the archive", 1000);
+      expect(host.session(chat.id)?.time.archived).toBeUndefined();
+    } finally {
+      host.dispose();
+    }
+  });
+
   test("a chat whose agent, model and permissions were changed elsewhere says so once it is opened", async () => {
     const changed = { agent: "plan", model: { providerID: "anthropic", id: "claude-opus" }, permissions: [{ action: "shell", resource: "*", effect: "allow" }] };
     const { host } = await dropAndResume((fake) => {

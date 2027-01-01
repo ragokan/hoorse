@@ -24,8 +24,9 @@ function connectTo(fake: FakeTransport, status: "online" | "offline") {
   const entry: HostEntry = { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" };
   const link = new FakeLink(fake, { status, localServerId: fake.serverId });
   const host = new HostStore("local", () => entry, link);
-  // As the sidebar does: a failed chat's usage limit is read because a row shows it.
+  // As the sidebar does: a failed chat's usage limit and a folder's project are read because a row shows them.
   effect(() => void host.statuses.current());
+  effect(() => host.sessions().forEach((session) => void (session.time.archived || host.folderIdentity(session.location.directory))));
   return { link, host };
 }
 

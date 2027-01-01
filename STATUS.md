@@ -17,6 +17,7 @@ the app only: the plugin, the daemons and OpenCode are still 0.1.12's.
 - **Plugin:** an automatic resume fired while the Claude limit was still on could get lost, which left the session stopped. So 0.1.13 needs the
   plugin steps too: `hoorse-live` on each Mac and a restart of OpenCode.
 - **Corners:** a choice of five corner styles in Settings › Appearance ([design](docs/design.md#corners)). Round costs no more work than 0.1.12's look on a Mac. Not seen yet on a real iPad or phone, nor in Trustme.
+- **Archive:** a chat unarchived elsewhere during a reconnect leaves the archive list. After Beta 73, so it is in the next beta.
 - **Tests:** 32 that checked nothing of their own are deleted. What is left earns its time, so the next speedup is not in deleting more.
 
 ## 0.1.12 (2027-01-01)

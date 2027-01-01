@@ -6,6 +6,7 @@ What each version changed, newest first.
 
 - **Corners:** Settings › Appearance has a choice of how round the app is: Default, Nested, Sharp, Round or Pills. Default looks as before, and each device keeps its own.
 - **Resuming after the Claude limit:** a session that resumed by itself while the limit was still on could stay stopped. It now waits for the next reset and tries again.
+- **Archive:** a chat unarchived on another device while this one was reconnecting no longer stays listed as archived.
 
 ## 0.1.12 (2027-01-01)
 
