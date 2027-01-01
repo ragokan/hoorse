@@ -228,7 +228,9 @@ describe("timeline.outline.test", () => {
     await withRailFixture(async (app) => {
       const value = () => app.accessibility(STRIP)?.value?.split(":")[0];
       await app.waitUntil(() => value() === "180 of 180");
-      for (let tab = 0; tab < 40 && !app.shows("id:chat-outline-preview"); tab++) await app.keyboard.press("Tab");
+      // The ring is there with the focus, the preview a frame later: a loop that looked for that would tab past the control.
+      for (let tab = 0; tab < 40 && app.count("id:chat-outline-focus") === 0; tab++) await app.keyboard.press("Tab");
+      await app.waitFor("id:chat-outline-preview");
       expect(app.texts("id:chat-outline-preview")[0]).toMatch(/^\[#180\]/);
       const steps: [string, number][] = [["ArrowUp", 179], ["ArrowUp", 178], ["ArrowDown", 179], ["Home", 1], ["ArrowUp", 1], ["ArrowDown", 2], ["End", 180], ["ArrowDown", 180], ["Home", 1]];
       for (const [key, prompt] of steps) {
@@ -257,6 +259,8 @@ describe("timeline.outline.test", () => {
       await app.waitUntil(() => value() === "180 of 180");
       await app.setViewport(1100, 371);
       await app.waitUntil(() => app.layout(STRIP)!.height < 300);
+      // The chat settles at its end again after a resize, and a press in those first frames is lost.
+      await app.wait(300);
       // 80% of the pane's height, in its middle.
       const ticks = stripTicks({ count: 180, slot: (0.8 * 371) / 180, top: 37.1, pixel: 1 });
       for (const index of [169, 166, 152, 149, 132]) {
