@@ -33,7 +33,7 @@ import {
   type GitListFile,
 } from "./logic/files";
 import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
-import { agentWorkedIn, noteHistoryAnswer, readsHistoryAfter } from "./shared";
+import { agentWorkedIn, bumpGitRevision, noteHistoryAnswer, readsHistoryAfter } from "./shared";
 import { pickInitialRepo, repoBranchTotals, type RepoBranchTotals } from "./logic/repos";
 import {
   fileKey,
@@ -193,6 +193,11 @@ export function ChangesTab(props: ChangesTabProps) {
     refreshRepos.set(untracked(refreshRepos) + 1);
     revision.set(untracked(revision) + 1);
   };
+  /** What the tab shows is out of date: its own reads and the commit box, sync, history and branch button all run again. */
+  const refreshAll = () => {
+    bumpGitRevision();
+    onRepoChanged();
+  };
   const selectRepoRoot = (next: string) => {
     if (!next || next === selectedRoot()) return;
     setSelectedRepoRoot(scope, next);
@@ -299,7 +304,7 @@ export function ChangesTab(props: ChangesTabProps) {
       if (reply.error) actionError.set(reply.error);
       else {
         done?.();
-        onRepoChanged();
+        refreshAll();
       }
     } catch (error) {
       actionError.set(error instanceof Error ? error.message : String(error));
