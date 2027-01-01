@@ -4,16 +4,21 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## 0.1.14 (in progress, on `beta/0.1.14`)
+## 0.1.14 (2027-01-01)
 
-- **Chats open at the bottom after a restart:** the reading place is kept in memory only ([timeline](packages/app/src/features/timeline/README.md)). App only, no daemon or plugin change. Not in a beta build yet.
+Hoorse 0.1.14 (build `101140999`) and Hoorse Beta 75 (`101140075`) come from one commit, `2fc978fc`, after a full gate. Both are on the three Macs and the
+S25, and both daemons are on 0.1.14; the whole release took 1m56s. The iPad was locked: it has Hoorse 0.1.12 and Beta 73 until it is unlocked for the
+install. The plugin did not change, so `hoorse-live` stays at `74e04ff2` and no OpenCode was restarted. Trustme stays on 0.1.11. GitHub has it as `v0.1.14`.
+
+- **Chats open at the bottom after a restart:** the reading place is kept in memory only, for a chat switch and Cmd+R
+  ([timeline](packages/app/src/features/timeline/README.md)), and the places older versions stored are deleted at launch.
+- **Not tried by hand** on the iPad or the S25.
 
 ## 0.1.13 (2027-01-01)
 
 Hoorse 0.1.13 (build `101130999`) and Hoorse Beta 74 (`101130074`) come from one commit, `74e04ff2`, after a full gate and a green run on GitHub. Both
-are on the three Macs and the S25, both daemons are on 0.1.13, and `hoorse-live` is at `74e04ff2` on each Mac (OpenCode was down 3 to 6 seconds on
-each). The iPad was locked and is skipped for now: it has Hoorse 0.1.12 and Beta 73, which has the corners but not the archive fix. Trustme stays on
-0.1.11, so it has neither the corners nor the plugin's fix. GitHub has it as `v0.1.13`.
+went to the three Macs and the S25 (the iPad was locked), and `hoorse-live` is at `74e04ff2` on each Mac (OpenCode was down 3 to 6 seconds on each).
+Trustme stays on 0.1.11, so it has neither the corners nor the plugin's fix. GitHub has it as `v0.1.13`.
 
 - **Corners:** a choice of five corner styles in Settings › Appearance ([design](docs/design.md#corners)). Round costs no more work than 0.1.12's look on a Mac.
 - **Plugin:** an automatic resume fired while the Claude limit was still on could get lost, which left the session stopped.
