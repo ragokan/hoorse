@@ -4,6 +4,19 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## 0.1.13 (in progress)
+
+On `beta/0.1.13`, not installed anywhere.
+
+- **Checks and releases are faster.** A small change takes about 1m20s in the gate, every test from scratch about 3m10s (6m30s to 10m before),
+  and a release's check with both builds 1m07s to 2m35s. What made it so: a job whose inputs did not change is reused, the app's tests run on a
+  second Mac, the slow files were split, and a test's OpenCode uses a third less CPU ([testing](docs/testing.md#ci), [caching](docs/caching.md)).
+- **A release is one command,** which checks, builds and installs on every device at once ([UPDATE.md](UPDATE.md)). Its installs have only been
+  tried with stand-ins; 0.1.13 is its first real run.
+- **Plugin:** an automatic resume fired while the Claude limit was still on could get lost, which left the session stopped. So 0.1.13 needs the
+  plugin steps too: `hoorse-live` on each Mac and a restart of OpenCode.
+- **Waiting for the maintainer:** which corner radii to use, and which unneeded tests to delete.
+
 ## 0.1.12 (2027-01-01)
 
 Hoorse 0.1.12 (build `101120999`) and Hoorse Beta 72 (`101120072`) come from one commit, `68c44bfd`, after a full gate and a green run on GitHub. Both

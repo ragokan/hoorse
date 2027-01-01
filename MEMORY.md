@@ -150,6 +150,8 @@ files. Trial-merge, verify the combined tree, then land.
 - Run `sh .githooks/scrub-guard.sh --base auto --head HEAD` and `node --test scripts/radius.test.mjs` (in `packages/app`)
   before a gate. The first rejects a machine's name in STATUS, and the second fails when a change removes a legacy radius without
   lowering its count (2026-12-23: two gate runs lost).
+- A test that fails once in many runs can be a real bug. Force the overlap you suspect in a test before you call it timing: a lost automatic
+  resume showed up twice in 65 runs, then in every run once reconciliation ran without a pause (2027-01-01).
 - `rb.sh --pull <path>` resolves the path from the command's directory, not the worktree root. Run from
   `packages/app` and pull `artifacts/x.png`. A wrong path fails rsync and makes `rb.sh` exit 1 after the
   tests passed.

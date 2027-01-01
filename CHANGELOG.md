@@ -2,6 +2,10 @@
 
 What each version changed, newest first.
 
+## 0.1.13 (unreleased)
+
+- **Resuming after the Claude limit:** a session that resumed by itself while the limit was still on could stay stopped. It now waits for the next reset and tries again.
+
 ## 0.1.12 (2027-01-01)
 
 - **Work or the side panel, one at a time:** the side panel has no Work tab any more. On the Mac and the iPad, opening the side panel hides Work and the Work button hides the side panel; press the button of the one you see to hide it.
