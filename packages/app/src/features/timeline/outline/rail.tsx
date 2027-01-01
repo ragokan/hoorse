@@ -28,6 +28,8 @@ const PREVIEW_HEIGHT = 48;
 const PREVIEW_GAP = 4;
 /** With more prompts than this the ticks stop being views of their own: a view each made most of a long chat's opening. */
 const SEPARATE_TICKS_MAX = 100;
+/** A tick's slot: the pill's place in it, and the corners of its focus ring. */
+const TICK_SLOT = "items-start justify-center rounded-(--radius-legacy-2) pl-1";
 /** How long a tick the pointer left stays a view: its pill eases back to rest first (`duration-150`). */
 const EASE_BACK_MS = 200;
 
@@ -137,7 +139,7 @@ function OutlineTicks(props: ChatOutlineRailProps) {
           return (
             // The slot is the pressable itself (two views per tick, not three): same box, same alignment.
             <Pressable
-              class="items-start justify-center rounded-(--radius-legacy-2) pl-1"
+              class={TICK_SLOT}
               style={{ width: CHAT_OUTLINE_RAIL_WIDTH, flexBasis: SLOT_HEIGHT, flexShrink: 1 }}
               focusRing="inside"
               role="tab"
@@ -276,7 +278,7 @@ function OutlineStrip(props: ChatOutlineRailProps) {
               const offset = computed(() => (mounted() ? bandOffset(index(), attention()) : null));
               return (
                 <View
-                  class={`pointer-events-none absolute left-0 items-start justify-center rounded-(--radius-legacy-2) pl-1 ${ringAt() === index() ? "outline-2 outline-accent-bright -outline-offset-2" : ""}`}
+                  class={`pointer-events-none absolute left-0 ${TICK_SLOT} ${ringAt() === index() ? "outline-2 outline-accent-bright -outline-offset-2" : ""}`}
                   testID={ringAt() === index() ? "chat-outline-focus" : undefined}
                   style={{ width: CHAT_OUTLINE_RAIL_WIDTH, top: index() * slot(), height: slot() }}
                 >
