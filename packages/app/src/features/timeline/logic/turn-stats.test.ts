@@ -131,7 +131,7 @@ describe("TurnStatsAverage", () => {
     steps: 1,
   });
 
-  test("averages each stat over the turns that have it; an unfinished turn counts for nothing; remove undoes add", () => {
+  test("averages each stat over the turns that have it; an unfinished turn counts for nothing", () => {
     const average = new TurnStatsAverage();
     average.add(turn(10));
     average.add(turn(30, true));
@@ -139,11 +139,6 @@ describe("TurnStatsAverage", () => {
     average.add({ values: { output: 100 }, complete: true, timing: "generation", models: [], steps: 1 });
     const snapshot = average.snapshot();
     expect([snapshot.count, snapshot.values.speed, snapshot.samples.speed, snapshot.values.output, snapshot.samples.output, snapshot.elapsedSpeedCount]).toEqual([3, 20, 2, (20 + 60 + 100) / 3, 3, 1]);
-    average.remove(turn(30, true));
-    const after = average.snapshot();
-    expect([after.count, after.values.speed, after.samples.speed, after.elapsedSpeedCount]).toEqual([2, 10, 1, 0]);
-    average.remove(turn(10));
-    average.remove({ values: { output: 100 }, complete: true, timing: "generation", models: [], steps: 1 });
-    expect(average.snapshot()).toEqual({ count: 0, values: {}, samples: {}, elapsedSpeedCount: 0 });
+    expect(new TurnStatsAverage().snapshot()).toEqual({ count: 0, values: {}, samples: {}, elapsedSpeedCount: 0 });
   });
 });

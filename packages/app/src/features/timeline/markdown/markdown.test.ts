@@ -6,11 +6,11 @@ import { TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import { matchCommandLink } from "./command-links";
 import type { HostStore } from "../../../core";
-import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, type FileLinkTitleAsk } from "./file-links";
+import { classifyAssistantFileLink, classifyForResolution, collectInlineCodePaths, createInlineCodeLinker, linkInlineCode, lookupFileLinkTitles, mayHoldMention, type FileLinkTitleAsk } from "./file-links";
 import { engineSource, engineSourceCacheStats, ENGINE_SOURCE_CACHE_LIMIT, ENGINE_SOURCE_CACHE_CHARS } from "./engine-source";
 import { readableHtml } from "./reply-html";
 import { revealHiddenCode, revealMarkdownForCopy } from "./hidden-code";
-import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
+import { copyTextOf } from "../logic/layout";
 import { createMarkdownClipboardContent } from "./html";
 import { classifyLinkTarget, isBlockedLinkTarget, shouldConfirmExternalLink, withReplyImageGalleries } from "./source";
 import type { TextViewBlock } from "nsh/base";
@@ -479,6 +479,39 @@ describe("engine-source-streaming.test", () => {
         }
       }, 300_000);
     }
+
+    // What an open fence may hold, how it may start and end, and the places it is not the fence it looks like.
+    const fences: Record<string, string> = {
+      "in a list": "Intro\n\n- item\n\n  ```ts\n  const a = <T>(x: T) => x;\n\n  <custom>\n  ```\n\n- next\n\n```ts\nconst b = 1;\n```\n\nEnd <custom>x</custom>",
+      "in a quote": "Intro\n\n> ```ts\n> const a = <T>(x: T) => x;\n> ```\n> after <custom>x</custom>\n\n```\n> ```\nstill <custom>code</custom>\n```\n\nEnd",
+      "left by the quote's end": "> ```ts\n> const a = 1;\n\nText <custom>x</custom>\n\n```ts\nb\n```\n",
+      "tildes": "Intro\n\n~~~ts\nconst a = \"~~\";\n```\n~~~~\n\n<custom>x</custom> after\n\n~~~~ts\n~~~\nstill\n~~~~\nafter <custom>y</custom>",
+      "longer marks": "Intro\n\n````md\n```ts\n<custom>x</custom>\n```\n````\n<custom>y</custom>\n\nEnd",
+      "indented and unlike closings": "Intro\n\n```\na\n    ```\nb\n``` c\n   ```  \n<custom>x</custom>\n",
+      "unclosed": "Intro <custom>x</custom>\n\n```ts\nconst a = 1;\n\nif (a < 2) <custom>b</custom>\n\n    c\n",
+      "an inline span of three marks": "Intro\n\n``` a ``` b <custom>x</custom>\n\n```a`b\n<custom>x</custom>\n\nEnd",
+      "hidden characters": `Intro\n\n\`\`\`ts\nconst a = 1;\nconst b = "x${HIDDEN}y";\nconst c = 2;\n\`\`\`\n\nprose${HIDDEN} \`code${HIDDEN}\`\n\n\`\`\`t${HIDDEN}s\na\n\`\`\`\n`,
+      "HTML code around hidden characters": `Intro\n\n\`\`\`html\n<code>a${HIDDEN}b</code>\n<pre>open\n\`\`\`\n\nThen ${HIDDEN} and </pre> after\n\n\`\`\`\n<code>\n\`\`\`\n\nx${HIDDEN}</code>\n`,
+      "in HTML": "Intro\n\n<div>\n```ts\n<custom>x</custom>\n```\n</div>\n\n```ts\n<custom>y</custom>\n```\n\n<!-- open\n\n```ts\n<custom>z</custom>\n--> <custom>w</custom>\n",
+      "Windows line ends": "Intro\r\n\r\n```ts\r\nconst a = <custom>1</custom>;\r\n```\r\n\r\nEnd <custom>x</custom>\r\n",
+    };
+    for (const [name, full] of Object.entries(fences)) {
+      test(`a fence reads as the pipeline reads it at every prefix, in any steps: ${name}`, () => {
+        for (const step of [1, 2, 3, 7, 19]) {
+          engineSource("", true);
+          for (let end = step; end < full.length + step; end += step) {
+            const prefix = full.slice(0, end);
+            expect(engineSource(prefix, true)).toBe(pipeline(prefix));
+          }
+        }
+      });
+    }
+
+    test("a fence whose language or text changes is read anew", () => {
+      const code = "\nconst a = 1;\nconst b = <T>2;\n";
+      const texts = ["ts" + code, "ts" + code + "c", "tsx" + code, "tsx" + code + `c${HIDDEN}`, "tsx" + code + "c", "" + code].map((rest) => "Intro\n\n```" + rest);
+      for (const text of [...texts, "Intro\n\n~~~ts" + code, "Intro\n\nText <custom>x</custom>" + code, ...texts]) expect(engineSource(text, true)).toBe(pipeline(text));
+    });
   });
 });
 
@@ -543,9 +576,7 @@ describe("hidden-code.test", () => {
 
   test("the timeline's Copy turn collects the revealed Markdown", () => {
     const text = `run \`a${ZWSP}b\` and see [docs](https://example.com/a${ZWSP}b)`;
-    const copied = WEB_STREAM_STRATEGY.collectAssistantResponseContent([
-      { kind: "assistant_message", id: "reply", text, timestamp: new Date(0) },
-    ], 0);
+    const copied = copyTextOf({ items: [{ kind: "assistant_message", id: "reply", text, timestamp: new Date(0) }] });
     expect(copied).toBe(`run \`a${MARKER}b\` and see [docs](https://example.com/a${MARKER}b)`);
   });
 });
@@ -829,6 +860,14 @@ describe("prose-links.test", () => {
     expect(matches(pattern!, `ask ${SES} or @session:${SES} done`)).toEqual([SES, `@session:${SES}`]);
     expect(matches(pattern!, `x${SES} and ${SES}extra`)).toEqual([]);
     expect(sessionMentionPattern(new Set(["not-a-session"]))).toBeNull();
+  });
+
+  test("a text the cheap check rules out holds no link", () => {
+    const skill = skillMentionPattern("run $check", new Set(["check"]))!;
+    const pattern = proseTextPattern(new Set([SES]), skill);
+    const linked = ["src/a.ts:12", "dir\\sub\\a.ts", "backoff.ts", "README.MD", "~/x/y", "http://localhost:3000", "https://[::1]/x", SES, `@session:${SES}`, "$check"];
+    for (const text of linked) expect([text, matches(pattern, text), mayHoldMention(`see ${text} now`)]).toEqual([text, [text], true]);
+    for (const text of ["run npm test", "Done. It works, as v1.2 did.", "a session, e. g. this one"]) expect([text, mayHoldMention(text)]).toEqual([text, false]);
   });
 
   test("the combined pattern covers paths and sessions together", () => {

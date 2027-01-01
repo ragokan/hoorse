@@ -9,7 +9,6 @@ import { olderPageMessages, type OlderPageShape } from "../../session/dev/older-
 import { groupingWork } from "./grouping";
 import { createStreamLayout, layoutWork, type StreamLayout } from "./layout";
 import { createStreamPresentation } from "./stream-presentation";
-import { WEB_STREAM_STRATEGY } from "./stream-strategy";
 import { createStreamTurnTiming, turnTimingWork, type TurnTiming } from "./turn-time";
 
 const PAGE = 20;
@@ -62,18 +61,15 @@ function timingsOf(byItemId: Map<string, TurnTiming>): string {
   return said([...byItemId].map(([id, timing]) => [id, timing.completedAt.getTime()]).sort((left, right) => String(left[0]).localeCompare(String(right[0]))));
 }
 
-/** The layout of every row by what it says: its neighbors, its footer's rows, its flags. */
+/** The layout of every row by what it says: its gap, its footer's rows, its phase. */
 function layoutOf(laid: StreamLayout): string {
-  const footer = (host: StreamLayout["auxiliaryTurnFooter"]) => host && { id: host.itemId, at: host.timing?.completedAt.getTime(), items: host.items.map((item) => item.id), start: host.startIndex };
+  const footer = (host: StreamLayout["auxiliaryTurnFooter"]) => host && { at: host.timing?.completedAt.getTime(), items: host.items.map((item) => item.id) };
   return said({
     rows: [...laid.history, ...laid.liveHead].map((row) => ({
       id: row.item.id,
-      above: row.aboveItem?.id,
-      below: row.belowItem?.id,
       gap: row.gapBelow,
       footer: footer(row.completedFooter),
-      sequence: row.toolSequence,
-      flags: [row.isFirstInUserGroup, row.isLastInUserGroup, row.isLastInToolSequence, row.phase],
+      phase: row.phase,
     })),
     auxiliary: footer(laid.auxiliaryTurnFooter),
   });
@@ -89,7 +85,7 @@ function stages() {
     const snapshot = chat.update(messages);
     const presented = present({ tail: snapshot.items, head: snapshot.head, isTurnActive: snapshot.running });
     const timing = deriveTiming({ isTurnActive: snapshot.running, tail: presented.tail, head: presented.head }).byItemId;
-    const laid = layout({ strategy: WEB_STREAM_STRATEGY, isTurnActive: snapshot.running, history: presented.tail, liveHead: presented.head, timingByItemId: timing });
+    const laid = layout({ isTurnActive: snapshot.running, history: presented.tail, liveHead: presented.head, timingByItemId: timing });
     return { snapshot, presented, timing, laid };
   };
 }

@@ -207,17 +207,15 @@ function ShellDetailSection(props: { command: string; output: string | null | un
     </Text>
   );
   return (
-    <View class="gap-2">
-      <View class={cx("overflow-hidden", wellClass(props.boxed))}>
-        {props.wrap ? (
-          // A permission's command wraps rather than scrolling sideways (`wrap`).
-          <View class="px-[13px] py-[9px]">{text()}</View>
-        ) : (
-          <CodeScroll contentClass="pr-4">
-            <View class="min-w-full px-[13px] py-[9px]">{text()}</View>
-          </CodeScroll>
-        )}
-      </View>
+    <View class={cx("overflow-hidden", wellClass(props.boxed))}>
+      {props.wrap ? (
+        // A permission's command wraps rather than scrolling sideways (`wrap`).
+        <View class="px-[13px] py-[9px]">{text()}</View>
+      ) : (
+        <CodeScroll contentClass="pr-4">
+          <View class="min-w-full px-[13px] py-[9px]">{text()}</View>
+        </CodeScroll>
+      )}
     </View>
   );
 }
@@ -235,17 +233,15 @@ function ScrollableTextSection(props: {
   // details scroll reaches the rest, as before. On a phone `ReadOnlyCodeView` reports the sideways
   // scroll to the drawer.
   return (
-    <View class="gap-2">
-      <View class={wellClass(props.boxed)}>
-        <View class={WELL_PADDING}>
-          <HighlightedLinesEditor
-            content={showHiddenCharacters(props.content)}
-            filePath={props.filePath}
-            startLine={props.startLine}
-            codeFontSize={props.codeFontSize}
-            onPaneKey={props.onPaneKey}
-          />
-        </View>
+    <View class={wellClass(props.boxed)}>
+      <View class={WELL_PADDING}>
+        <HighlightedLinesEditor
+          content={showHiddenCharacters(props.content)}
+          filePath={props.filePath}
+          startLine={props.startLine}
+          codeFontSize={props.codeFontSize}
+          onPaneKey={props.onPaneKey}
+        />
       </View>
     </View>
   );
@@ -253,12 +249,10 @@ function ScrollableTextSection(props: {
 
 function ScrollablePlainTextSection(props: { text: string }) {
   return (
-    <View class="gap-2">
-      <View class={`${SCROLL_AREA} p-3`}>
-        <UiText size="base" class="leading-[22px]" selectable>
-          {showHiddenCharacters(props.text)}
-        </UiText>
-      </View>
+    <View class={`${SCROLL_AREA} p-3`}>
+      <UiText size="base" class="leading-[22px]" selectable>
+        {showHiddenCharacters(props.text)}
+      </UiText>
     </View>
   );
 }
@@ -270,10 +264,8 @@ function ReasoningSection(props: { text: string; streaming: boolean }) {
       {capAssistantMessageForRender(props.text).capped ? (
         <ScrollablePlainTextSection text={props.text} />
       ) : (
-        <View class="gap-2">
-          <View class={`${SCROLL_AREA} p-3`}>
-            <Markdown text={props.text} compact streaming={props.streaming} />
-          </View>
+        <View class={`${SCROLL_AREA} p-3`}>
+          <Markdown text={props.text} compact streaming={props.streaming} />
         </View>
       )}
     </>
@@ -285,12 +277,10 @@ function SearchSections(props: { detail: Extract<ToolCallDetail, { type: "search
   return (
     <>
       {d().content ? (
-        <View class="gap-2">
-          <View class={cx(wellClass(props.boxed), WELL_PADDING)}>
-            <CodeScroll>
-              <Text class={SCROLL_TEXT} style={codeFontStyle()}>{showHiddenCharacters(d().content!)}</Text>
-            </CodeScroll>
-          </View>
+        <View class={cx(wellClass(props.boxed), WELL_PADDING)}>
+          <CodeScroll>
+            <Text class={SCROLL_TEXT} style={codeFontStyle()}>{showHiddenCharacters(d().content!)}</Text>
+          </CodeScroll>
         </View>
       ) : null}
     </>
@@ -316,15 +306,13 @@ function TitledCodeSection(props: { title: string; value: string; wrap?: boolean
               {props.title}
             </UiText>
           </View>
-          <View class="gap-2">
-            {props.wrap ? (
-              <View class={cx(CODE_WELL, WELL_PADDING)}>{text()}</View>
-            ) : (
-              <CodeScroll class={CODE_WELL}>
-                <View class={WELL_PADDING}>{text()}</View>
-              </CodeScroll>
-            )}
-          </View>
+          {props.wrap ? (
+            <View class={cx(CODE_WELL, WELL_PADDING)}>{text()}</View>
+          ) : (
+            <CodeScroll class={CODE_WELL}>
+              <View class={WELL_PADDING}>{text()}</View>
+            </CodeScroll>
+          )}
         </>
       ) : null}
     </>
@@ -528,19 +516,17 @@ function LoadingSkeleton() {
 function EditDiffSection(props: { detail: () => Extract<ToolCallDetail, { type: "edit" }>; boxed: boolean; wrap?: boolean }) {
   const diff = computed(() => editDiffOf(props.detail()));
   return (
-    <View class="gap-2">
-      <View class={cx("overflow-hidden", wellClass(props.boxed))}>
-        <DiffViewer
-          size={diff().size}
-          patch={diff().patch}
-          oldValue={diff().oldText}
-          newValue={diff().newText}
-          language={diff().patch === undefined ? props.detail().filePath : undefined}
-          binaryLines={diff().binaryLines}
-          binaryAfter={diff().binaryAfter}
-          wrap={props.wrap}
-        />
-      </View>
+    <View class={cx("overflow-hidden", wellClass(props.boxed))}>
+      <DiffViewer
+        size={diff().size}
+        patch={diff().patch}
+        oldValue={diff().oldText}
+        newValue={diff().newText}
+        language={diff().patch === undefined ? props.detail().filePath : undefined}
+        binaryLines={diff().binaryLines}
+        binaryAfter={diff().binaryAfter}
+        wrap={props.wrap}
+      />
     </View>
   );
 }
@@ -609,12 +595,10 @@ function DetailSections(props: {
             return <SearchSections detail={detail} boxed={props.boxed} />;
           case "fetch":
             return (
-              <View class="gap-2">
-                <View class={cx(wellClass(props.boxed), WELL_PADDING)}>
-                  <CodeScroll>
-                    <Text class={SCROLL_TEXT} style={codeFontStyle()}>{showHiddenCharacters(detail.result ? `${detail.url}\n\n${detail.result}` : detail.url)}</Text>
-                  </CodeScroll>
-                </View>
+              <View class={cx(wellClass(props.boxed), WELL_PADDING)}>
+                <CodeScroll>
+                  <Text class={SCROLL_TEXT} style={codeFontStyle()}>{showHiddenCharacters(detail.result ? `${detail.url}\n\n${detail.result}` : detail.url)}</Text>
+                </CodeScroll>
               </View>
             );
           case "plain_text":

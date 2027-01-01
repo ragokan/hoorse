@@ -17,7 +17,7 @@ import { sectionCollapsed, toggleLinkUnfolded, toggleSectionCollapsed, unfoldedL
 import { AutomationRow } from "./automation-row";
 import type { WorkAutomation } from "./automations";
 import type { Need } from "./needs";
-import { workModel, type WorkModel } from "./store";
+import { emptyWorkModel, workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
 import { NeedRow } from "./need-row";
 import { RepoRows } from "./repo-rows";
@@ -126,7 +126,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const core = useCore();
   const model = (): WorkModel => {
     const host = core.host(props.hostId);
-    return host ? workModel(host, props.sessionId) : emptyWork();
+    return host ? workModel(host, props.sessionId) : emptyWorkModel();
   };
   const active = useRetainedPanelActive();
   // Touch sizing on the phone sheet (the mockup's .touch), and wherever touch is the primary pointer.
@@ -309,35 +309,12 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   );
 }
 
-/** The no-op model of a session whose host is not there. */
-function emptyWork(): WorkModel {
-  return {
-    record: () => null,
-    needs: () => [],
-    links: () => [],
-    state: () => null,
-    stale: () => false,
-    ghNote: () => null,
-    automations: () => [],
-    count: () => 0,
-    hasContent: () => false,
-    resolve: async () => {},
-    answer: async () => {},
-    canRespond: () => false,
-    status: () => undefined,
-    refresh: async () => {},
-    show: () => () => {},
-    visible: () => false,
-    observe: () => {},
-  };
-}
-
 /** The Work card for a session in the given placement. Renders nothing when there is no content (and no tasks, where it lists them). */
 export function WorkCard(props: WorkCardProps): JSX.Element {
   const core = useCore();
   const model = (): WorkModel => {
     const host = core.host(props.hostId);
-    return host ? workModel(host, props.sessionId) : emptyWork();
+    return host ? workModel(host, props.sessionId) : emptyWorkModel();
   };
   return (
     <If when={(model().hasContent() || !!props.tasks?.visible()) && workCardStateReady()}>

@@ -12,6 +12,30 @@ const ROUTE = "@hoorse:app/last-route";
 const DRAFT = "First line\nSecond line";
 const SHOT = "artifacts/mobile/android/composer-focus-";
 
+// Lines of these scripts are taller than the placeholder's Latin ones, two of them up to 3.9 of its. Headless runs lay every
+// script out at one line height, so only a phone (or its simulator) tells.
+test("Expand waits for the third line in scripts with tall lines", async () => {
+  using app = await open(SESSION, { colorScheme: "dark" });
+  const expand = "id:composer-fullscreen-enter";
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 30000 });
+  await app.waitFor("id:message-input");
+  const shown: [string, number][] = [];
+  const wanted: [string, number][] = [];
+  const check = async (text: string, count: number) => {
+    await app.clear("id:message-input");
+    await app.type("id:message-input", text);
+    await app.wait(200);
+    shown.push([text, app.count(expand)]);
+    wanted.push([text, count]);
+  };
+  for (const line of ["One line", "हिन्दी में", "தமிழில்", "ខ្មែរ", "မြန်မာ", "བོད་སྐད"]) {
+    await check(line, 0);
+    await check(`${line}\n${line}`, 0);
+    await check(`${line}\n${line}\n${line}`, 1);
+  }
+  expect(shown).toEqual(wanted);
+}, 90_000);
+
 for (const where of ["new-session", "session", "side-chat"] as const) {
   test(`android: the ${where} composer keeps its focus through the third line`, async () => {
     using app =

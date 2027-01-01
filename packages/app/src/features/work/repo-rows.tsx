@@ -24,10 +24,10 @@ function foldsWorktrees(checkout: CheckoutState): boolean {
  */
 export const TOTAL_BESIDE_MIN = 300;
 
-/** The row's own measured width, and whether the total has to go under the figures. Unmeasured counts as narrow, as link rows do. */
-function rowRoom(): { narrow: () => boolean; onLayout: (event: { bounds: { size: { width: number } } }) => void } {
+/** The row's own measured width, and whether its `total` leaves the branch line for one under the uncommitted figures. Unmeasured counts as narrow, as link rows do. */
+function rowRoom(total: () => LineTotal | undefined): { stacked: () => boolean; onLayout: (event: { bounds: { size: { width: number } } }) => void } {
   const width = signal(0);
-  return { narrow: () => width() < TOTAL_BESIDE_MIN, onLayout: (event) => width.set(Math.round(event.bounds.size.width)) };
+  return { stacked: () => width() < TOTAL_BESIDE_MIN && totalParts(total()) !== null, onLayout: (event) => width.set(Math.round(event.bounds.size.width)) };
 }
 
 function DiffCounts(props: { added: string; removed: string }): JSX.Element {
@@ -61,9 +61,7 @@ function TotalCounts(props: { total: LineTotal | undefined; touch: boolean; test
 function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: () => void }): JSX.Element {
   const checkout = () => props.checkout;
   const touch = () => props.touch;
-  const room = rowRoom();
-  /** A narrow row: the total leaves the branch line and sits under the uncommitted figures. */
-  const stacked = () => room.narrow() && totalParts(checkout().total) !== null;
+  const { stacked, onLayout } = rowRoom(() => checkout().total);
   const branchLine = () => `${checkout().branch ? middleTruncate(checkout().branch!, 15) : "detached HEAD"}${trackingSuffix(checkout().ahead, checkout().behind)}`;
   const branchFull = () => `${checkout().branch ?? "detached HEAD"}${trackingSuffix(checkout().ahead, checkout().behind)}`;
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
@@ -73,12 +71,10 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
       focusRing="inside"
       accessibilityLabel={checkout().name}
       testID={`work-checkout-${checkout().name}`}
-      onLayout={room.onLayout}
+      onLayout={onLayout}
       onPress={() => props.onPress()}
     >
-      <View class="w-[14px] shrink-0 items-center justify-center">
-        <Icon name="git-branch" size={14} color="foreground-muted" />
-      </View>
+      <Glyph name="git-branch" />
       <View class="min-w-0 flex-1 flex-col">
         <View class="min-w-0" tooltip={touch() ? undefined : <WorkTooltip label={checkout().name} size="sm" testID={`work-checkout-tip-name-${checkout().name}`} />}>
           <WorkText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1}>
@@ -139,12 +135,10 @@ function WorktreeRow(props: { worktree: LinkedWorktree; state: WorkStateResponse
     return full() ? trackingSuffix(0, worktree().behind ?? 0).replace(/^ · /, "") : null;
   };
   const counts = () => (full() ? diffParts(worktree().files, worktree().added ?? 0, worktree().removed ?? 0) : null);
-  const room = rowRoom();
-  /** A narrow row: the total leaves the branch line and gets one under the uncommitted figures. */
-  const stacked = () => room.narrow() && totalParts(worktree().total) !== null;
+  const { stacked, onLayout } = rowRoom(() => worktree().total);
   return (
     <View class="flex-col">
-      <View class={cx("flex-row items-center gap-[8px] pr-[8px]", props.indent ? "pl-[30px]" : "pl-[8px]", props.touch ? "min-h-[44px] py-[4px]" : "min-h-[28px] py-[2px]")} testID={`work-worktree-${worktree().name}`} onLayout={room.onLayout}>
+      <View class={cx("flex-row items-center gap-[8px] pr-[8px]", props.indent ? "pl-[30px]" : "pl-[8px]", props.touch ? "min-h-[44px] py-[4px]" : "min-h-[28px] py-[2px]")} testID={`work-worktree-${worktree().name}`} onLayout={onLayout}>
         <Glyph name="git-branch" />
         <View class="min-w-0 flex-1 flex-col justify-center">
         <View class="flex-row items-center gap-[8px]">
@@ -228,9 +222,7 @@ function OtherCheckoutRow(props: { name: string; branch: string | null; worktree
   const info = () => [props.branch, props.worktrees ? worktreesLabel(props.worktrees) : null].filter(Boolean).join(" · ");
   return (
     <View class="min-h-[28px] flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px]" testID={`work-checkout-other-${props.name}`}>
-      <View class="w-[14px] shrink-0 items-center justify-center">
-        <Icon name="git-branch" size={14} color="foreground-muted" />
-      </View>
+      <Glyph name="git-branch" />
       <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={props.name} size="sm" testID={`work-checkout-other-tip-name-${props.name}`} />}>
         <WorkText size="sm" color="foreground-unselected" numberOfLines={1}>
           {props.name}
@@ -256,9 +248,7 @@ function MoreRow(props: { label: string; open: boolean; touch: boolean; testID: 
       tooltip={props.touch ? undefined : <WorkTooltip label={props.label} size="sm" testID={`work-more-tip-${props.testID}`} />}
       onPress={() => props.onPress()}
     >
-      <View class="w-[14px] shrink-0 items-center justify-center">
-        <Icon name={props.open ? "chevron-down" : "chevron-right"} size={14} color="foreground-muted" />
-      </View>
+      <Glyph name={props.open ? "chevron-down" : "chevron-right"} />
       <WorkText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
         {props.label}
       </WorkText>
@@ -266,7 +256,7 @@ function MoreRow(props: { label: string; open: boolean; touch: boolean; testID: 
   );
 }
 
-function Glyph(props: { name: "git-branch" | "git-pull-request" | "diff"; color?: ColorToken }): JSX.Element {
+function Glyph(props: { name: "git-branch" | "git-pull-request" | "diff" | "chevron-down" | "chevron-right"; color?: ColorToken }): JSX.Element {
   return (
     <View class="w-[14px] shrink-0 items-center justify-center">
       <Icon name={props.name} size={14} color={props.color ?? "foreground-muted"} />
@@ -310,11 +300,9 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
   const worktreesOpen = signal(false);
   const row = () => cx(ROW, touch() ? "min-h-[44px]" : "min-h-[28px]");
-  const room = rowRoom();
-  /** A narrow row: the total leaves the branch row and gets a line under the uncommitted row's figures. */
-  const stacked = () => room.narrow() && totalParts(checkout().total) !== null;
+  const { stacked, onLayout } = rowRoom(() => checkout().total);
   return (
-    <View class="flex-col" onLayout={room.onLayout}>
+    <View class="flex-col" onLayout={onLayout}>
       <View class={row()} testID="work-tree-branch" tooltip={touch() ? undefined : <WorkTooltip label={checkout().branch ?? "detached HEAD"} size="sm" mono testID="work-tree-tip-branch" />}>
         <Glyph name="git-branch" />
         <WorkText size={touch() ? "base" : "sm"} color="foreground-unselected" mono numberOfLines={1} class="min-w-0 flex-1">

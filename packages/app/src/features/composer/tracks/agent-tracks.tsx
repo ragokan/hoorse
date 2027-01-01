@@ -16,7 +16,7 @@ import { openChangesTab } from "../../git/contracts";
 import { FolderDiffStatPill, useVisibleFolderDiffStat } from "./diff-stat";
 import { ComposerMcpControl, composerMcpFolder, mcpVisible, retainComposerMcp } from "./mcp";
 import { ParentAgentPill } from "./parent";
-import { finishedSubagents, subagentRows, SubagentsTrack } from "./subagents";
+import { createSubagentRows, finishedSubagents, SubagentsTrack } from "./subagents";
 import { createSessionTasks } from "./session-tasks";
 import { AgentTaskList } from "./tasks";
 import { WorkPill } from "./work";
@@ -55,10 +55,7 @@ export function AgentTracks(props: {
     enabled: () => !props.tasksInWork?.(),
   });
 
-  const rows = computed(() => {
-    const host = props.host();
-    return host ? subagentRows(host, props.sessionId) : [];
-  });
+  const rows = createSubagentRows(() => props.host(), props.sessionId);
   const archiveStatus = signal<ArchiveFinishedStatus>({ kind: "idle" });
 
   const parentId = () => {

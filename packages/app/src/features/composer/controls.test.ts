@@ -6,14 +6,7 @@ import { expect, test } from "nsh/test";
 import { newSessionAgentControls, sessionAgentControls } from "./controls";
 import type { DraftSelection } from "./draft";
 import { DEFAULT_PERMISSION_RULES } from "./logic/agent-controls";
-
-async function until(condition: () => boolean, what: string, timeout = 3000) {
-  const start = Date.now();
-  while (!condition()) {
-    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
+import { until } from "../../testing/until";
 
 function heldSession() {
   const info = signal<Record<string, unknown>>({

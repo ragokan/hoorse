@@ -16,14 +16,8 @@ import { resolveSendTooltipLabel, resolveSubmitAccessibilityHint, resolveSubmitA
 import { ComposerRecall } from "../logic/recall";
 import {
   computeSendButtonState,
-  hasSendableComposerContent,
-  resolveAlternateSendAction,
-  resolveMessageInputEnterAction,
   resolvePrimaryActionKind,
   resolveSendCopy,
-  runAlternateSendAction,
-  runDefaultSendAction,
-  shouldSteerNextQueued,
 } from "../logic/state";
 import { AttachButton, type AttachmentMenuItem, AttachmentTray, type PendingAttachment, SendError } from "./attachments";
 import { CompletionsPopover } from "./completions";
@@ -139,8 +133,7 @@ export function MessageInput(props: MessageInputProps) {
   const text = () => draft.text();
   const sending = () => (props.isSubmitLoading ? props.isSubmitLoading() : draft.submission().kind === "sending");
   const disabled = () => !props.connected() || !!props.attachmentBusy;
-  const hasContent = () => hasSendableComposerContent({ hasText: /\S/.test(text()), attachments: draft.files(), hasExternalContent: false });
-  const onQueue = () => (props.canQueue ? () => props.onSend("queue", false) : undefined);
+  const hasContent = () => /\S/.test(text()) || draft.files().length > 0;
   const primary = () =>
     fullscreen() || heldSend() ? "send" : resolvePrimaryActionKind({
       hasSendableContent: hasContent(),
@@ -164,16 +157,8 @@ export function MessageInput(props: MessageInputProps) {
       tooltipLabel: resolveSendTooltipLabel({ submitButtonAccessibilityLabel: props.submitLabel }),
     });
 
-  const sendContext = (dismissKeyboard: boolean) => ({
-    isAgentRunning: untracked(props.isRunning),
-    onQueue: untracked(onQueue),
-    handleSendMessage: () => props.onSend("send", dismissKeyboard),
-    handleQueueMessage: () => props.onSend("queue", dismissKeyboard),
-  });
-  const alternateSend = () => resolveAlternateSendAction({
-    isAgentRunning: props.isRunning(),
-    onQueue: onQueue(),
-  });
+  /** What Mod+Enter and a long press on Send do instead of sending, which steers a turn that runs: queue the draft. */
+  const alternateSend = () => (props.isRunning() && props.canQueue ? "queue" : null);
   const sendDisabled = () => sendState().isSendButtonDisabled || (fullscreen() && !props.allowEmptySubmit && !hasContent());
   function send(alternate = false, dismissKeyboard = false) {
     // A loading Send takes no keys; pressing it can interrupt (pressSend).
@@ -183,10 +168,8 @@ export function MessageInput(props: MessageInputProps) {
       if (untracked(heldSend)) exitAfterRelease = true;
       else closeFullscreen();
     }
-    if (alternate) runAlternateSendAction(sendContext(dismissKeyboard));
-    else runDefaultSendAction(sendContext(dismissKeyboard));
+    props.onSend((alternate && untracked(alternateSend)) || "send", dismissKeyboard);
   }
-  const sendDefault = () => send();
   let buttonPointer: PointerType | null = null;
   function sendFromButton(alternate = false) {
     // A touch tap leaves the software keyboard down. Keep editing focus for hardware keys,
@@ -244,65 +227,19 @@ export function MessageInput(props: MessageInputProps) {
   });
 
   function onEnter() {
-    const action = resolveMessageInputEnterAction({
-      submitOnEnter: isDesktop && !untracked(isCompact),
-      shiftKey: false,
-      metaKey: false,
-      ctrlKey: false,
-      isAgentRunning: untracked(props.isRunning),
-      onQueue: untracked(onQueue),
-    });
-    if (action === "default-send" && !untracked(composing)) sendDefault();
+    if (isDesktop && !untracked(isCompact) && !untracked(composing)) send();
   }
 
   function onAltEnter() {
-    const queueFirst = props.onQueueFirst;
-    const action = resolveMessageInputEnterAction({
-      submitOnEnter: isDesktop && !untracked(isCompact),
-      shiftKey: false,
-      metaKey: false,
-      ctrlKey: false,
-      altKey: true,
-      onQueueFirst: queueFirst
-        ? () => {
-            queueFirst();
-            return true;
-          }
-        : undefined,
-      isAgentRunning: untracked(props.isRunning),
-      onQueue: untracked(onQueue),
-    });
-    if (action === "queue-first") queueFirst?.();
-    else if (action === "default-send") sendDefault();
+    if (props.onQueueFirst && untracked(props.isRunning)) props.onQueueFirst();
+    else send();
   }
 
+  // On an empty composer while a turn runs, the next queued prompt steers it.
   function onModEnter() {
-    if (
-      props.steerNextQueued &&
-      shouldSteerNextQueued({
-        metaKey: true,
-        shiftKey: false,
-        altKey: false,
-        isAgentRunning: untracked(props.isRunning),
-        isSubmitLoading: untracked(sending),
-        disabled: untracked(disabled),
-        text: untracked(text),
-        canSteerNextQueued: props.canSteerNextQueued?.() ?? false,
-      })
-    ) {
-      props.steerNextQueued();
-      return;
-    }
-    const action = resolveMessageInputEnterAction({
-      submitOnEnter: isDesktop && !untracked(isCompact),
-      shiftKey: false,
-      metaKey: true,
-      ctrlKey: false,
-      isAgentRunning: untracked(props.isRunning),
-      onQueue: untracked(onQueue),
-    });
-    if (action === "alternate-send") send(true);
-    else if (action === "default-send") sendDefault();
+    const steers = untracked(() => props.isRunning() && !sending() && !disabled() && !text().trim() && props.canSteerNextQueued?.());
+    if (props.steerNextQueued && steers) props.steerNextQueued();
+    else send(true);
   }
 
   function recallKey(key: "ArrowUp" | "ArrowDown") {
@@ -339,7 +276,6 @@ export function MessageInput(props: MessageInputProps) {
 
   const contentHeight = signal(0);
   const placeholderHeight = signal(0);
-  const renderedLines = signal(0);
   const lineHeightInPoints = signal(0);
   // One and a half content lines on phones (the compact layout), two on the Mac and iPad, in the content type
   // scale's line height so it follows Settings › Appearance. The placeholder stays on the first line; the toolbar is unchanged.
@@ -366,12 +302,13 @@ export function MessageInput(props: MessageInputProps) {
     Math.max(crampedHeight(), (props.inlineCapacity ?? Infinity) - headerHeight() - belowEditor() - (household ? geometry().bottom : geometry().top) - geometry().bottom - 2
       - (hasAttachments() ? attachmentHeight() + 12 : 0)),
   );
+  // As much of the draft's first line as may show on one line of a phone.
+  const draftStart = computed(() => /^.{0,200}/u.exec(text())![0]);
   const canExpand = () => {
     if (!isCompact() || fullscreen() || !props.setFullscreen || sending() || !text()) return false;
-    // Some NSH renderers report the hidden paragraph as one Text line. Input reports its own
-    // wrapped content height without the visible cap. The midpoint allows for rounding and
-    // typeface padding between two and three lines.
-    return renderedLines() > 2 || (lineHeightInPoints() > 0 && contentHeight() >= 2.5 * lineHeightInPoints());
+    // From three lines. The input reports its whole wrapped height without the visible cap; the midpoint allows for
+    // rounding and typeface padding between two and three lines.
+    return lineHeightInPoints() > 0 && contentHeight() >= 2.5 * lineHeightInPoints();
   };
   // The browser blurs the focused textarea while its window isn't key and focuses it again on return:
   // the border and the hint show the input at rest meanwhile.
@@ -463,13 +400,14 @@ export function MessageInput(props: MessageInputProps) {
               </Text>
             </View>
           </If>
+          {/* Laid out as the editor lays its text: the placeholder, for its height, or the draft's start, for its first
+              line's (a script's lines can be half as tall again). Never the whole draft, whose copy would be laid out again
+              with every key. */}
           <If when={!fullscreen() && ((isCompact() && !!props.setFullscreen) || (isNative && !text()))}>
             <View class="pointer-events-none absolute inset-x-0 top-0 max-md:pr-9" accessibilityElementsHidden>
               <Text
                 class={cx("invisible", composerTextWeightClass(), textSize.content, !isNative && lineHeight.content)}
                 onTextLayout={(e) => {
-                  if (untracked(text)) renderedLines.set(e.lines.length);
-                  else renderedLines.set(0);
                   const first = e.lines[0];
                   if (first) lineHeightInPoints.set(first.bounds.size.height);
                 }}
@@ -477,7 +415,7 @@ export function MessageInput(props: MessageInputProps) {
                   if (!untracked(text)) placeholderHeight.set(e.bounds.size.height);
                 }}
               >
-                {(text() || props.placeholder) + "\u200b"}
+                {(draftStart() || props.placeholder) + "\u200b"}
               </Text>
             </View>
           </If>

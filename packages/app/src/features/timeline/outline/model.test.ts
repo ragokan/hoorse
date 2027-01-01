@@ -1,9 +1,10 @@
 // resolveActivePromptID: the rail's current prompt, found in transcript order. Message ids do not sort in
 // transcript order: an automation prompt is `msg_aut_*`, which sorts after every `msg_2…` id, so an id-order
 // scan stops at it and pins the tick to the prompt before it for the rest of the chat.
+// stripTicks: on a long chat's strip a point picks the tick drawn nearest. createStripPlace: what its keys and a screen reader move.
 // createChatOutlineHoverIntent: the rail opens 150 ms after the pointer rests on a tick, then follows it until it leaves.
 import { describe, expect, test } from "nsh/test";
-import { createChatOutlineHoverIntent, resolveActivePromptID, type ChatPrompt } from "./model";
+import { createChatOutlineHoverIntent, createStripPlace, resolveActivePromptID, stripTicks, type ChatPrompt } from "./model";
 
 const prompts = (ids: string[]): ChatPrompt[] =>
   ids.map((messageID) => ({ messageID, timestamp: "2026-01-01T00:00:00.000Z", preview: messageID }));
@@ -66,33 +67,109 @@ describe("resolveActivePromptID", () => {
   });
 });
 
-describe("createChatOutlineHoverIntent", () => {
-  /** A hand-driven clock: `advance` runs the callbacks that come due, in order. */
-  function rail() {
-    let now = 0;
-    let nextId = 1;
-    const timers = new Map<number, { at: number; run: () => void }>();
-    const shown: (number | null)[] = [];
-    const intent = createChatOutlineHoverIntent({
-      activate: (index) => shown.push(index),
-      schedule: (run, delay) => {
-        timers.set(nextId, { at: now + delay, run });
-        return nextId++;
-      },
-      cancel: (id) => void timers.delete(id),
-    });
-    const advance = (ms: number) => {
-      const until = now + ms;
-      for (;;) {
-        const due = [...timers].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
-        if (!due) break;
-        now = due[1].at;
-        timers.delete(due[0]);
-        due[1].run();
+/** A hand-driven clock: `advance` runs the callbacks that come due, in order. */
+function handClock() {
+  let now = 0;
+  let nextId = 1;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  const advance = (ms: number) => {
+    const until = now + ms;
+    for (;;) {
+      const due = [...timers].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      now = due[1].at;
+      timers.delete(due[0]);
+      due[1].run();
+    }
+    now = until;
+  };
+  return {
+    schedule: (run: () => void, delay: number) => {
+      timers.set(nextId, { at: now + delay, run });
+      return nextId++;
+    },
+    cancel: (id: number) => void timers.delete(id),
+    advance,
+    pending: () => timers.size,
+  };
+}
+
+describe("stripTicks", () => {
+  test("a point on a drawn tick picks that tick, at every count whose ticks are a pixel apart", () => {
+    const missed: string[] = [];
+    for (const pixel of [1, 1 / 2, 1 / 3])
+      for (const pane of [341, 433 / 0.8, 777, 1103.5])
+        for (let count = 101; count * pixel <= pane * 0.8; count += 7) {
+          const height = Math.min(pane * 0.8, count * 8);
+          const top = (pane - height) / 2;
+          const slot = height / count;
+          const ticks = stripTicks({ count, slot, top, pixel });
+          for (let index = 0; index < count; index++) {
+            // Where a 2 pt pill laid out in its slot is drawn, on whole pixels.
+            const drawn = Math.round((top + (index + 0.5) * slot - 1) / pixel) * pixel + 1 - Math.round(top / pixel) * pixel;
+            if (Math.abs(ticks.middle(index) - drawn) > 1e-6 || ticks.indexAt(Math.fround(drawn)) !== index) missed.push(`${count} in ${pane} at ${pixel}: ${index}`);
+          }
+        }
+    expect(missed.length).toBe(0);
+  });
+
+  test("any point picks a tick drawn nearest to it, and the ends reach the first and the last prompt", () => {
+    for (const count of [101, 400, 1283, 5000]) {
+      const ticks = stripTicks({ count, slot: 433 / count, top: 54.125, pixel: 1 / 2 });
+      for (let y = 0; y <= 433; y += 0.25) {
+        const nearest = Math.min(...Array.from({ length: count }, (_, index) => Math.abs(ticks.middle(index) - y)));
+        expect(Math.abs(ticks.middle(ticks.indexAt(y)) - y)).toBe(nearest);
       }
-      now = until;
-    };
-    return { intent, shown, advance, pending: () => timers.size };
+      expect(ticks.middle(ticks.indexAt(0))).toBe(ticks.middle(0));
+      expect(ticks.indexAt(433)).toBe(count - 1);
+    }
+  });
+});
+
+describe("createStripPlace", () => {
+  function strip() {
+    const clock = handClock();
+    let preview: number | null = null;
+    const place = createStripPlace({ last: () => 179, reading: () => 50, preview: (index) => (preview = index), ...clock });
+    return { place, clock, preview: () => preview };
+  }
+
+  test("a screen reader's step takes its preview down after a while, the last step's time counting", () => {
+    const { place, clock, preview } = strip();
+    place.stepUnseen(51);
+    clock.advance(3_000);
+    place.stepUnseen(52);
+    clock.advance(3_000);
+    expect(preview()).toBe(52);
+    clock.advance(1_000);
+    expect(preview()).toBeNull();
+    // The next step goes on from there.
+    expect(place.current()).toBe(52);
+    place.pressed(false);
+    expect(place.current()).toBe(50);
+  });
+
+  test("with the focus on the strip the preview stays, until a press or the focus leaves", () => {
+    const { place, clock, preview } = strip();
+    place.focusIn();
+    place.step(50);
+    place.stepUnseen(51);
+    clock.advance(10_000);
+    expect(preview()).toBe(51);
+    place.pressed(true);
+    expect([preview(), place.current(), place.hasFocus()]).toEqual([null, 51, true]);
+    place.step(52);
+    place.focusOut();
+    expect([preview(), place.current(), place.hasFocus()]).toEqual([null, 50, false]);
+  });
+});
+
+describe("createChatOutlineHoverIntent", () => {
+  function rail() {
+    const clock = handClock();
+    const shown: (number | null)[] = [];
+    const intent = createChatOutlineHoverIntent({ activate: (index) => shown.push(index), ...clock });
+    return { intent, shown, ...clock };
   }
 
   test("resting on a tick opens the rail after 150 ms, on the tick the pointer is at then", () => {

@@ -126,30 +126,23 @@ export function deriveTurnStats(
   };
 }
 
-/** O(number of metrics) replacement: a streaming step never re-scans completed history. */
+/** Each stat's mean over the complete turns that have it. */
 export class TurnStatsAverage {
   private sums: StatValues = {};
   private samples: StatValues = {};
   private count = 0;
   private elapsedSpeedCount = 0;
 
-  private update(stats: TurnStats, sign: number) {
+  add(stats: TurnStats) {
     if (!stats.complete) return;
-    this.count += sign;
-    if (stats.values.speed !== undefined && stats.timing === "elapsed")
-      this.elapsedSpeedCount += sign;
+    this.count += 1;
+    if (stats.values.speed !== undefined && stats.timing === "elapsed") this.elapsedSpeedCount += 1;
     for (const key of STAT_KEYS) {
       const value = stats.values[key];
       if (value === undefined) continue;
-      this.sums[key] = (this.sums[key] ?? 0) + value * sign;
-      this.samples[key] = (this.samples[key] ?? 0) + sign;
+      this.sums[key] = (this.sums[key] ?? 0) + value;
+      this.samples[key] = (this.samples[key] ?? 0) + 1;
     }
-  }
-  add(stats: TurnStats) {
-    this.update(stats, 1);
-  }
-  remove(stats: TurnStats) {
-    this.update(stats, -1);
   }
   snapshot(): AverageStats {
     const values: StatValues = {};
