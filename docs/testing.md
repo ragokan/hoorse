@@ -162,8 +162,8 @@ evidence/platform bar.
 - The host Settings fixtures read OpenCode's version through `/api/info`. Daemon tests send
   the removed service requests over a test socket and expect `unsupported`.
 - The app job's script tests (`sh scripts/test-scripts.sh` in `packages/app`) hold ratchets no feature test runs: the
-  count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
-  `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
+  count of numbered radii (`card-8`) in `scripts/radius.test.mjs` may only fall, so new code takes a part's plain token (`button`,
+  `card`, `row`, `chip`). Run them before handing a branch over; a branch's own gate can pass without them.
 - The test OpenCode runs `serve --stdio`, so the plugin is not the service owner there and its owner-only timers
   (the archive and peer sweeps) never run. Measure them with the role forced for the run.
 - `Bun.JSONL.parse` skips a malformed or partial line where `JSON.parse` throws. Keep `JSON.parse` where a corrupt

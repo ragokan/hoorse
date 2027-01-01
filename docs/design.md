@@ -54,6 +54,15 @@ The transcript is one centred column (`content-max-width`), Standard 900 pt, Wid
 
 A section explanation belongs in its heading's `info` tooltip. A row explanation belongs in that row. Keep error text at the smallest scope that can explain the failure.
 
+## Corners
+
+Settings › Appearance › Corners offers five styles, saved per device (`corners`): Default, Nested, Sharp, Round and Pills. A style is ten numbers, one for each part of the app (`CORNER_STYLES` in `packages/app/src/ui/design/radius.ts`), so a new corner takes the token of the part it belongs to: a card is `card`, a thing you press is `button`, what highlights behind a row is `row`. A corner on the wrong token looks right in Default and wrong in the other four.
+
+- Default keeps the rule of 2026-12-16: nothing above 12 and nothing fully round. The other styles may go above it.
+- Default gives some parts a second size (`card-8`). The other styles draw both alike, so don't rely on the difference.
+- Dots, bars, switches, checkboxes and radio marks keep their shape in every style (`round`, `mark-N`): the shape says what they are.
+- A style changes corners only. It moves no box and no text, and it costs nothing to draw: the same boxes are rounded in every style.
+
 ## Long text
 
 Do not cut the part of a string that tells two rows apart. A row that names a path leads with the folder's name and puts the parent second, cut from its start. A name beside an ID keeps the ID whole and moves it to a second line when both do not fit; a picker keeps its width. Prose such as an error message wraps. Only code and command output scroll sideways.

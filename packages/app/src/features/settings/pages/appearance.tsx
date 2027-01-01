@@ -247,7 +247,7 @@ export function AppearancePage(): JSX.Element {
           <ThemeRow />
           <ChoiceRow
             title="Corners"
-            hint="How round panes, cards, buttons and the message box are"
+            hint="Used for panes, cards, and buttons"
             testID="appearance-corners"
             options={() => CORNER_STYLES}
             value={() => settings().corners}
