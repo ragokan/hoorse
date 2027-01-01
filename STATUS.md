@@ -24,7 +24,7 @@ Nothing is pushed.
   stays hidden until the next reconnect; VoiceOver selects a file in the Files tree but doesn't open it; a Trustme step under way can still read and
   write the host's files when the plugin stops in the middle of it; Trustme's Android app is signed with a test key; the Mac start may be about 35 ms
   later than 0.1.10's, cause not found.
-- **Draft for NSH:** a streamed code block is redrawn whole on every update (`chat/nsh-issue` there). Filing it needs the maintainer's yes.
+- **Filed on NSH:** #9622, a streamed code block is redrawn whole on every update ([issues](docs/nsh-upstream-issues.md)).
 
 ## 0.1.10 (2026-12-30)
 

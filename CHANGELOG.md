@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.11 (unreleased)
+## 0.1.11 (2027-01-01)
 
 - **Separate panes:** on the Mac and the iPad, the sidebar, the chat and the side panel are rounded panes with a small gap between them, in place of the lines that divided them. Settings has the same two panes. Phones look as before.
 - **Work is a pane too:** the Work card beside the chat (what needs you, tasks, links, repositories) has the window's full height and a title in place of a small outlined box, so more of it fits without scrolling. The chat keeps its width.
