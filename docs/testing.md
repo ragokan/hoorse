@@ -597,6 +597,12 @@ So a rerun of a commit runs only what failed, a commit that changed only the ser
 jobs that read the server, and a documentation commit after a green one runs only `format` (Bun's
 formatter checks Markdown). `--force` ignores the recorded passes and failures.
 
+Hoorse's own version number is no input. A release commit changes it in six `package.json` files, `bun.lock` and
+`nsh.json`, which every job reads, so each release used to run every test and compile every crate again. The job keys leave
+it out of the root files, the app's test and stage keys out of everything (`withoutOwnVersion` in `scripts/test-cache.ts`), and
+the protocol validators' digest and the Rust target's name leave it out too. A package's own manifest still counts for the jobs that
+test that package. Keep it that way when you add a key.
+
 A failed job records what it has left under the same key, and the next run on those inputs repeats
 only that: a step that passed does not run again. A Bun suite runs again on the files its JUnit
 report shows failing, when the report has a suite for every file the run counted

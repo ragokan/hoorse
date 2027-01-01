@@ -27,7 +27,8 @@ window.
    exact commit. [QA](docs/qa.md) owns required evidence and platform coverage. Once frozen, queue
    later reviewed branches for the next release. A source change creates a new candidate: repeat
    exact-head CI and the artifact builds. Move a live checkout only to an exact green commit.
-2. Build the selected artifacts from that tree using the [shared-machine priority](docs/testing.md#shared-machine).
+2. Build the selected artifacts from that tree using the [shared-machine priority](docs/testing.md#shared-machine). The
+   gate and the builds may run side by side; nothing is installed before both pass.
    Each host loads oc-plugin from its own live checkout at the release commit
    ([plugin checkout](#plugin-checkout)); build [cc-proxy](#build-cc-proxy) from a separate clone.
    Keep hashes, signatures, logs, the previous release set and manager/config backups, and record
@@ -398,7 +399,13 @@ bump a version.
 Run the [release checks](docs/testing.md) and [platform QA](docs/qa.md) against the same candidate.
 Run `bun install --frozen-lockfile` at the release commit before building; it applies registered
 patches. Apply the [clean-dist rule](MEMORY.md#gotchas-any-task-can-hit) first. Keep caches between
-builds; native patches and new native dependencies need rebuilt binaries.
+builds; native patches and new native dependencies need rebuilt binaries. Build every release in the same source
+checkout with the same mirrors (`HOORSE_NSH_MIRRORS`): cargo compiles the whole app again at a new path, 17 minutes
+for the Mac, Android and iOS apps against about one with the crates in place.
+
+The maintainer's Macs do all of it with one command, `~/.config/hoorse/release/release.sh <version> <beta number>`: the
+full gate beside both builds, then every device at once. It leaves OpenCode, the plugin checkout, cc-proxy and Trustme alone, so
+a release that changes one of those needs its steps below as well.
 
 For iOS release QA, run the Release artifact with its JS bundle embedded. Save an accessibility
 snapshot beside sheet screenshots and verify the controls are exposed. For reconnect changes, check
