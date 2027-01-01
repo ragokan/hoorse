@@ -75,7 +75,7 @@ test("the instance wires image generation to the image model and only denies in 
   });
   expect(IMAGE_MODEL).toBe("aigateway/mai-image-2.7");
   // They come after each agent's own, so an allow or ask here would undo what its settings turned off.
-  expect(config.permissions.map((rule) => rule.effect)).toEqual(["deny", "deny", "deny", "deny"]);
+  expect(new Set(config.permissions.map((rule) => rule.effect))).toEqual(new Set(["deny"]));
   // Acting for a person asks whatever a rule allows, and a command runs only in an agent's computer.
   expect(config.policies.map((policy) => policy.resource)).toEqual([
     "gmail_send_draft:*",

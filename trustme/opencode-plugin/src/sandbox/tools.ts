@@ -31,11 +31,12 @@ const ALLOWED = new Set<string>([
   "generate_video",
   // opencode-improved: subagents stay in the same folder, so in the same computer.
   "subagent_send",
-  "subagent_status",
-  "subagent_wait",
-  "subagent_list",
-  "subagent_cancel",
-  "subagent_archive",
+  // Each takes only a session under the chat that calls it (the plugin checks).
+  "delegation_subagent_status",
+  "delegation_subagent_wait",
+  "delegation_subagent_list",
+  "delegation_subagent_cancel",
+  "delegation_subagent_archive",
   "needs_user",
   "needs_user_done",
   // Trustme's plugin.
