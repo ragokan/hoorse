@@ -647,12 +647,13 @@ describe("a household member's tunnel", () => {
       action: { type: "shell", command: `touch ${marker}` },
     });
     const path = `/api/experimental/automation/${shell.id}`;
-    for (const call of [
+    const calls = [
       tunnel(member, "POST", `${path}/run`),
       tunnel(member, "POST", `${path}/resume`),
       tunnel(member, "PATCH", path, { trigger: { type: "every", every: "1 minute" } }),
-    ])
-      expect(await outcome(call)).toBe("permission_denied");
+    ];
+    // All watched from the start: a refusal nobody waits for yet fails the test as an unhandled rejection.
+    expect(await Promise.all(calls.map(outcome))).toEqual(calls.map(() => "permission_denied"));
     await Bun.sleep(1_000);
     expect(existsSync(marker)).toBe(false);
     expect((await tunnel(member, "POST", `${path}/pause`)).status).toBe(200);
