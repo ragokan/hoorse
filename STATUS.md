@@ -6,12 +6,25 @@ history keeps earlier states.
 
 ## 0.1.11 (in progress, `beta/0.1.11`)
 
-Hoorse Beta 68 (`101100068`, commit `e35f3bb5`, full gate passed) is on two Macs and the iPad. The third Mac was off and the S25 was not
-advertising; both still have Beta 67. It has the "ran into a problem" fix, the usage bars, the fainter lines and New session's rows on the message
-box. Before and after: `~/coding/hoorse-reports/beta-0.1.11`.
+Hoorse Beta 71 (`101110071`, commit `9e84e9d6`, full gate passed) is on two Macs and the iPad. The third Mac was off and the S25 was not
+advertising; both still have Beta 67. Trustme runs the same commit: server, web and one Mac's app. Its apps on the third Mac and the S25 wait for those two. The full
+release still needs the maintainer's yes: Hoorse, the daemon and the plugin stay on 0.1.10, so what the plugin gains reaches the Macs only then.
+Nothing is pushed.
 
-Beta 69 is next: New session as one box, the separate panes ([design](docs/design.md#surfaces-and-alignment)) and the phone's tasks in Work
-([Tasks](docs/work-card.md#tasks)). To check on a real Mac window: the panes against the window's corners and its buttons, and full screen.
+- **In:** the separate panes with Work as its own ([design](docs/design.md#surfaces-and-alignment), [Work card](docs/work-card.md)), New session as
+  one box, Trustme's Tidied look and its safer approvals ([Trustme](docs/trustme.md)), and less work in the app, the daemon and the plugin. The
+  [changelog](CHANGELOG.md) has the list; each area's report, its review and the speed comparison (`measure/RESULTS.md`) are in
+  `~/coding/hoorse-reports/0.1.11`.
+- **How a reconnect works now:** a resumed event stream re-reads only what the stream can't say, and a full read follows when the last one is more
+  than ten minutes old. What the app holds must stay correct from events alone for that long (`core/stores/reconnect-sequences.test.ts`).
+- **To try by hand:** the marks beside a chat with more than 100 prompts, one stop for the keyboard and VoiceOver now (to go back, revert
+  `213537b0`, `d4e5da45`, then `78a5b13b`); the message box on the phone and the iPad (the list is in `chat/REPORT.md` there), a long list pasted
+  and cut back to a few lines included.
+- **For 0.1.12:** the saved session list can be lost when the app is killed while it writes it; a chat created in a folder the app thinks is missing
+  stays hidden until the next reconnect; VoiceOver selects a file in the Files tree but doesn't open it; a Trustme step under way can still read and
+  write the host's files when the plugin stops in the middle of it; Trustme's Android app is signed with a test key; the Mac start may be about 35 ms
+  later than 0.1.10's, cause not found.
+- **Draft for NSH:** a streamed code block is redrawn whole on every update (`chat/nsh-issue` there). Filing it needs the maintainer's yes.
 
 ## 0.1.10 (2026-12-30)
 
