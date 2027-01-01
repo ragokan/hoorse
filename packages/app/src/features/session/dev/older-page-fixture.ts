@@ -65,9 +65,11 @@ export function sample(app: App): Sample {
   return { rows, hole, listHeight };
 }
 
-/** The sampled rows that are at least partly inside the viewport. */
-export function shown(s: Sample): MarkerRow[] {
-  return s.rows.filter((row) => row.y + row.height > 0 && row.y < s.listHeight);
+/** How far the newest row of a `turns`-turn chat ends below the list's bottom edge; undefined when it is not on screen. */
+export function newestEnd(app: App, turns: number): number | undefined {
+  const now = sample(app);
+  const row = now.rows.find((r) => r.marker === olderPageMarker(turns - 1, "A"));
+  return row && row.y + row.height - now.listHeight;
 }
 
 function text(value: string): AssistantContent {

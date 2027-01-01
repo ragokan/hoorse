@@ -9,7 +9,7 @@
 // Related pieces: the queued-prompt filter, Find in chat (../find), the chat outline and the prompt jump picker
 // (../outline), and the image lightbox.
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, reduceMotion, signal, untracked, View } from "nsh";
-import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isNative, PHONE_TRANSCRIPT_TEXT_INSET, usePageShown, usePaneFocus } from "../../../app";
+import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isNative, PHONE_TRANSCRIPT_TEXT_INSET, usePageShown, usePaneFocus } from "../../../app";
 import { sameElements, type SessionTimeline } from "../../../core/index";
 import { frontChange } from "../../../core/model/prepend";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
@@ -62,14 +62,11 @@ import {
   type ViewableIndexLike,
 } from "./scroll-reading";
 import {
-  flushReadingPositions,
-  readingPositionsLoaded,
   recallReadingPosition,
   type ReadingPosition,
   registerReadingSource,
   rememberReadingPosition,
   readingPositionKey,
-  whenReadingPositionsLoaded,
 } from "./reading-memory";
 import {
   CHAT_OUTLINE_MIN_PANEL_WIDTH,
@@ -291,15 +288,14 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const paneWidth = signal(0);
   const ready = () => timeline.state() === "ready";
   const restoreKey = readingPositionKey(env.host.id, timeline.sessionID);
-  // The stored places are read when the app starts: a chat that mounts before that waits for them (below).
-  const restoreTarget = signal(recallReadingPosition(restoreKey));
+  const restoreTarget = recallReadingPosition(restoreKey);
   // The timeline keeps the range from the reading place down while no screen shows it (SessionTimeline.trim).
   const remember = (position: ReadingPosition | null) => {
     rememberReadingPosition(restoreKey, position);
     timeline.keepReadingFrom(position?.message ?? null);
   };
-  timeline.keepReadingFrom(restoreTarget()?.message ?? null);
-  const restoring = signal(restoreTarget() !== null || !readingPositionsLoaded());
+  timeline.keepReadingFrom(restoreTarget?.message ?? null);
+  const restoring = signal(restoreTarget !== null);
   const requestsShown = () => props.pendingRequests?.shown() ?? false;
   const footerShown = () => props.footer?.shown() ?? false;
   // Empty only when there is nothing at the tail either (no turn footer, no pending card).
@@ -701,11 +697,11 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   });
 
   // ---- Reading position ----
-  // The stored row, else (its id changed: a run of calls that grew) the first row of its message, placed as a jump is.
+  // The kept row, else (its id changed: a run of calls that grew) the first row of its message, placed as a jump is.
   const restoreRow = computed(() => {
-    const target = restoreTarget();
-    if (!restoring() || !target) return false;
-    return findRow((row) => row.item.id === target.row) ?? (target.message ? findRow((row) => row.item.messageId === target.message) : undefined);
+    if (!restoring() || !restoreTarget) return false;
+    const { row: id, message } = restoreTarget;
+    return findRow((row) => row.item.id === id) ?? (message ? findRow((row) => row.item.messageId === message) : undefined);
   });
   let restoreStarted = false;
   let restoreDeadline: ReturnType<typeof setTimeout> | undefined;
@@ -722,19 +718,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     clearTimeout(restoreDeadline);
     restoreDeadline = setTimeout(cancelRestore, READING_RESTORE_MS);
   };
-  if (restoreTarget()) armRestoreDeadline();
-  else if (!readingPositionsLoaded())
-    void whenReadingPositionsLoaded().then(() => {
-      if (readingDisposed || !untracked(restoring)) return;
-      const target = recallReadingPosition(restoreKey);
-      if (!target) {
-        finishRestore();
-        return;
-      }
-      timeline.keepReadingFrom(target.message);
-      restoreTarget.set(target);
-      armRestoreDeadline();
-    });
+  if (restoreTarget) armRestoreDeadline();
   // The place as the reader leaves it is committed from the list's own measure, not per scroll event: while the reader
   // scrolls, one sample every READING_CAPTURE_MS (the timer runs from a scroll event to the first quiet tick); at rest, none.
   let captureTimer: ReturnType<typeof setTimeout> | undefined;
@@ -799,18 +783,17 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const row = restoreRow();
     if (row) revealItem(row.item.id, 0, -PROMPT_JUMP_TOP_INSET);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    // The jump went by estimated heights, and the row is measured now: the viewport's top goes the stored distance past
+    // The jump went by estimated heights, and the row is measured now: the viewport's top goes the kept distance past
     // its start, as the reader left it (a view offset moves the row the other way). A row of the message that is not the
-    // stored one stays placed as a jump is.
-    const target = restoreTarget();
+    // kept one stays placed as a jump is.
     const placed = untracked(restoring) ? restoreRow() : false;
-    if (placed && target && placed.item.id === target.row && target.offset > 0) {
-      revealItem(placed.item.id, 0, -target.offset);
+    if (placed && restoreTarget && placed.item.id === restoreTarget.row && restoreTarget.offset > 0) {
+      revealItem(placed.item.id, 0, -restoreTarget.offset);
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
   };
   effect(() => {
-    if (!restoring() || restoreStarted || !restoreTarget()) return;
+    if (!restoring() || restoreStarted) return;
     if (!restoreRow() && timeline.state() === "error") {
       cancelRestore();
       return;
@@ -826,11 +809,6 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     removeReadingSource();
     if (!untracked(restoring)) remember(leavingPosition());
     finishRestore();
-  });
-  // The app leaves the foreground (a phone's task switch, a quit that follows): the place goes to Storage now, not 500 ms on.
-  effect(() => {
-    if (appLifecycle() === "active") return;
-    untracked(() => void flushReadingPositions());
   });
 
   // ---- Disclosure hold (agent-stream-disclosure.md) ----

@@ -249,7 +249,7 @@ test("mod+r on a chat scrolled up reopens on the row the reader was on, and one 
   // Reloaded at once: the flush samples the reader's place itself, it does not wait for a quiet moment.
   await reopen(up);
   const after = rowsShown(up);
-  console.log("RELOAD " + JSON.stringify({ before: before.rows, after: after.rows, stored: up.storage()["@hoorse:timeline/reading-positions"] ?? null }));
+  console.log("RELOAD " + JSON.stringify({ before: before.rows, after: after.rows }));
   for (const row of before.rows) {
     const now = after.rows.find((r) => r.name === row.name);
     expect(now).toBeDefined();

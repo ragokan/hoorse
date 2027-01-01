@@ -1,15 +1,11 @@
 // Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/stream/reading.test.ts
-import { Storage } from "nsh";
 import { expect, test, describe } from "nsh/test";
 import {
-  flushReadingPositions,
-  READING_POSITIONS_KEY,
   readingPositionKey,
   type ReadingPosition,
   recallReadingPosition,
   rememberReadingPosition,
-  whenReadingPositionsLoaded,
 } from "./reading-memory";
 import {
   END_SLACK,
@@ -48,24 +44,7 @@ describe("reading-memory.test", () => {
     expect(recallReadingPosition(key)).toBeNull();
   });
 
-  test("a change reaches Storage once, 500 ms after the last one, and a flush writes it now", async () => {
-    const key = readingPositionKey("host-d", "ses_four");
-    await whenReadingPositionsLoaded();
-    const stored = async () => (JSON.parse((await Storage.getItem(READING_POSITIONS_KEY)) ?? "[]") as [string, ReadingPosition][]).find(([k]) => k === key)?.[1];
-    // A few changes in a row (a reader scrolling) write nothing until they stop.
-    for (let offset = 0; offset < 5; offset++) rememberReadingPosition(key, place("4", offset));
-    expect(await stored()).toBeUndefined();
-    await flushReadingPositions();
-    expect(await stored()).toEqual({ row: "4", message: "msg_4", offset: 4 });
-    // The same place again changes nothing; forgetting removes it.
-    rememberReadingPosition(key, place("4", 4));
-    rememberReadingPosition(key, null);
-    await flushReadingPositions();
-    expect(await stored()).toBeUndefined();
-  });
-
-  test("the oldest places go past the limit", async () => {
-    await whenReadingPositionsLoaded();
+  test("the oldest places go past the limit", () => {
     const first = readingPositionKey("host-e", "ses_0");
     rememberReadingPosition(first, place("0"));
     for (let i = 1; i <= 256; i++) rememberReadingPosition(readingPositionKey("host-e", "ses_" + i), place(String(i)));

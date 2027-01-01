@@ -12,7 +12,7 @@ import { createFixtureCore, fixtureTransport } from "../../core/fixtures";
 import { withExtFixtures } from "../../core/ext/fixtures";
 import { registerFeatures } from "../../features";
 import { flushComposerDrafts } from "../../features/composer/draft";
-import { flushReadingPositions } from "../../features/timeline";
+import { captureReadingPositions } from "../../features/timeline";
 import { createCoreReloader, registerReloadFlush, reloadApp, reloadGeneration } from "../lifecycle/reload";
 import { Button } from "../../ui";
 import { navigate, route } from "../navigation/router";
@@ -63,7 +63,7 @@ registerReloadFlush(async () => {
   flushes.set(flushes() + 1);
   await flushComposerDrafts();
 });
-registerReloadFlush(flushReadingPositions);
+registerReloadFlush(captureReadingPositions);
 
 const reloader = createCoreReloader({
   makeCore,

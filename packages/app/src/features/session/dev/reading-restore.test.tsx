@@ -1,16 +1,13 @@
-// A chat's reading place across a refresh: the row at the viewport's top and how far the viewport sits past its
-// start are kept per session (reading-memory.ts) and read back when the app starts again, so a chat left scrolled up
-// reopens on the same row at the same place, and one left at the bottom reopens at the bottom. The same long chat of
-// uniquely marked rows as older-page-anchor.test.tsx, pages loaded on demand, on a manual clock; a refresh is the app
-// opened again over the storage the first one left.
+// A chat's reading place is never stored: whatever the reader left, the app opened again shows the chat at its bottom.
+// (Within a run it is kept in memory, reading-memory.ts: timeline.reading.test.tsx for a chat switch, app/reload.test.tsx
+// for Cmd+R.) The same long chat of uniquely marked rows as older-page-anchor.test.tsx, pages loaded on demand, on a
+// manual clock; a restart is the app opened again over the storage the first one left.
 //   nsh test src/features/session/dev/reading-restore.test.tsx
-// Each check prints a RESTORE line (the write-up reads these).
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
-import { READING_POSITIONS_KEY, readingPositionKey } from "../../timeline/stream/reading-memory";
 import { OLDER_PAGES_KEY, ROUTE_KEY, SIDEBAR_KEY, SYNC_KEY } from "./Entry";
-import { olderPageMarker, sample, type Sample, shown } from "./older-page-fixture";
+import { newestEnd as endOf } from "./older-page-fixture";
 
 const ENTRY = "./Entry.tsx";
 const LIST = "id:agent-stream-list";
@@ -18,14 +15,14 @@ const COMPOSER = "id:session-composer";
 const SPINNER = "id:load-older-history-spinner";
 const OVERLAY = "id:reading-restoration-overlay";
 const TURNS = 80;
+const newestEnd = (app: App) => endOf(app, TURNS);
+/** Where 0.1.0 to 0.1.13 stored the places. */
+const OLD_KEY = "@hoorse:timeline/reading-positions";
 const storage = (extra: Record<string, string> = {}) => ({ [ROUTE_KEY]: fixtureIds.longTimeline, [OLDER_PAGES_KEY]: String(TURNS), [SYNC_KEY]: "160", ...extra });
 const DESKTOP = { platform: "macos" as const, width: 1280, height: 900, clock: {}, storage: storage({ [SIDEBAR_KEY]: "1" }) };
 const PHONE = { platform: "web" as const, width: 390, height: 844, clock: {}, storage: storage() };
 await warmUp(ENTRY, DESKTOP);
 await warmUp(ENTRY, PHONE);
-
-const round = (value: number) => Math.round(value * 100) / 100;
-const oldestTurn = (s: Sample) => Math.min(...s.rows.map((row) => row.turn));
 
 /** Frames on the manual clock until `done` holds. */
 async function until(app: App, done: () => boolean, what: string, frames = 600): Promise<void> {
@@ -40,8 +37,8 @@ async function openApp(options: typeof DESKTOP | typeof PHONE): Promise<App> {
   const app = await open(ENTRY, options);
   await app.waitFor(COMPOSER, { timeout: 20_000 });
   await app.waitFor(LIST, { timeout: 20_000 });
-  await app.wait(400);
-  await until(app, () => app.count("id:stream-row") > 0, "the rows");
+  await until(app, () => app.count("id:stream-row") > 0 && app.count(OVERLAY) === 0, "the chat opened");
+  await app.clock!.runFor(16 * 60);
   return app;
 }
 
@@ -62,112 +59,24 @@ async function readUpTo(app: App, pages: number): Promise<void> {
     await app.wheel(LIST, { y: delta });
     await app.clock!.runFor(16 * 12);
   }
-  await app.clock!.runFor(16 * 40);
 }
 
-/** The app opened again over what the first one left in Storage: the stored places are read back, the chat opens as on a launch. */
-async function refresh(app: App, options: typeof DESKTOP | typeof PHONE): Promise<App> {
-  // The place is sampled 250 ms after the last scroll and written 500 ms after that.
-  await app.clock!.runFor(2000);
-  const kept = app.storage();
-  console.log("RESTORE " + JSON.stringify({ stored: kept[READING_POSITIONS_KEY] ?? null }));
-  app.dispose();
-  const again = await open(ENTRY, { ...options, storage: kept });
-  await again.waitFor(COMPOSER, { timeout: 20_000 });
-  await again.waitFor(LIST, { timeout: 20_000 });
-  await until(again, () => again.count("id:stream-row") > 0 && again.count(OVERLAY) === 0, "the chat opened");
-  await again.clock!.runFor(16 * 60);
-  return again;
-}
+for (const [name, options] of [["desktop 1280x900", DESKTOP], ["web phone 390x844", PHONE]] as const)
+  test(`${name}: a chat left scrolled up three pages opens at its bottom after a restart, and nothing of its place is stored`, async () => {
+    const app = await openApp(options);
+    const end = newestEnd(app)!;
+    await readUpTo(app, 3);
+    // Long enough at rest for a place to be sampled, and for anything that would be written.
+    await app.clock!.runFor(3000);
+    expect(newestEnd(app)).toBeUndefined();
+    const kept = app.storage();
+    app.dispose();
+    expect(Object.keys(kept).filter((key) => key.includes("reading"))).toEqual([]);
+    using again = await openApp({ ...options, storage: kept } as typeof options);
+    expect(Math.abs(newestEnd(again)! - end)).toBeLessThanOrEqual(1.5);
+  }, 240_000);
 
-/** Every marker row on screen before that is on screen after, at the same place (within `bound` pt), and enough of them to mean it. */
-function expectSamePlace(scenario: string, before: Sample, after: Sample, bound = 1.5) {
-  const violations: string[] = [];
-  let matched = 0;
-  for (const row of shown(before)) {
-    const now = after.rows.find((r) => r.marker === row.marker && Math.abs(r.height - row.height) <= 1);
-    if (!now) continue;
-    matched++;
-    const dy = now.y - row.y;
-    console.log("RESTORE " + JSON.stringify({ scenario, marker: row.marker, before: round(row.y), after: round(now.y), dy: round(dy) }));
-    if (!(Math.abs(dy) <= bound)) violations.push(row.marker + " moved " + round(dy) + " pt");
-  }
-  if (matched < 2) violations.push("only " + matched + " of the rows on screen before are on screen after (they showed " + shown(before).map((r) => r.marker).join(", ") + "; now " + shown(after).map((r) => r.marker).join(", ") + ")");
-  expect(violations).toEqual([]);
-}
-
-async function leftScrolledUp(scenario: string, options: typeof DESKTOP | typeof PHONE) {
-  const app = await openApp(options);
-  await readUpTo(app, 3);
-  const before = sample(app);
-  expect(oldestTurn(before)).toBeLessThan(TURNS - 20);
-  const again = await refresh(app, options);
-  const after = sample(again);
-  console.log("RESTORE " + JSON.stringify({ scenario, newest: olderPageMarker(TURNS - 1, "A"), beforeOldest: oldestTurn(before), afterOldest: oldestTurn(after), shownBefore: shown(before).map((r) => r.marker), shownAfter: shown(after).map((r) => r.marker) }));
-  expectSamePlace(scenario, before, after);
-  again.dispose();
-}
-
-async function leftAtBottom(scenario: string, options: typeof DESKTOP | typeof PHONE) {
-  const app = await openApp(options);
-  await readUpTo(app, 2);
-  // Back to the newest end, as the reader does: the button, then the transcript at rest.
-  await app.press("id:scroll-to-bottom-button");
-  await app.clock!.runFor(16 * 90);
-  const newest = olderPageMarker(TURNS - 1, "A");
-  const before = sample(app);
-  const last = before.rows.find((row) => row.marker === newest);
-  expect(last).toBeDefined();
-  const again = await refresh(app, options);
-  const after = sample(again);
-  const now = after.rows.find((row) => row.marker === newest);
-  console.log("RESTORE " + JSON.stringify({ scenario, newest, before: last && round(last.y + last.height - before.listHeight), after: now && round(now.y + now.height - after.listHeight) }));
-  expect(now).toBeDefined();
-  // No drift: the newest row ends where it ended, against the list's bottom edge.
-  expect(Math.abs(now!.y + now!.height - after.listHeight - (last!.y + last!.height - before.listHeight))).toBeLessThanOrEqual(1.5);
-  expect(again.storage()[READING_POSITIONS_KEY] ?? "[]").not.toContain(fixtureIds.longTimeline);
-  again.dispose();
-}
-
-test("desktop 1280x900: a chat left scrolled up three pages reopens on the same rows at the same place", async () => {
-  await leftScrolledUp("desktop-up", DESKTOP);
-}, 240_000);
-
-test("web phone 390x844: a chat left scrolled up three pages reopens on the same rows at the same place", async () => {
-  await leftScrolledUp("phone-up", PHONE);
-}, 240_000);
-
-test("desktop 1280x900: a chat left at the bottom reopens at the bottom, with no drift and nothing kept", async () => {
-  await leftAtBottom("desktop-bottom", DESKTOP);
-}, 240_000);
-
-test("web phone 390x844: a chat left at the bottom reopens at the bottom, with no drift and nothing kept", async () => {
-  await leftAtBottom("phone-bottom", PHONE);
-}, 240_000);
-
-test("web phone 390x844: a kept place whose row is gone opens at the bottom, and the overlay releases", async () => {
-  const gone = JSON.stringify([[readingPositionKey("local", fixtureIds.longTimeline), { row: "msg_gone:text:0", message: "msg_gone", offset: 40 }]]);
-  const options = { ...PHONE, storage: storage({ [READING_POSITIONS_KEY]: gone }) };
-  const opened = async (opts: typeof PHONE) => {
-    const app = await open(ENTRY, opts);
-    await app.waitFor(COMPOSER, { timeout: 20_000 });
-    await app.waitFor(LIST, { timeout: 20_000 });
-    await until(app, () => app.count("id:stream-row") > 0 && app.count(OVERLAY) === 0, "the chat opened", 900);
-    await app.clock!.runFor(16 * 60);
-    return app;
-  };
-  const newest = olderPageMarker(TURNS - 1, "A");
-  const endOf = (s: Sample) => {
-    const row = s.rows.find((r) => r.marker === newest);
-    return row ? row.y + row.height - s.listHeight : Number.NaN;
-  };
-  // The same chat with nothing kept: where a chat opens at its end.
-  const fresh = await opened(PHONE);
-  const expected = endOf(sample(fresh));
-  fresh.dispose();
-  const app = await opened(options);
-  const actual = endOf(sample(app));
-  console.log("RESTORE " + JSON.stringify({ scenario: "phone-gone", expected: round(expected), actual: round(actual) }));
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1.5);
-  app.dispose();
+test("the places an older version stored are deleted", async () => {
+  using app = await openApp({ ...PHONE, storage: storage({ [OLD_KEY]: JSON.stringify([["local\n" + fixtureIds.longTimeline, { row: "msg_1", message: "msg_1", offset: 40 }]]) }) });
+  expect(app.storage()[OLD_KEY]).toBeUndefined();
 }, 240_000);

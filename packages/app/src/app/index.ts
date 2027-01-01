@@ -4,7 +4,6 @@ export { openRoute, HoorseApp, openBoardRoute, openSessionTarget } from "./root"
 export {
   appActive,
   appActivelyVisible,
-  appLifecycle,
   appVisible,
   focusedAppWindow,
 } from "./window/activity";

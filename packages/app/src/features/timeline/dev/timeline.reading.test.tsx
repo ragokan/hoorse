@@ -101,7 +101,7 @@ describe("timeline.reading-position.test", () => {
     expect(app.shows("text:Finish the loop conversion and run the whole suite.")).toBe(true);
   });
 
-  async function withMissingReadingPosition(mode: "error" | "slow") {
+  async function withMissingReadingPosition(mode: "gone" | "error" | "slow") {
     const app = await open("./Entry.tsx", {
       platform: "macos",
       width: 1100,
@@ -111,6 +111,13 @@ describe("timeline.reading-position.test", () => {
     await app.press("id:nav-timeline");
     return app;
   }
+
+  test("a chat whose kept row is gone opens at its end", async () => {
+    const app = await withMissingReadingPosition("gone");
+    await app.waitFor("id:agent-stream-list");
+    await app.waitUntil(() => app.count("id:reading-restoration-overlay") === 0);
+    expect(app.shows("text:Finish the loop conversion and run the whole suite.")).toBe(true);
+  });
 
   test("a history error releases the reading restoration overlay", async () => {
     const app = await withMissingReadingPosition("error");

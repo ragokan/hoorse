@@ -1,6 +1,6 @@
 // The timeline: a session's messages, Markdown, reasoning, tool calls, turn footers and the pending
 // permission and question cards. Mounted by the session frame (src/features/session). See README.md.
-export { flushReadingPositions } from "./stream/reading-memory";
+export { captureReadingPositions } from "./stream/reading-memory";
 export { Markdown, type MarkdownImageContext } from "./markdown/markdown";
 export { ToolCallDetailsContent } from "./rows/tool-call-details";
 export { TaskListRow, taskCompleted, taskLine } from "./rows/messages";

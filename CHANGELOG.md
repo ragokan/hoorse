@@ -2,6 +2,10 @@
 
 What each version changed, newest first.
 
+## 0.1.14 (in progress)
+
+- **Chats open at the bottom after a restart:** where you had scrolled to is no longer saved on the device. Switching between chats and Refresh (Cmd+R) still bring you back to where you were.
+
 ## 0.1.13 (2027-01-01)
 
 - **Corners:** Settings › Appearance has a choice of how round the app is: Default, Nested, Sharp, Round or Pills. Default looks as before, and each device keeps its own.

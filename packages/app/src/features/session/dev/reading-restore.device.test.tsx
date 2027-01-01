@@ -1,19 +1,18 @@
-// A chat's reading place across a relaunch on a real platform (the chat of reading-restore.test.tsx): the platform
-// scrolls and lays out on its own frames, so the place the list measures is the one the reader left, and the restore
-// meets the real timing of a page landing. A chat left scrolled up three pages reopens on the same rows at the same place;
-// one left at its end reopens at its end.
+// A chat's reading place on a real platform (the chat of reading-restore.test.tsx), where the platform scrolls and lays
+// out on its own frames: a chat left scrolled up three pages opens at its end after a restart, and on the same rows after
+// a refresh.
 //   nsh test --target macos src/features/session/dev/reading-restore.device.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { OLDER_PAGES_KEY, ROUTE_KEY, SIDEBAR_KEY, SYNC_KEY } from "./Entry";
-import { sample, shown } from "./older-page-fixture";
+import { newestEnd as endOf, sample } from "./older-page-fixture";
 
 const ENTRY = "./Entry.tsx";
 const LIST = "id:agent-stream-list";
 const COMPOSER = "id:session-composer";
 const OVERLAY = "id:reading-restoration-overlay";
 const storage = (extra: Record<string, string> = {}) => ({ [ROUTE_KEY]: fixtureIds.longTimeline, [OLDER_PAGES_KEY]: "80", [SYNC_KEY]: "160", ...extra });
-const round = (value: number) => Math.round(value * 100) / 100;
+const newestEnd = (app: App) => endOf(app, 80);
 
 async function launch(extra: Record<string, string> = {}): Promise<App> {
   const options = { platform: "macos" as const, width: 1280, height: 900, storage: storage({ [SIDEBAR_KEY]: "1", ...extra }) };
@@ -48,47 +47,16 @@ async function readUp(app: App): Promise<void> {
   await app.wait(1500);
 }
 
-/** The app opened again over what the first one left in Storage. */
-async function relaunch(app: App): Promise<App> {
+test("macOS: a chat left scrolled up three pages opens at its end after a restart", async () => {
+  const app = await launch();
+  const before = newestEnd(app)!;
+  await readUp(app);
+  expect(newestEnd(app)).toBeUndefined();
   const kept = app.storage();
-  console.log("RESTORE " + JSON.stringify({ stored: kept["@hoorse:timeline/reading-positions"] ?? null }));
   app.dispose();
-  return await launch(kept);
-}
-
-test("macOS: a chat left scrolled up three pages reopens on the same rows at the same place", async () => {
-  const app = await launch();
-  await readUp(app);
-  const before = sample(app);
-  const again = await relaunch(app);
-  const after = sample(again);
-  let matched = 0;
-  const violations: string[] = [];
-  for (const row of shown(before)) {
-    const now = after.rows.find((r) => r.marker === row.marker && Math.abs(r.height - row.height) <= 1);
-    if (!now) continue;
-    matched++;
-    console.log("RESTORE " + JSON.stringify({ scenario: "native-up", marker: row.marker, before: round(row.y), after: round(now.y), dy: round(now.y - row.y) }));
-    if (!(Math.abs(now.y - row.y) <= 2)) violations.push(row.marker + " moved " + round(now.y - row.y) + " pt");
-  }
-  if (matched < 2) violations.push("only " + matched + " of the rows on screen before are on screen after");
-  expect(violations).toEqual([]);
-  again.dispose();
-}, 240_000);
-
-test("macOS: a chat left at its end reopens at its end, with no drift", async () => {
-  const app = await launch();
-  await readUp(app);
-  await app.press("id:scroll-to-bottom-button");
-  await app.wait(2500);
-  const before = sample(app);
-  const last = before.rows.at(-1)!;
-  const again = await relaunch(app);
-  const after = sample(again);
-  const now = after.rows.find((row) => row.marker === last.marker && Math.abs(row.height - last.height) <= 1);
-  console.log("RESTORE " + JSON.stringify({ scenario: "native-bottom", marker: last.marker, before: round(last.y + last.height - before.listHeight), after: now && round(now.y + now.height - after.listHeight) }));
-  expect(now).toBeDefined();
-  expect(Math.abs(now!.y + now!.height - after.listHeight - (last.y + last.height - before.listHeight))).toBeLessThanOrEqual(2);
+  const again = await launch(kept);
+  console.log("RESTORE " + JSON.stringify({ scenario: "restart", before, after: newestEnd(again) }));
+  expect(Math.abs(newestEnd(again)! - before)).toBeLessThanOrEqual(2);
   again.dispose();
 }, 240_000);
 
@@ -153,7 +121,7 @@ test("a refresh of a chat scrolled up reopens on the same rows, and one at its e
   expect(before.at(-1)?.name).not.toBe(atEnd);
   await refresh(up);
   const after = namedRows(up);
-  console.log("RESTORE " + JSON.stringify({ scenario: "refresh-up", after, stored: up.storage()["@hoorse:timeline/reading-positions"] ?? null }));
+  console.log("RESTORE " + JSON.stringify({ scenario: "refresh-up", after }));
   const violations: string[] = [];
   for (const row of before) {
     const now = after.find((r) => r.name === row.name);

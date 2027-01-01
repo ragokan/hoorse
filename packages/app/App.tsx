@@ -24,7 +24,7 @@ import { includeLocalHost, localDaemonFor } from "./src/core/hosts/local-policy"
 import { createCoreReloader, HoorseApp, registerReloadFlush } from "./src/app";
 import { prepareBundledFonts } from "./src/ui/appearance";
 import { flushComposerDrafts } from "./src/features/composer";
-import { flushReadingPositions } from "./src/features/timeline";
+import { captureReadingPositions } from "./src/features/timeline";
 import { registerFeatures } from "./src/features";
 
 const natives = await loadNativeModules();
@@ -58,7 +58,7 @@ function makeCore(): Core {
 // here, the route there), then the reloader swaps in a fresh Core and HoorseApp remounts the
 // window's content over it. The route, panel state and drafts carry over.
 registerReloadFlush(flushComposerDrafts);
-registerReloadFlush(flushReadingPositions);
+registerReloadFlush(captureReadingPositions);
 const reloader = createCoreReloader({
   makeCore,
   registerFeatures: (core) => registerFeatures(core, { localDaemon: localDaemonFor(platform.os, trustme, natives.localDaemon) }),

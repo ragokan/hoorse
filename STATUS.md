@@ -4,6 +4,10 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## 0.1.14 (in progress, on `beta/0.1.14`)
+
+- **Chats open at the bottom after a restart:** the reading place is kept in memory only ([timeline](packages/app/src/features/timeline/README.md)). App only, no daemon or plugin change. Not in a beta build yet.
+
 ## 0.1.13 (2027-01-01)
 
 Hoorse 0.1.13 (build `101130999`) and Hoorse Beta 74 (`101130074`) come from one commit, `74e04ff2`, after a full gate and a green run on GitHub. Both
