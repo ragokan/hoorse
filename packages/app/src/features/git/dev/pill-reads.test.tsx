@@ -307,7 +307,7 @@ test("a daemon without the cheap history read gets no history read per tool, onl
   expect((await reads(app)).counts.commits).toBeGreaterThan(0);
 });
 
-test("choosing another file in the Changes tab reads its diff, not the repository's status or commits", async () => {
+test("choosing another file in the Changes tab reads its diff and the status once, not the commits", async () => {
   using app = await open(ENTRY, {
     platform: "macos",
     width: 1440,
@@ -326,6 +326,6 @@ test("choosing another file in the Changes tab reads its diff, not the repositor
   await app.clock!.runFor(2_000);
   const chosen = await reads(app);
   expect(chosen.counts.diff).toBe(1);
-  expect(chosen.counts.status).toBe(0);
+  expect(chosen.counts.status).toBe(1);
   expect(chosen.counts.commits).toBe(0);
 });

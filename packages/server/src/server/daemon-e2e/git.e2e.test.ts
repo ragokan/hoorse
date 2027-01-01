@@ -59,6 +59,7 @@ describe("git daemon RPCs", () => {
     });
     expect(clean.payload).toMatchObject({
       isRepo: true,
+      head: (await git(root, ["rev-parse", "HEAD"])).trim(),
       branch: "main",
       detached: false,
       upstream: "origin/main",

@@ -105,6 +105,7 @@ async function parseStatus(
   let branch: string | null = null;
   let detached = false;
   let unborn = false;
+  let head: string | undefined;
   let upstream: string | null = null;
   let ahead = 0;
   let behind = 0;
@@ -118,8 +119,10 @@ async function parseStatus(
     if (entry.startsWith("# ")) {
       const [key, ...rest] = entry.slice(2).split(" ");
       const value = rest.join(" ");
-      if (key === "branch.oid") unborn = value === "(initial)";
-      else if (key === "branch.head") {
+      if (key === "branch.oid") {
+        unborn = value === "(initial)";
+        if (!unborn) head = value;
+      } else if (key === "branch.head") {
         detached = value === "(detached)";
         branch = detached ? null : value;
       } else if (key === "branch.upstream") upstream = value;
@@ -145,6 +148,7 @@ async function parseStatus(
     branch,
     detached,
     unborn,
+    head,
     upstream,
     ahead,
     behind,

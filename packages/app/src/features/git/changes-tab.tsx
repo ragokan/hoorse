@@ -198,6 +198,17 @@ export function ChangesTab(props: ChangesTabProps) {
     bumpGitRevision();
     onRepoChanged();
   };
+  // A commit or an edit made elsewhere sends no event. Choosing a file reads the status once, and the
+  // rest only when the answer differs from what is shown. The chosen file's diff does not wait.
+  const lookAgain = async () => {
+    const current = host();
+    const repo = root();
+    if (!current || !repo) return;
+    // A failed read leaves what is shown.
+    const reply = await current.git.status(repo).catch(() => null);
+    const held = status();
+    if (reply && held?.repo === repo && JSON.stringify(reply) !== JSON.stringify(held.reply)) refreshAll();
+  };
   const selectRepoRoot = (next: string) => {
     if (!next || next === selectedRoot()) return;
     setSelectedRepoRoot(scope, next);
@@ -207,6 +218,11 @@ export function ChangesTab(props: ChangesTabProps) {
   };
   const onSelectFile = (section: GitFileSection, file: GitListFile) => {
     setSelectedFile(scope, file.path, section);
+    void lookAgain();
+  };
+  const onBack = () => {
+    setSelectedFile(scope, null, null);
+    void lookAgain();
   };
   const currentFile = () => {
     const selected = selectedFile();
@@ -398,7 +414,7 @@ export function ChangesTab(props: ChangesTabProps) {
             selectedFile={currentFile}
             selectedSection={() => selectedFile()?.section ?? "unstaged"}
             onSelectFile={onSelectFile}
-            onBack={() => setSelectedFile(scope, null, null)}
+            onBack={onBack}
             tree={tree}
             onToggleTree={() => tree.set(!tree())}
             wide={wide}

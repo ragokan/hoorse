@@ -330,6 +330,7 @@ export class FakeGit {
       branch: repo.branch.current ?? null,
       detached: !repo.branch.current,
       unborn: repo.unborn === true,
+      head: repo.commits?.[0]?.sha,
       upstream: repo.upstream ?? null,
       ahead: repo.ahead ?? (repo.committed.length > 0 ? repo.committed.length : 0),
       behind: repo.behind ?? 0,

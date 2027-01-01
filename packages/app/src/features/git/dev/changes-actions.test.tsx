@@ -94,3 +94,35 @@ test("Refresh updates the commit box and the history, not the list alone", async
   await says(app, "1 changed file · 0 staged");
   await app.waitFor("text:From a terminal");
 });
+
+test("choosing a file notices a commit and then an amend made in a terminal", async () => {
+  using app = await openBox();
+  await app.host.send("git.outside", { commit: [BACKOFF] });
+  await app.press(`id:git-file-untracked-${JITTER}`);
+  await app.waitUntil(() => app.count(`id:git-file-unstaged-${BACKOFF}`) === 0);
+  await says(app, "1 changed file · 0 staged");
+  await app.waitFor("text:From a terminal");
+  // The amend leaves every file as it was: only HEAD moved.
+  await app.host.send("git.outside", { amend: "Reworded in a terminal" });
+  await app.press(`id:git-file-untracked-${JITTER}`);
+  await app.waitFor("text:Reworded in a terminal");
+});
+
+test("the chosen file's diff does not wait for the status read", async () => {
+  using app = await openBox();
+  await app.host.send("git.hold-status");
+  await app.press(`id:git-file-untracked-${JITTER}`);
+  await app.waitUntil(() => app.accessibility("id:git-diff-path")?.name === JITTER);
+  await app.waitFor("id:git-diff-list");
+  await app.host.send("git.release-status");
+});
+
+test("on the phone, going back to the list notices a commit made in a terminal", async () => {
+  using app = await openPhone();
+  await app.press(`id:git-file-untracked-${JITTER}`);
+  await app.waitFor("id:git-diff-list");
+  await app.host.send("git.outside", { commit: [BACKOFF] });
+  await app.press("label:Back to changed files");
+  await app.waitUntil(() => app.count(`id:git-file-unstaged-${BACKOFF}`) === 0);
+  await says(app, "1 changed file · 0 staged");
+});
