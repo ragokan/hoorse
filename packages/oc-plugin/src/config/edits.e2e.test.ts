@@ -20,13 +20,15 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { parse } from "./jsonc";
-import { startSettings } from "./fixtures/service";
+import { sharedSettings, startSettings } from "./fixtures/service";
 import { writeSettings } from "./write";
 import { copyPlugin } from "../delegation-catalog/fixtures/plugin-copy";
 
+const settings = sharedSettings();
+
 test("an unsupported reserved Agent name refuses the whole edit before writing", async () => {
   const source = '{"agents":{"worker":{"description":"before"}}}';
-  await using service = await startSettings(source);
+  await using service = await settings(source);
   const current = await service.call<{ revision: string }>("config.read");
   await expect(
     service.call("config.write", {
@@ -52,7 +54,7 @@ test("an unsupported reserved Agent name refuses the whole edit before writing",
 test("removing an existing reserved Agent key preserves legitimate neighboring keys", async () => {
   const source =
     '{"agents":{"__proto__":{"description":"old"},"constructor":{"description":"keep"},"Human Name/../草🦊":{"description":"also keep"}}}';
-  await using service = await startSettings(source);
+  await using service = await settings(source);
   const current = await service.call<{ revision: string }>("config.read");
   await service.call("config.write", {
     expectedRevision: current.revision,
@@ -66,7 +68,7 @@ test("removing an existing reserved Agent key preserves legitimate neighboring k
 
 test("legitimate reserved-looking and human Agent names survive fresh native catalog loading", async () => {
   const names = ["constructor", "Human Name/../草🦊"];
-  const service = await startSettings("{}");
+  const service = await settings("{}");
   let stored = "";
   try {
     const current = await service.call<{ revision: string }>("config.read");
@@ -202,7 +204,7 @@ test("model, default Agent and MCP edits round-trip while protected config stays
     null,
     2,
   );
-  const service = await startSettings(source);
+  const service = await settings(source);
   try {
     const current = await service.call<{ revision: string }>("config.read");
     const result = await service.call<{ revision: string; applied: "live" | "next_load" }>(
@@ -270,7 +272,7 @@ test("model, default Agent and MCP edits round-trip while protected config stays
 
 test("invalid typed edits leave the global config unchanged", async () => {
   const source = JSON.stringify({ agents: { worker: { description: "before" } } });
-  await using service = await startSettings(source);
+  await using service = await settings(source);
   const current = await service.call<{ revision: string }>("config.read");
   const edits: NonNullable<Parameters<typeof service.call>[1]>[] = [
     { op: "agent.set", id: "worker", agent: { mode: ["primary"] } },
@@ -298,7 +300,7 @@ test("invalid typed edits leave the global config unchanged", async () => {
 }, 30_000);
 
 test("agent.remove reports whether the following native catalog has removed it", async () => {
-  await using service = await startSettings('{"agents":{"worker":{"description":"before"}}}');
+  await using service = await settings('{"agents":{"worker":{"description":"before"}}}');
   const current = await service.call<{ revision: string }>("config.read");
   const result = await service.call<{ applied: string }>("config.write", {
     expectedRevision: current.revision,
@@ -312,9 +314,7 @@ test("agent.remove reports whether the following native catalog has removed it",
 
 test("removing an explore override is live when the built-in agent is restored", async () => {
   const description = "Global explore override";
-  await using service = await startSettings(
-    JSON.stringify({ agents: { explore: { description } } }),
-  );
+  await using service = await settings(JSON.stringify({ agents: { explore: { description } } }));
   const explore = async () =>
     (
       await service.call<{ data: { id: string; description?: string }[] }>("catalog.agent.list")
@@ -334,9 +334,7 @@ test("removing an explore override is live when the built-in agent is restored",
 
 test("removing a global override preserves an agent defined in Markdown", async () => {
   const description = "Global worker override";
-  await using service = await startSettings(
-    JSON.stringify({ agents: { worker: { description } } }),
-  );
+  await using service = await settings(JSON.stringify({ agents: { worker: { description } } }));
   const directory = path.join(path.dirname(service.file), "agents");
   await mkdir(directory, { recursive: true });
   await Bun.write(
@@ -362,7 +360,7 @@ test("removing a global override preserves an agent defined in Markdown", async 
 }, 30_000);
 
 test("a missing global JSONC file has an empty revision and accepts no-op clears", async () => {
-  await using service = await startSettings("{}");
+  await using service = await settings("{}");
   await service.call("config.read");
   await unlink(service.file);
   expect(await service.call("config.read")).toEqual(expect.objectContaining({ revision: "" }));
@@ -384,7 +382,7 @@ test("a missing global JSONC file has an empty revision and accepts no-op clears
 }, 30_000);
 
 test("a dangling global config symlink refuses edits until its target is restored", async () => {
-  const service = await startSettings("{}");
+  const service = await settings("{}");
   const dotfiles = path.join(service.root, "dotfiles");
   const target = path.join(dotfiles, "opencode.jsonc");
   try {
@@ -427,12 +425,13 @@ test("a dangling global config symlink refuses edits until its target is restore
     expect((await stat(target)).mode & 0o777).toBe(0o640);
     expect((await readdir(dotfiles)).sort()).toEqual(["opencode.jsonc"]);
   } finally {
+    await rm(dotfiles, { recursive: true, force: true });
     await service.stop();
   }
 }, 30_000);
 
 test("concurrent global writes refuse the stale contender and malformed files refuse edits", async () => {
-  await using service = await startSettings('{"agents":{"worker":{"description":"before"}}}');
+  await using service = await settings('{"agents":{"worker":{"description":"before"}}}');
   const current = await service.call<{ revision: string }>("config.read");
   const results = await Promise.allSettled(
     ["left", "right"].map((description) =>
@@ -478,7 +477,7 @@ test("concurrent global writes refuse the stale contender and malformed files re
 test("MCP display names persist outside native config and share its stale-write guard", async () => {
   const source =
     '{"mcp":{"servers":{"tools":{"type":"remote","url":"https://example.invalid/mcp","disabled":true}}}}';
-  const service = await startSettings(source);
+  const service = await settings(source);
   interface ConfigView {
     revision: string;
     mcp: Record<string, { displayName?: string; value: Record<string, unknown> }>;
@@ -603,7 +602,7 @@ test("a failed MCP metadata write reports an incomplete save and invalidates eit
 
 test("MCP default and secret edits preserve saved remote URLs", async () => {
   const url = "https://user:URL_SECRET@example.invalid/mcp?token=QUERY_SECRET";
-  await using service = await startSettings(
+  await using service = await settings(
     JSON.stringify({
       mcp: {
         servers: {

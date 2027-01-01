@@ -3,9 +3,10 @@
 // cc-proxy stand-in script to refuse a launch or recover. Neither fake Claude in the repository
 // is shared with `cc-proxy/testing`.
 import { expect } from "bun:test";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startIsolated, until } from "./isolated";
+import { removeSessions, sharedPool } from "../../../test-utils/shared-fixture";
 import type { OpenCodeConfig } from "../../../test-utils/opencode";
 import { isRecord } from "../../shared/record";
 
@@ -63,6 +64,33 @@ ${script}`,
     create(parentID?: string) {
       return service.claudeSession({ title: "Scheduled pool recovery", parentID });
     },
+  };
+}
+/**
+ * `fixture()` on one service that a file's cases share (see sharedPool), for the cases that neither
+ * restart it nor set an option. Each starts with no sessions, no refusal and a fresh Location, and
+ * its `cleanup` hands the service back.
+ */
+export function sharedFixtures() {
+  const shared = sharedPool<Service, never>({
+    start: () => fixture(),
+    close: (service) => service.cleanup(),
+    async reset(service) {
+      await service.recover();
+      await rm(join(service.root, "refusals"), { force: true });
+      await service.reset();
+    },
+    quiesce: (service) => removeSessions(service.client),
+  });
+  return async function sharedFixture(): Promise<Service> {
+    const service = await shared();
+    return {
+      ...service,
+      get client() {
+        return service.client;
+      },
+      cleanup: () => shared.release(service),
+    };
   };
 }
 export async function rows(

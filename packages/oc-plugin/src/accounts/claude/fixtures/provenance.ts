@@ -8,6 +8,7 @@ import { startFakeModel, type ModelTurn } from "../../../../test-utils/opencode-
 import { callTool } from "../../../delegation/fixture-tools";
 import { isRecord, json } from "../../../delegation/values";
 import { PoolChain } from "#aot/src/accounts/claude/claude.schema.js";
+import { removeSessions, sharedPool } from "../../../../test-utils/shared-fixture";
 
 /** Plain serve with automations, a `worker` Agent on the fake model and the fixture `plugin`. */
 function workerOptions(model: ReturnType<typeof startFakeModel>): OpenCodeOptions {
@@ -28,9 +29,11 @@ function workerOptions(model: ReturnType<typeof startFakeModel>): OpenCodeOption
   };
 }
 
+const answers = (text: string): ModelTurn[] => Array.from({ length: 64 }, () => ({ text }));
+
 export async function provenanceFixture() {
-  const turns: ModelTurn[] = Array.from({ length: 64 }, () => ({ text: "Parent finished" }));
-  const worker: ModelTurn[] = Array.from({ length: 64 }, () => ({ text: "Child finished" }));
+  const turns = answers("Parent finished");
+  const worker = answers("Child finished");
   const model = startFakeModel({ turns, scripts: { worker } });
   try {
     const source = await startOpenCode(workerOptions(model));
@@ -42,6 +45,12 @@ export async function provenanceFixture() {
         const cursor = model.requests.filter((request) => request.model === "scripted").length;
         turns[cursor] = { toolCalls: [{ name, args }] };
         return callTool(source.client, sessionID, name, args);
+      },
+      /** The fake model as it started. */
+      resetModel() {
+        model.reset();
+        turns.splice(0, turns.length, ...answers("Parent finished"));
+        worker.splice(0, worker.length, ...answers("Child finished"));
       },
       async close() {
         try {
@@ -55,6 +64,23 @@ export async function provenanceFixture() {
     await model.stop();
     throw error;
   }
+}
+
+/** `provenanceFixture` on one service a file's cases share; `close` hands it back. */
+export function sharedProvenance() {
+  const shared = sharedPool<Awaited<ReturnType<typeof provenanceFixture>>, never>({
+    start: provenanceFixture,
+    close: (fixture) => fixture.close(),
+    async reset(fixture) {
+      fixture.resetModel();
+      await fixture.source.client.location.reload();
+    },
+    quiesce: (fixture) => removeSessions(fixture.source.client),
+  });
+  return async () => {
+    const fixture = await shared();
+    return { ...fixture, close: () => shared.release(fixture) };
+  };
 }
 
 /** Calls this plugin's RPC in the service's own Location. */
