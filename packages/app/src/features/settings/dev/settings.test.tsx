@@ -3,7 +3,7 @@
 //   nsh test src/features/settings/dev/settings.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { isDeviceOptionRejection } from "../../../testing/device-options";
-import { dropdownTriggerHitSlop, RADIUS, resolveIconButtonHitSlop, settingsFieldHitSlop } from "../../../ui";
+import { dropdownTriggerHitSlop, RADIUS, resolveIconButtonHitSlop, settingsFieldHitSlop, THEME_OPTIONS } from "../../../ui";
 
 const ENTRY = "./Entry.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
@@ -115,14 +115,9 @@ test("Appearance: the theme menu lists the presets with separators and switches 
   expect(app.accessibility("id:appearance-theme-trigger")?.label).toBe("Theme: Monokai Pro Darker");
   await app.press("id:appearance-theme-trigger");
   await app.waitFor("id:appearance-theme-option-dark");
-  for (const label of ["Dark", "Monokai Pro", "Monokai Pro Dark", "Monokai Pro Darker", "Monokai Pro Even Darker", "Monokai Pro Darkest"]) {
+  // Every theme, Dark included, is listed with the same mark: its page disc with a centred accent dot.
+  for (const { name, label } of THEME_OPTIONS) {
     expect(app.texts()).toContain(label);
-  }
-  for (const label of ["Monokai Pro Machine", "Monokai Pro Octagon", "Monokai Pro Ristretto", "Monokai Pro Spectrum"]) {
-    expect(app.texts()).not.toContain(label);
-  }
-  // Every theme, Dark included, shows the same mark: its page disc with a centred accent dot.
-  for (const name of ["dark", "monokaiPro", "monokaiProDark", "monokaiDarker", "monokaiEvenDarker", "monokaiDarkest"]) {
     expect(app.shows(`id:theme-swatch-${name}`)).toBe(true);
     expect(app.shows(`id:theme-swatch-dot-${name}`)).toBe(true);
   }

@@ -132,12 +132,11 @@ export function themeColors(theme: AppearanceSettings["theme"]): SemanticColors 
 }
 
 /**
- * A project tile's fill, with the sidebar's colour for its initial. The table's pastels are for dark themes; a light theme
- * deepens each toward its text just enough for the initial to read (4.5 : 1).
+ * A project tile's fill, with the sidebar's colour for its initial: the table's pastel, moved toward the theme's text just
+ * enough for the initial to read (4.5 : 1) where it doesn't yet (most of them in a light theme, stone in Monokai Pro Machine).
  */
-export function identityFill(name: IdentityColorName, colors: Pick<SemanticColors, "surfaceSidebar" | "foreground">, light: boolean): string {
-  const fill = IDENTITY_FOREGROUND_DARK[name];
-  return light ? opaqueStep(colors.surfaceSidebar, fill, colors.foreground, 4.5) : fill;
+export function identityFill(name: IdentityColorName, colors: Pick<SemanticColors, "surfaceSidebar" | "foreground">): string {
+  return opaqueStep(colors.surfaceSidebar, IDENTITY_FOREGROUND_DARK[name], colors.foreground, 4.5);
 }
 
 /** The colour scheme a preset draws in (the store sets it, so native chrome and `dark:` classes follow). */
@@ -228,8 +227,7 @@ export function buildThemeTokens(input: NshThemeInput): ThemeTokens {
   // The dock (the composer, the waiting cards and the notices) is the transcript's column width too.
   tokens["dock-max-width"] = maxWidth;
 
-  const light = themeScheme(settings.theme) === "light";
-  for (const name of IDENTITY_COLOR_NAMES) tokens[`identity-fg-${name}`] = identityFill(name, colors, light);
+  for (const name of IDENTITY_COLOR_NAMES) tokens[`identity-fg-${name}`] = identityFill(name, colors);
   return tokens;
 }
 

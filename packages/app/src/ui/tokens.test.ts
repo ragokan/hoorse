@@ -4,7 +4,7 @@
 import { expect, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS } from "./appearance/settings";
 import { buildThemeTokens } from "./appearance/theme";
-import { contrastRatio, flattenColorOver, oklabLightness, parseHexColor } from "./color";
+import { contrastRatio, flattenColorOver, oklabDistance, oklabLightness, parseHexColor } from "./color";
 import { STATUS_PRESENTATION } from "./controls/status";
 import { FOCUS_RING_COLOR, isThemePreference, THEME_OPTIONS, type ThemePreference } from "./tokens";
 
@@ -71,7 +71,7 @@ const NEUTRAL_TOKENS = [
 
 const NEUTRAL_SURFACES = ["surface0", "surface1", "surface2", "surface3", "surfaceWell"] as const;
 
-// Start-up mixed all six themes' colors while the app loads (about 3 ms on a desktop, more on a phone); a preset mixes
+// Start-up mixed every theme's colors while the app loads (about 3 ms on a desktop, more on a phone); a preset mixes
 // its own the first time something reads them, and keeps them.
 test("a preset's colors are mixed on first read, once", () => {
   for (const option of THEME_OPTIONS) {
@@ -80,21 +80,23 @@ test("a preset's colors are mixed on first read, once", () => {
   }
 });
 
-test("the six dark theme choices, in their order, with their labels", () => {
-  expect(THEME_OPTIONS.map((option) => option.name)).toEqual([
-    "dark",
-    "monokaiPro",
-    "monokaiProDark",
-    "monokaiDarker",
-    "monokaiEvenDarker",
-    "monokaiDarkest",
+test("the dark theme choices, in their order, with their labels", () => {
+  expect(THEME_OPTIONS.map((option) => [option.name, option.label])).toEqual([
+    ["dark", "Dark"],
+    ["openCodeDark", "OpenCode Dark"],
+    ["monokaiPro", "Monokai Pro"],
+    ["monokaiProDark", "Monokai Pro Dark"],
+    ["monokaiDarker", "Monokai Pro Darker"],
+    ["monokaiEvenDarker", "Monokai Pro Even Darker"],
+    ["monokaiDarkest", "Monokai Pro Darkest"],
+    ["monokaiMachine", "Monokai Pro Machine"],
+    ["monokaiOctagon", "Monokai Pro Octagon"],
+    ["monokaiRistretto", "Monokai Pro Ristretto"],
+    ["monokaiSpectrum", "Monokai Pro Spectrum"],
   ]);
   expect(THEME_OPTIONS.map((option) => option.name as string)).not.toContain("obsidian");
   expect(isThemePreference("obsidian")).toBe(false);
-  expect(THEME_OPTIONS.find((option) => option.name === "monokaiProDark")!.label).toBe("Monokai Pro Dark");
   expect(isThemePreference("monokaiProDark")).toBe(true);
-  expect(THEME_OPTIONS.find((option) => option.name === "monokaiDarkest")!.label).toBe("Monokai Pro Darkest");
-  expect(THEME_OPTIONS.find((option) => option.name === "monokaiEvenDarker")!.label).toBe("Monokai Pro Even Darker");
 });
 
 test("Ink & Signal: surfaces and text levels are the text mixed into the page, which the sidebar shares", () => {
@@ -116,7 +118,7 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, w
   expect(darker.surfaceWell).toBe("#121212");
   expect(darker.foreground).toBe("#e7e7e7");
   expect(darker.foregroundSecondary).toBe("#b2b2b2");
-  // The neutral #8a8a8a (Spectrum's dimmed2 #8b888f at the same OKLab lightness, kept as the syntax comment) lifted to AA on surface2.
+  // The neutral #8a8a8a (Spectrum's dimmed #8b888f at the same OKLab lightness, kept as the syntax comment) lifted to AA on surface2.
   expect(darker.foregroundMuted).toBe("#8e8e8e");
   expect(darker.accent).toBe("#fce566");
   expect(darker.accentForeground).toBe("#171717");
@@ -160,6 +162,14 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, w
   }
 });
 
+
+test("the other Monokai filters' pages are their editor theme's own sidebar colour", () => {
+  // `sideBar.background` of Monokai Pro's editor themes (2.0.18): a quarter to black lands on it, as Pro's does.
+  const sidebars = { monokaiPro: "#221f22", monokaiMachine: "#1d2528", monokaiOctagon: "#1e1f2b", monokaiRistretto: "#211c1c", monokaiSpectrum: "#191919" };
+  for (const [name, sidebar] of Object.entries(sidebars)) {
+    expect([name, oklabDistance(byName(name).surface0!, sidebar) < 0.01]).toEqual([name, true]);
+  }
+});
 
 test("Monokai Pro Dark's neutral chrome: neutral text, lines and selected-option tokens; idle is a soft yellow and the accent stays the full yellow", () => {
   const option = THEME_OPTIONS.find((o) => o.name === "monokaiProDark")!;
@@ -442,7 +452,8 @@ test("Idle and Done resolve to different colours in every theme: the glyph, the 
     // Not a lightness nudge of the same grey: idle is a warm yellow (red and green well above blue) while Done is grey.
     const [r, g, b] = rgbChannels(c[key(idle.glyphColor)]!);
     expect([option.name, r! - b! >= 60 && g! - b! >= 50]).toEqual([option.name, true]);
-    expect([option.name, chroma(c[key(done.glyphColor)]!) <= 12]).toEqual([option.name, true]);
+    // Machine's own grey is a little teal: a spread of 13, the others 12 at most.
+    expect([option.name, chroma(c[key(done.glyphColor)]!) <= 13]).toEqual([option.name, true]);
   }
 });
 
@@ -450,11 +461,16 @@ test("the Work count, the Attention row and the machine Swap ring keep the colou
   // They read statusNeutral / statusPillNeutral: idle's old grey in the Monokai themes, the palette's yellow in Dark.
   const expected: Record<string, readonly [string, string]> = {
     dark: ["#fbbf24", "#d9a725"],
+    openCodeDark: ["#b6b6b6", "#9f9f9f"],
     monokaiPro: ["#bbbaba", "#aaaaa9"],
     monokaiProDark: ["#bbbbbb", "#a4a4a4"],
     monokaiDarker: ["#b4b4b4", "#9e9e9e"],
     monokaiEvenDarker: ["#b3afb9", "#9d9aa2"],
     monokaiDarkest: ["#bdb9c3", "#a4a1a9"],
+    monokaiMachine: ["#b2bebd", "#a4b0af"],
+    monokaiOctagon: ["#adb3b6", "#a3a9ad"],
+    monokaiRistretto: ["#bcb1b3", "#ada2a4"],
+    monokaiSpectrum: ["#b5b1ba", "#a4a0a8"],
   };
   for (const [option, c] of THEMES) {
     expect([option.name, c.statusNeutral, c.statusPillNeutral]).toEqual([option.name, ...expected[option.name]!]);
@@ -527,11 +543,16 @@ test("status pill text is the dimmed signal, and meets WCAG AA on the pill in ev
   // pill sits on), kept at AA there: a signal already under 4.5 : 1 is lifted toward the foreground.
   const expected: Record<string, readonly string[]> = {
     dark: ["#47b26b", "#db8880", "#c79650", "#6ba3d9", "#6ba3d9", "#d9a725"],
+    openCodeDark: ["#60b977", "#f17876", "#dd906b", "#7799fd", "#7799fd", "#d1b469"],
     monokaiPro: ["#96c16b", "#fc809e", "#e09d7b", "#6dc1cb", "#6dc1cb", "#d1b770"],
     monokaiProDark: ["#95c06a", "#fd7294", "#dd9470", "#6cc0ca", "#6cc0ca", "#cfb66e"],
     monokaiDarker: ["#6ebc7f", "#fa6d95", "#dd8f5f", "#52b9c8", "#52b9c8", "#cbbd6d"],
     monokaiEvenDarker: ["#6dbc7e", "#fb6791", "#dc8a59", "#52b8c8", "#52b8c8", "#cbbb6d"],
     monokaiDarkest: ["#6dbc7e", "#fc638f", "#dc8855", "#51b8c7", "#51b8c7", "#cabb6d"],
+    monokaiMachine: ["#8fc971", "#fa8895", "#dfa775", "#70bdd4", "#70bdd4", "#cec67a"],
+    monokaiOctagon: ["#a4bd5b", "#f88292", "#de9d75", "#8ab7a7", "#8ab7a7", "#cdb575"],
+    monokaiRistretto: ["#9abe6c", "#fb7b92", "#dc9683", "#78beb3", "#78beb3", "#cdad71"],
+    monokaiSpectrum: ["#6ebc7f", "#fa729a", "#de9267", "#53b9c8", "#53b9c8", "#ccbd6f"],
   };
   for (const [option, colors] of THEMES) {
     expect(variants.slice(0, 6).map(([text]) => colors[text])).toEqual(expected[option.name]);
@@ -574,7 +595,7 @@ test("tree indent guides draw at one weight on every tree surface", () => {
   }
 });
 
-test("each theme's syntax group carries its palette's Monokai Pro code colours", () => {
+test("each theme's syntax group carries its palette's code colours", () => {
   const spectrum = {
     comment: { color: "#8b888f", font_style: "italic" },
     keyword: { color: "#fc618d" },
@@ -602,8 +623,31 @@ test("each theme's syntax group carries its palette's Monokai Pro code colours",
     attribute: { color: "#db932e", font_style: "italic" },
     type: { color: "#5caaf6" },
   };
+  // Keyword, string, number, title, attribute and type, then the comment.
+  const code = (keyword: string, string: string, number: string, title: string, attribute: string, type: string, comment: string): typeof dark => ({
+    comment: { color: comment, font_style: "italic" },
+    keyword: { color: keyword },
+    string: { color: string },
+    number: { color: number },
+    title: { color: title },
+    attribute: { color: attribute, font_style: "italic" },
+    type: { color: type },
+  });
   // Hoorse's presets; a Trustme build's own (src/trustme/) is checked by src/trustme/theme.test.ts.
-  const expected: Record<Exclude<ThemePreference, "trustme" | "trustmeLight">, typeof dark> = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
+  const expected: Record<Exclude<ThemePreference, "trustme" | "trustmeLight">, typeof dark> = {
+    dark,
+    // The OpenCode app's own code colours, not the Monokai mapping: keywords and functions are its pink, strings its green.
+    openCodeDark: code("#f799c6", "#96e3a6", "#93e9f6", "#f799c6", "#ffc1a4", "#9e99f7", "#aeaeae"),
+    monokaiPro: pro,
+    monokaiProDark: pro,
+    monokaiDarker: spectrum,
+    monokaiEvenDarker: spectrum,
+    monokaiDarkest: spectrum,
+    monokaiMachine: code("#ff6d7e", "#ffed72", "#baa0f8", "#a2e57b", "#ffb270", "#7cd5f1", "#8b9798"),
+    monokaiOctagon: code("#ff657a", "#ffd76d", "#c39ac9", "#bad761", "#ff9b5e", "#9cd1bb", "#888d94"),
+    monokaiRistretto: code("#fd6883", "#f9cc6c", "#a8a9eb", "#adda78", "#f38d70", "#85dacc", "#948a8b"),
+    monokaiSpectrum: spectrum,
+  };
   for (const option of THEME_OPTIONS) {
     if (option.name === "trustme" || option.name === "trustmeLight") continue;
     const want = expected[option.name];
@@ -636,15 +680,20 @@ test("destructive text is a lighter text-only red meeting AA on every surface er
   // deep fill red (#c64f43, 2.76-3.95 : 1) and Pro's on surface2/surface3 read at AA without touching button fills.
   const expected: Record<string, string> = {
     dark: "#d28077",
+    openCodeDark: "#e0767e",
     monokaiPro: "#da8e85",
     monokaiProDark: "#d8847b",
     monokaiDarker: "#d8847b",
     monokaiEvenDarker: "#d8847b",
     monokaiDarkest: "#d8847b",
+    monokaiMachine: "#da938a",
+    monokaiOctagon: "#d88c83",
+    monokaiRistretto: "#d9867d",
+    monokaiSpectrum: "#d8847b",
   };
   for (const [option, c] of THEMES) {
     expect([option.name, c.destructiveText]).toEqual([option.name, expected[option.name]]);
-    expect(c.destructive).toBe(option.name === "dark" ? "#c64f43" : "#d8847b");
+    expect(c.destructive).toBe(option.name === "dark" ? "#c64f43" : option.name === "openCodeDark" ? "#d92e3c" : "#d8847b");
     for (const surface of [c.surface0, c.surface1, c.surface2, c.surface3, c.surfaceSidebar, c.surfaceWell]) {
       expect([option.name, surface, contrastRatio(c.destructiveText!, surface!) >= 4.5]).toEqual([option.name, surface, true]);
     }
@@ -676,11 +725,16 @@ test("danger text (diff deletions, diff counts and error rows) meets AA on surfa
 test("the bolder usage orange is a deeper, more saturated orange than the warning, and its text keeps at least the warning's contrast everywhere text sits", () => {
   const expected: Record<string, readonly [string, string]> = {
     dark: ["#f27610", "#f5850c"],
+    openCodeDark: ["#ff7c2a", "#ffa80c"],
     monokaiPro: ["#fe7824", "#ff9a11"],
     monokaiProDark: ["#fe7824", "#ff9a11"],
     monokaiDarker: ["#fe761d", "#fe9510"],
     monokaiEvenDarker: ["#fe761d", "#fe9510"],
     monokaiDarkest: ["#fe761d", "#fe9510"],
+    monokaiMachine: ["#ff8127", "#ffb502"],
+    monokaiOctagon: ["#ff7921", "#ff9e0e"],
+    monokaiRistretto: ["#fb7427", "#fc8c1a"],
+    monokaiSpectrum: ["#fe761d", "#fe9510"],
   };
   for (const [option, c] of THEMES) {
     expect([option.name, c.statusWarningStrong, c.statusWarningStrongText]).toEqual([option.name, ...expected[option.name]!]);

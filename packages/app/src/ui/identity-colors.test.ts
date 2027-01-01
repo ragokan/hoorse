@@ -1,9 +1,10 @@
 // The shared identity palette (hosts and projects): 24 colours, the original ten unchanged, each tile's initial at
-// WCAG AA on all six dark themes, and every pair that involves an added colour (and every grid neighbour) at
+// WCAG AA on every theme, and every pair that involves an added colour (and every grid neighbour) at
 // least 0.08 OKLab ΔE apart.
 //   nsh test src/ui/identity-colors.test.ts
 import { expect, test } from "nsh/test";
 import { HOST_IDENTITY_COLOR_NAMES } from "../core/hosts/appearance";
+import { identityFill } from "./appearance/theme";
 import { contrastRatio, oklabDistance } from "./color";
 import { DEFAULT_IDENTITY_COLOR_NAMES, IDENTITY_COLOR_NAMES, IDENTITY_FOREGROUND_DARK, THEME_OPTIONS } from "./tokens";
 
@@ -40,13 +41,13 @@ test("the original ten names keep their exact colours", () => {
   }
 });
 
-test("every initial is ≥ 4.5:1 on its tile in all six dark themes", () => {
+test("every initial is ≥ 4.5:1 on its tile in every theme", () => {
   const failures: string[] = [];
   for (const theme of THEME_OPTIONS) {
     // The generated icon's letter is surface-sidebar (ProjectIcon's UiText colour).
     const letter = theme.colors.surfaceSidebar;
     for (const name of names) {
-      const ratio = contrastRatio(letter, IDENTITY_FOREGROUND_DARK[name]);
+      const ratio = contrastRatio(letter, identityFill(name, theme.colors));
       if (ratio < 4.5) failures.push(`${theme.name} ${name} ${ratio.toFixed(2)}:1`);
     }
   }

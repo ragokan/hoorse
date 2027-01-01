@@ -3,7 +3,7 @@ import { cleanup, type JSX } from "nsh";
 import { ResultMarkSlot } from "../../app";
 import { type HostStore, projectColorName, projectIdentityKey } from "../../core";
 import { appearanceSettings, deriveIdentityColorName, ProjectIcon, type StatusBucket, StatusIndicator } from "../../ui";
-import { identityFill, themeColors, themeScheme } from "../../ui/appearance/theme";
+import { identityFill, themeColors } from "../../ui/appearance/theme";
 import { opaqueStep } from "../../ui/color";
 import type { SemanticColors } from "../../ui/tokens";
 import { AgentFace } from "./face";
@@ -29,12 +29,12 @@ export function agentPicture(agent: Pictured): string | undefined {
  * A face's body: the colour picked for the agent, else its name's identity colour. Only a colour too close to the page is
  * mixed toward the text: a filled body to 2 : 1 (its features carry the state), Done's thin outline to 3 : 1.
  */
-export function faceBody(agent: Pictured, state: StatusBucket, colors: SemanticColors, light: boolean): string {
+export function faceBody(agent: Pictured, state: StatusBucket, colors: SemanticColors): string {
   const picked = agent.icon?.color;
   const own =
     picked && /^#[0-9a-f]{6}$/i.test(picked)
       ? picked
-      : identityFill(projectColorName(picked) ?? deriveIdentityColorName(projectIdentityKey(agent.name)), colors, light);
+      : identityFill(projectColorName(picked) ?? deriveIdentityColorName(projectIdentityKey(agent.name)), colors);
   return opaqueStep(colors.surface2, own, colors.foreground, state === "done" ? 3 : 2);
 }
 
@@ -46,7 +46,7 @@ function Face(props: { agent: Pictured; size: number; state?: StatusBucket }) {
     <AgentFace
       state={state()}
       label={props.state && agentStateLabel(props.state)}
-      color={faceBody(props.agent, state(), colors(), themeScheme(theme()) === "light")}
+      color={faceBody(props.agent, state(), colors())}
       laptop={colors().foregroundMuted}
       size={props.size}
     />

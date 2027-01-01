@@ -137,7 +137,7 @@ export const trustme: TrustmeBuild | null = {
     text: "#1f2023",
     dimmed: "#5f6165",
     lines: "strong",
-    syntaxComment: "#525458",
+    syntax: { comment: "#525458" },
     red: "#962019",
     orange: "#7f3d0a",
     yellow: "#6a5100",

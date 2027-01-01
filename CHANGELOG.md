@@ -4,6 +4,7 @@ What each version changed, newest first.
 
 ## 0.1.14 (2027-01-01)
 
+- **Five more themes** in Settings › Appearance: OpenCode Dark, with the OpenCode app's colours, and Monokai Pro Machine, Octagon, Ristretto and Spectrum.
 - **Chats open at the bottom after a restart:** where you had scrolled to is no longer saved on the device. Switching between chats and Refresh (Cmd+R) still bring you back to where you were.
 
 ## 0.1.13 (2027-01-01)

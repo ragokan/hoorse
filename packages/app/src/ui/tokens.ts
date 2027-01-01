@@ -2,8 +2,8 @@
 //
 // Ink & Signal (mockup 01): every surface, line, text level and status colour of a theme is mixed from its
 // palette (`InkPalette`), once, the first time a preset's colors are read (`THEME_OPTIONS`): nothing is computed while rendering.
-// The Monokai palettes are the filters' own; Hoorse Dark has no Monokai palette, so its inputs are its own surface,
-// text and status-dot colours. The colour maths is src/ui/color.ts.
+// The Monokai palettes are the filters' own; Hoorse Dark and OpenCode Dark have no Monokai palette, so their inputs
+// are their own surface, text and status colours. The colour maths is src/ui/color.ts.
 
 import { type IdentityColorName } from "../core/model/identity-colors";
 import { contrastRatio, flattenColorOver, hexColorWithAlpha, opaqueStep, translucentStep } from "./color";
@@ -21,11 +21,7 @@ export const baseColors = {
 interface MonokaiPalette {
   background: string;
   text: string;
-  dimmed1: string;
-  dimmed2: string;
-  dimmed3: string;
-  dimmed4: string;
-  dimmed5: string;
+  dimmed: string;
   red: string;
   orange: string;
   yellow: string;
@@ -37,11 +33,7 @@ interface MonokaiPalette {
 const spectrum: MonokaiPalette = {
   background: "#222222",
   text: "#f7f1ff",
-  dimmed1: "#bab6c0",
-  dimmed2: "#8b888f",
-  dimmed3: "#69676c",
-  dimmed4: "#525053",
-  dimmed5: "#363537",
+  dimmed: "#8b888f",
   red: "#fc618d",
   orange: "#fd9353",
   yellow: "#fce566",
@@ -53,17 +45,50 @@ const spectrum: MonokaiPalette = {
 const proPalette: MonokaiPalette = {
   background: "#2d2a2e",
   text: "#fcfcfa",
-  dimmed1: "#c1c0c0",
-  dimmed2: "#939293",
-  dimmed3: "#727072",
-  dimmed4: "#5b595c",
-  dimmed5: "#403e41",
+  dimmed: "#939293",
   red: "#ff6188",
   orange: "#fc9867",
   yellow: "#ffd866",
   green: "#a9dc76",
   cyan: "#78dce8",
   purple: "#ab9df2",
+};
+
+// The other dark filters, as Monokai Pro's own editor theme (2.0.18) has them.
+const machinePalette: MonokaiPalette = {
+  background: "#273136",
+  text: "#f2fffc",
+  dimmed: "#8b9798",
+  red: "#ff6d7e",
+  orange: "#ffb270",
+  yellow: "#ffed72",
+  green: "#a2e57b",
+  cyan: "#7cd5f1",
+  purple: "#baa0f8",
+};
+
+const octagonPalette: MonokaiPalette = {
+  background: "#282a3a",
+  text: "#eaf2f1",
+  dimmed: "#888d94",
+  red: "#ff657a",
+  orange: "#ff9b5e",
+  yellow: "#ffd76d",
+  green: "#bad761",
+  cyan: "#9cd1bb",
+  purple: "#c39ac9",
+};
+
+const ristrettoPalette: MonokaiPalette = {
+  background: "#2c2525",
+  text: "#fff1f3",
+  dimmed: "#948a8b",
+  red: "#fd6883",
+  orange: "#f38d70",
+  yellow: "#f9cc6c",
+  green: "#adda78",
+  cyan: "#85dacc",
+  purple: "#a8a9eb",
 };
 
 const darkerPalette: MonokaiPalette = {
@@ -85,6 +110,10 @@ const MONOKAI_PALETTES = {
   // Hoorse's Even Darker (the owner's Warp theme): Spectrum on #1b1b1b.
   evenDarker: { ...spectrum, background: "#1b1b1b" },
   darkest: { ...spectrum, background: "#191919" },
+  machine: machinePalette,
+  octagon: octagonPalette,
+  ristretto: ristrettoPalette,
+  spectrum,
 } satisfies Record<string, MonokaiPalette>;
 
 /** Mixes two `#rrggbb` colors channel by channel in sRGB (CSS `color-mix(in srgb, …)`); `amount` 0 is `from`, 1 is `to`. */
@@ -124,10 +153,10 @@ export interface InkPalette {
   /** The fill of a destructive confirmation's button. */
   destructive: string;
   /**
-   * The syntax comment's colour when it differs from `dimmed` (Darker keeps Spectrum's #8b888f comment while its
-   * muted text input is neutral #8a8a8a); without it comments use `dimmed`.
+   * Code colours that are not the Monokai mapping's (`buildInkColors`): OpenCode Dark's are all its own, and Darker
+   * keeps Spectrum's #8b888f comment while its muted text input is neutral #8a8a8a.
    */
-  syntaxComment?: string;
+  syntax?: Partial<Record<keyof SyntaxColors, string>>;
   /**
    * When set (the Monokai themes), the idle status, its dot and pill use this soft yellow (`idleYellow`) instead of the
    * palette's yellow, so idle reads as resting next to the saturated warning orange and stays apart from Done's grey;
@@ -350,13 +379,13 @@ export function buildInkColors(ink: InkPalette) {
     // lines or storage-type keywords, so a diff's added lines take string (yellow), its removed lines keep NSH's
     // built-in red, and word operators follow keyword when `operator` is unset.
     syntax: {
-      comment: { color: ink.syntaxComment ?? ink.dimmed, font_style: "italic" as const },
-      keyword: { color: ink.red },
-      string: { color: ink.yellow },
-      number: { color: ink.purple },
-      title: { color: ink.green },
-      attribute: { color: ink.orange, font_style: "italic" as const },
-      type: { color: ink.cyan },
+      comment: { color: ink.syntax?.comment ?? ink.dimmed, font_style: "italic" as const },
+      keyword: { color: ink.syntax?.keyword ?? ink.red },
+      string: { color: ink.syntax?.string ?? ink.yellow },
+      number: { color: ink.syntax?.number ?? ink.purple },
+      title: { color: ink.syntax?.title ?? ink.green },
+      attribute: { color: ink.syntax?.attribute ?? ink.orange, font_style: "italic" as const },
+      type: { color: ink.syntax?.type ?? ink.cyan },
     },
   };
 }
@@ -379,7 +408,7 @@ function monokaiInk(palette: MonokaiPalette): InkPalette {
   return {
     background,
     text: palette.text,
-    dimmed: palette.dimmed2,
+    dimmed: palette.dimmed,
     red: palette.red,
     orange: palette.orange,
     yellow: palette.yellow,
@@ -444,7 +473,7 @@ const proDarkInk: InkPalette = {
 const darkerInk: InkPalette = {
   ...monokaiInk(MONOKAI_PALETTES.darker),
   dimmed: "#8a8a8a",
-  syntaxComment: MONOKAI_PALETTES.darker.dimmed2,
+  syntax: { comment: MONOKAI_PALETTES.darker.dimmed },
   idleSignal: idleYellow(MONOKAI_PALETTES.darker),
   neutralSignal: mixColor(MONOKAI_PALETTES.darker.background, MONOKAI_PALETTES.darker.text, 0.7),
   neutralSelection: true,
@@ -462,15 +491,52 @@ const darkestInk: InkPalette = {
   neutralSignal: mixColor(MONOKAI_PALETTES.darkest.background, MONOKAI_PALETTES.darkest.text, 0.74),
 };
 
+/**
+ * OpenCode Dark: the dark side of the OpenCode app's own theme (its `oc-2.json`): neutral greys on #161616, its state
+ * colours as the signals, its blue as the accent, and its code colours. Chrome is neutral there, so selection and the
+ * counts are too. Its faint text (#808080) is the muted tone, lifted to AA like every theme's.
+ */
+const openCodeInk: InkPalette = {
+  background: "#161616",
+  text: "#fafafa",
+  dimmed: "#808080",
+  red: "#f17471",
+  orange: "#ffa478",
+  yellow: "#f2cf76",
+  green: "#6bd586",
+  cyan: "#7698fd",
+  purple: "#9e99f7",
+  accent: "#3b5cf6",
+  accentBright: "#a2bcff",
+  accentForeground: "#ffffff",
+  destructive: "#d92e3c",
+  syntax: {
+    comment: "#aeaeae",
+    keyword: "#f799c6",
+    string: "#96e3a6",
+    number: "#93e9f6",
+    title: "#f799c6",
+    attribute: "#ffc1a4",
+    type: "#9e99f7",
+  },
+  neutralSignal: mixColor("#161616", "#fafafa", 0.7),
+  neutralSelection: true,
+};
+
 export type ThemePreference =
   | "trustme"
   | "trustmeLight"
   | "dark"
+  | "openCodeDark"
   | "monokaiPro"
   | "monokaiProDark"
   | "monokaiDarker"
   | "monokaiEvenDarker"
-  | "monokaiDarkest";
+  | "monokaiDarkest"
+  | "monokaiMachine"
+  | "monokaiOctagon"
+  | "monokaiRistretto"
+  | "monokaiSpectrum";
 
 export interface ThemeOption {
   name: ThemePreference;
@@ -511,11 +577,16 @@ export const THEME_OPTIONS: readonly ThemeOption[] = trustme
     ]
   : [
       preset("dark", "Dark", "primary", hoorseDarkInk),
+      preset("openCodeDark", "OpenCode Dark", "primary", openCodeInk),
       preset("monokaiPro", "Monokai Pro", "variant", proInk),
       preset("monokaiProDark", "Monokai Pro Dark", "variant", proDarkInk),
       preset("monokaiDarker", "Monokai Pro Darker", "variant", darkerInk),
       preset("monokaiEvenDarker", "Monokai Pro Even Darker", "variant", evenDarkerInk),
       preset("monokaiDarkest", "Monokai Pro Darkest", "variant", darkestInk),
+      preset("monokaiMachine", "Monokai Pro Machine", "variant", textChromeInk(MONOKAI_PALETTES.machine)),
+      preset("monokaiOctagon", "Monokai Pro Octagon", "variant", textChromeInk(MONOKAI_PALETTES.octagon)),
+      preset("monokaiRistretto", "Monokai Pro Ristretto", "variant", textChromeInk(MONOKAI_PALETTES.ristretto)),
+      preset("monokaiSpectrum", "Monokai Pro Spectrum", "variant", textChromeInk(MONOKAI_PALETTES.spectrum)),
     ];
 
 /** New installs and invalid saved choices. */
