@@ -402,6 +402,12 @@ bun test --isolate ./test-utils/opencode.test.ts
 
 Do not change the tested version to work around a failing test.
 
+### Stand-in programs
+
+macOS checks a newly written script or binary the first time it runs: 70-170 ms each, one at a time on the whole
+Mac. A suite that writes its stand-ins anew for every case spends most of its time there. Write each once and
+hard-link it into the case's folder ([update-host.ts](../trustme/install/test/update-host.ts)).
+
 ### Fake model
 
 `startFakeModel()` from [test-utils/opencode-model.ts](../test-utils/opencode-model.ts) serves
@@ -596,6 +602,12 @@ later run with the same key reuses it instead of running the job; a failure on t
 So a rerun of a commit runs only what failed, a commit that changed only the server runs only the
 jobs that read the server, and a documentation commit after a green one runs only `format` (Bun's
 formatter checks Markdown). `--force` ignores the recorded passes and failures.
+
+Hoorse's own version number is no input. A release commit changes it in six `package.json` files, `bun.lock` and
+`nsh.json`, which every job reads, so each release used to run every test and compile every crate again. The job keys leave
+it out of the root files, the app's test and stage keys out of everything (`withoutOwnVersion` in `scripts/test-cache.ts`), and
+the protocol validators' digest and the Rust target's name leave it out too. A package's own manifest still counts for the jobs that
+test that package. Keep it that way when you add a key.
 
 A failed job records what it has left under the same key, and the next run on those inputs repeats
 only that: a step that passed does not run again. A Bun suite runs again on the files its JUnit

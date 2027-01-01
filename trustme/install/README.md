@@ -183,7 +183,8 @@ computers off it pulls nothing and says why.
 
 Fakes live in `trustme/install/test/fakes/`: a `launchctl` and CI `bun` executable (state under
 `FAKE_LAUNCHCTL_DIR`), a fake Trustme daemon, a fake OpenCode
-instance and a fake `smolvm` (`smolvm.ts`). Each script's `*.test.ts` runs against those fakes; run only
+instance and a fake `smolvm` (`smolvm.ts`). Each script's `*.test.ts` runs against those fakes; `update.sh`
+has three (`update-*.test.ts`) on one made-up host, [test/update-host.ts](test/update-host.ts). Run only
 these files (not the full suite):
 
 ```

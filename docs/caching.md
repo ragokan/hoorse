@@ -59,7 +59,7 @@ cases all skipped does not pass. The NSH app's tests run under `nsh test` in `pa
 A cold Rust target costs the app's tests most of their wall time. The crates `nsh check` and `nsh test`
 build (`.nsh/rust`), and again those of `native/harness`, are about 1,000 compiles: 10 minutes and
 4,100 CPU-seconds on a Mac at utility QoS. Any new target directory is cold: a new target key (the key
-hashes every `nsh.json`, so a font-weight edit makes one), another `rb.sh` slot, a new host. A target of an
+hashes every `nsh.json` without its version and build number, so a font-weight edit makes one and a release does not), another `rb.sh` slot, a new host. A target of an
 unchanged key is warm: in a new checkout it recompiles only the path crates (`hoorse-crypto` and the other
 native crates, 11 compiles, 12 s), and the runner is ready in 3 s.
 
