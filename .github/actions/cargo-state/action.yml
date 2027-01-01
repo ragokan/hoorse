@@ -11,7 +11,7 @@ inputs:
   name:
     description: >-
       Whose entry: `app` (the headless runner), `check` (what the checks compile), `harness`
-      (packages/app/native/harness is an NSH app with a runner of its own) or `android` (the device tests' app).
+      (packages/app/native/harness is an NSH app with a runner of its own).
     default: app
   lookup-only:
     description: '"true" only tells whether the entry is there.'

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the Android device tests on the GitHub-hosted Linux emulator (the CI android-device job).
-# The emulator is already booted and adb reaches it. ws-backpressure.device.test.ts needs the fixture
+# The Android device set, on an emulator that is already booted (rb.sh runs it on the host with the emulator). Run it for a
+# release, and after a change to what it covers: GitHub's CI runs no device tests. ws-backpressure.device.test.ts needs the fixture
 # servers of ws-fixture-servers.sh.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

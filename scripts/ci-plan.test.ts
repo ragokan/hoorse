@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JOBS, reads } from "./ci-local";
-import { GITHUB_JOBS, plan } from "./ci-plan";
+import { GITHUB_JOBS, newestPassed, plan } from "./ci-plan";
 
 const root = join(import.meta.dir, "..");
 const tracked = new Set(
@@ -22,6 +22,17 @@ test("every GitHub job names gate jobs that read paths", () => {
   for (const jobs of Object.values(GITHUB_JOBS))
     for (const name of jobs)
       expect(Array.isArray(JOBS.find((job) => job.name === name)?.inputs)).toBe(true);
+});
+
+test("a push is compared with the newest commit below it that passed, its own included", () => {
+  const history = ["d", "c", "b", "a"];
+  expect(newestPassed(history, new Set(["a", "b", "elsewhere"]))).toBe("b");
+  expect(newestPassed(history, new Set(["a", "d"]))).toBe("d");
+  expect(newestPassed(history, new Set(["elsewhere"]))).toBeUndefined();
+});
+
+planTest("nothing changed since the commit that passed: no job runs", () => {
+  expect(of()).toEqual({ plugin: false, app: false });
 });
 
 planTest("a change nothing in a GitHub job reads leaves both jobs out", () => {

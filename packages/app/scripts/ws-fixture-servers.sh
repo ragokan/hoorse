@@ -1,4 +1,4 @@
-# Sourced by ws-backpressure.sh and ci-android-device.sh: starts the two loopback WebSocket fixture servers
+# Sourced by ws-backpressure.sh and device-set-android.sh: starts the two loopback WebSocket fixture servers
 # (hosts/ws-backpressure.device.test.ts dials them), forwards their ports to "$device" through adb reverse, and stops
 # servers and forwards when the script exits. Needs $here, $adb and $device.
 logs=$(mktemp -d "${TMPDIR:-/tmp}/hoorse-ws-probe.XXXXXX")

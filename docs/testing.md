@@ -468,13 +468,14 @@ The oc-plugin and app jobs build against the private cc-proxy git dependency: oc
 hard-fails without it. They clone it through a read-only deploy-key secret
 (`CC_PROXY_DEPLOY_KEY`) over an SSH host alias
 (`scripts/ci-private-deps.sh`); `deps-access` probes with the key when it exists and anonymously
-otherwise, so forks and outside PRs skip those jobs with a notice and the run succeeds. On a pull
-request, `plan` (`scripts/ci-plan.ts`) leaves out the jobs the diff cannot reach: the gate's own
+otherwise, so forks and outside PRs skip those jobs with a notice and the run succeeds.
+`plan` (`scripts/ci-plan.ts`) leaves out the jobs nothing changed for. It compares a pull request with its base, and a
+push with the newest commit at or below it that this workflow passed on a push, whatever its branch, so a branch merged by
+fast-forward runs nothing twice. A job runs when the diff reaches it: the gate's own
 inputs for them (`JOBS`: the app reads protocol, client, the oc-plugin files the protocol imports and the app; the plugin reads oc-plugin),
 the files their code imports outside those paths, root files, the workflow and the files it runs by path. A
-server-only or docs-only pull request runs only the scrub guard. Any other event (a push to main,
-`beta/**`, `release/**` or `wp/**`, a manual run) and any failure to plan runs everything, which is what
-catches what the graph misses. A skipped matrix job reports under its unexpanded name, so branch protection
+server-only or docs-only change runs only the scrub guard. A manual run, a push with no passed commit below it and any
+failure to plan run everything. A skipped matrix job reports under its unexpanded name, so branch protection
 requires `CI result` (it fails on a failed or cancelled job and passes the skipped ones) and `Scrub guard`, not
 the shards.
 
@@ -483,15 +484,13 @@ to 20 Linux runners within seconds. It gives macOS runners when it has some: run
 15 minutes for each, and five were cancelled without ever getting one. The local gate runs the same tests on macOS, and a
 release is gated there. The jobs:
 
-| Job                | What it runs                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| oc-plugin tests    | Six shards of `bun run test` (its private home), balanced by `packages/oc-plugin/ci-timings/plugin.json`; typecheck and lint in shard 1                      |
-| App check + build  | `nsh check`, `cargo check` of the crates' macOS and iOS code (Rust alone, so Linux compiles it), a release bundle, the script tests                          |
-| App test runner    | Builds the headless runner the sweep shares, when no cache holds it                                                                                          |
-| App headless sweep | Eight shards, balanced by `test-headless-times.json`, after the runner; they leave out `native/harness/`                                                     |
-| App native harness | The four `native/harness` files: an NSH app of its own, with a runner of its own                                                                             |
-| Android device     | The emulator tests; experimental, so `CI result` does not wait for them                                                                                      |
-| iOS simulator      | Only by hand (Run workflow): it needs an iOS 27 SDK, which GitHub's macOS images do not have yet. Also runs the `*.screens.test.*` set, on "Hoorse NSH iPad" |
+| Job                | What it runs                                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| oc-plugin tests    | Six shards of `bun run test` (its private home), balanced by `packages/oc-plugin/ci-timings/plugin.json`; typecheck and lint in shard 1 |
+| App check + build  | `nsh check`, `cargo check` of the crates' macOS and iOS code (Rust alone, so Linux compiles it), a release bundle, the script tests     |
+| App test runner    | Builds the headless runner the sweep shares, when no cache holds it                                                                     |
+| App headless sweep | Eight shards, balanced by `test-headless-times.json`, after the runner; they leave out `native/harness/`                                |
+| App native harness | The four `native/harness` files: an NSH app of its own, with a runner of its own                                                        |
 
 Refresh `plugin.json` from `~/.local/state/hoorse-ci/timings/plugin-*.json` (per-file milliseconds from the gate's
 `--timings` tables) and `test-headless-times.json` with `test-headless.mjs --record-times <log>`, from the eight shards'
@@ -512,9 +511,9 @@ NSH release tarball is keyed by `nsh-install`, which pins its SHA-256. The other
 share are local actions beside `setup-bun`: `app-setup` (all an app job needs), `rust-toolchain`, `cargo-state` (the Cargo
 entries below) and `install-dependencies`, which takes the deploy key as an input because a composite action cannot read secrets.
 A repository has 10 GB of cache and GitHub evicts the oldest entry, so cache only what takes longer to make than to
-restore: the Android SDK and emulator images (4.5 GB) install in under two minutes and are not cached.
+restore.
 
-The **Cargo state** is one entry per kind of build (`app`, `check`, `harness`, `android`): the Cargo registry and git checkouts, NSH's
+The **Cargo state** is one entry per kind of build (`app`, `check`, `harness`): the Cargo registry and git checkouts, NSH's
 home, the workspaces NSH generates and the target dir, all from one job. An entry that mixes parts saved by different jobs
 at different times is cold: cargo recompiles whatever is older than its sources. The key hashes the crates' sources and
 `nsh.json` without its version and build number, and falls back to the newest entry of the same Rust and NSH.

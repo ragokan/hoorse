@@ -1,20 +1,20 @@
 name: CI
 
 # GitHub-hosted CI for Hoorse. Rules:
-# - GitHub-hosted runners only (ubuntu-latest / macos-15, arm64); never self-hosted.
+# - GitHub-hosted runners only (ubuntu-latest); never self-hosted.
 # - No pull_request_target. The only secret is CC_PROXY_DEPLOY_KEY: a read-only deploy key
 #   for the private cc-proxy git dependency that packages/oc-plugin pins (never printed).
 #   Everything else runs with `contents: read`.
 # - Every action is pinned by its full commit SHA, the local ones under .github/actions too:
 #   setup-bun (oven-sh/setup-bun at the Bun in scripts/bun-version.txt, and the Bun install cache),
-#   nsh-install, rust-toolchain, cargo-state (the macOS app jobs' Cargo entry) and install-dependencies (the deploy key
+#   nsh-install, rust-toolchain, cargo-state (the app jobs' Cargo entry) and install-dependencies (the deploy key
 #   and `bun install`). A composite action cannot read secrets, so install-dependencies takes the deploy key as an input.
 #
 # `scrub-guard` is the first job and gates every other job: it runs gitleaks and the old
 # personal-infrastructure pattern check (.githooks/scrub-patterns.txt) over the pushed range.
 #
-# `plan` leaves out the plugin and app jobs a pull request's diff cannot reach (scripts/ci-plan.ts); every
-# other event runs them. `result` is the one check to require: it passes when every job passed or was left out.
+# `plan` leaves out the plugin and app jobs that nothing changed for (scripts/ci-plan.ts): since a pull request's base, or
+# since the newest commit GitHub passed below a push. A manual run runs them all. `result` is the one check to require: it passes when every job passed or was left out.
 #
 # Root `bun install --frozen-lockfile` hard-fails without cc-proxy: packages/oc-plugin
 # depends on it, and packages/protocol (in the app's graph) and the daemon import
@@ -34,15 +34,14 @@ name: CI
 #
 # Caching (details in docs/testing.md#ci): the Bun install cache and the NSH v0.12.0 (7b4d3a7)
 # tarball save from every run (small, content-keyed). The Cargo state (the registry
-# and git checkouts, NSH's home and the cargo target dir, as one entry) and the
-# Android SDK/AVD save only on push - never from PRs - to protect the 10 GB per-repo
-# quota; PRs restore the newest push cache. Only the app check saves the Cargo state,
+# and git checkouts, NSH's home and the cargo target dir, as one entry) saves only on
+# push - never from PRs - to protect the 10 GB per-repo quota; PRs restore the newest push cache. Only the app check saves the Cargo state,
 # after it has built every runner, so its three parts always come from one job. No
 # cache holds secrets: deploy keys live in ~/.ssh, outside every cached path. sccache was
 # rejected for the target dir: NSH drives cargo itself and its build-script/incremental
 # outputs are exactly what a warm target cache preserves, which sccache does not cache.
 #
-# Packaging and signing stay local and are never part of CI.
+# Packaging, signing and the device tests (emulator and simulator) stay local and are never part of CI.
 
 on:
   push:
@@ -134,24 +133,29 @@ jobs:
             echo "::notice::the plugin and app jobs need ragokan/cc-proxy; without its deploy-key secret (forks, outside PRs) they stay skipped on GitHub and run locally via bun scripts/ci-local.ts"
           fi
 
-  # Which of the plugin and app jobs a pull request can affect, by the inputs the local gate keys its jobs
-  # on (scripts/ci-plan.ts). Every other event, and any failure to plan, runs both.
+  # Which of the plugin and app jobs a change can affect, by the inputs the local gate keys its jobs on
+  # (scripts/ci-plan.ts). A manual run, and any failure to plan, runs both.
   plan:
     name: Plan
     needs: scrub-guard
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the earlier runs of this workflow
     outputs:
       plugin: ${{ steps.plan.outputs.plugin }}
       app: ${{ steps.plan.outputs.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-bun
       - name: Plan
         id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci-plan.ts | tee -a "$GITHUB_OUTPUT"
 
   # Linux runners start within seconds and up to 20 run at once; macOS ones are few, and GitHub cancels a job that waits
@@ -361,185 +365,9 @@ jobs:
           path: ${{ steps.setup.outputs.state-path }}
           key: ${{ steps.setup.outputs.state-key }}
 
-  android-device:
-    name: Android device tests (experimental)
-    # Experimental until verified on GitHub-hosted runners: uses Android SDK platform
-    # platforms;android-37.0, build-tools 37.0.0 and the android-37.0 emulator image.
-    continue-on-error: true
-    needs: [deps-access, plan]
-    if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bun
-        with:
-          install-cache: "true"
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: ./.github/actions/nsh-install
-        with:
-          target: linux-x86_64
-          component: android
-          key: nsh-android-${{ runner.os }}-${{ runner.arch }}-7b4d3a7-${{ hashFiles('.github/actions/nsh-install/action.yml') }}
-      - id: rustc
-        uses: ./.github/actions/rust-toolchain
-      - id: state
-        uses: ./.github/actions/cargo-state
-        with:
-          rustc-version: ${{ steps.rustc.outputs.version }}
-          name: android
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Install Android SDK packages and Rust targets
-        run: |
-          set -euo pipefail
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
-          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
-          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
-          rustup target add aarch64-linux-android x86_64-linux-android
-      - uses: ./.github/actions/install-dependencies
-        with:
-          deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
-      - name: Run Android device tests on the emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: "37.0"
-          target: google_apis
-          arch: x86_64
-          profile: pixel_7
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -accel on
-          disable-animations: true
-          # The emulator action runs script lines one by one, each in its own
-          # sh (cd does not persist, and a multi-line for loop is a syntax
-          # error: run 49527504622 failed that way). Keep this a single line.
-          # The script starts the two loopback fixture servers ws-backpressure
-          # dials and forwards them with adb reverse (run 49531190390 failed on
-          # connection refused without them).
-          script: |
-            sh packages/app/scripts/ci-android-device.sh
-      - name: Save the Cargo state
-        if: github.event_name == 'push' && steps.state.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.state.outputs.path }}
-          key: ${{ steps.state.outputs.key }}
-
-  ios-simulator:
-    name: iOS simulator device test (experimental)
-    # Experimental until verified on GitHub-hosted runners, and only by hand (Run workflow): nsh.json requires
-    # iOS 27.0, macos-15 images ship no iOS 27 SDK yet (18.5 on 2026-12-15), and a push would wait for a macOS
-    # runner to find that out. Without the SDK it skips with a notice. Remove continue-on-error once green.
-    # Runs the maintained iOS set (scripts/device-set-ios.txt) plus every
-    # *.screens.test.* file on a simulator named "Hoorse NSH iPad" - the same
-    # name and shape scripts/device-test.sh uses locally. The .screens files
-    # are the Mac/iPad layout screenshots; the headless sweep excludes them
-    # because device runs are their fidelity check, here and locally.
-    continue-on-error: true
-    needs: deps-access
-    if: github.event_name == 'workflow_dispatch' && needs.deps-access.outputs.available == 'true'
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - name: Check iOS simulator runtime
-        id: ios
-        run: |
-          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo 0)
-          major=${sdk%%.*}
-          echo "iOS Simulator SDK: $sdk"
-          if [ "${major:-0}" -ge 27 ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::iOS simulator test skipped: nsh.json requires iOS 27.0, runner SDK is $sdk"
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.ios.outputs.available == 'true'
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bun
-        if: steps.ios.outputs.available == 'true'
-        with:
-          install-cache: "true"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.ios.outputs.available == 'true'
-        with:
-          node-version: "26.15.1"
-      - uses: ./.github/actions/nsh-install
-        if: steps.ios.outputs.available == 'true'
-        with:
-          component: ios-macos-arm64
-          home: "true"
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-7b4d3a7-ios-630bf19f5a5c-353ace55
-      - id: rustc
-        uses: ./.github/actions/rust-toolchain
-        if: steps.ios.outputs.available == 'true'
-      - name: Cache Cargo registry and git checkouts
-        if: steps.ios.outputs.available == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
-          restore-keys: |
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
-      - name: Restore cargo target cache
-        if: steps.ios.outputs.available == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-7b4d3a7-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-7b4d3a7-ios-
-      - uses: ./.github/actions/install-dependencies
-        if: steps.ios.outputs.available == 'true'
-        with:
-          deploy-key: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
-      - name: Install the iOS Rust targets
-        if: steps.ios.outputs.available == 'true'
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-      - name: Run iOS simulator device tests and screens set
-        if: steps.ios.outputs.available == 'true'
-        working-directory: packages/app
-        run: |
-          set -euo pipefail
-          runtime=$(xcrun simctl list runtimes --json | bun -e 'const r = await Bun.stdin.json(); const list = r.runtimes.filter(x => /^iOS /.test(x.name) && x.isAvailable !== false).sort((a,b) => b.version.localeCompare(a.version, undefined, {numeric:true})); const ok = list.find(x => Number(x.version.split(".")[0]) >= 27) ?? list[0]; if (!ok) process.exit(1); console.log(ok.identifier);')
-          devicetype=$(xcrun simctl list devicetypes --json | bun -e 'const r = await Bun.stdin.json(); const d = r.devicetypes.find(x => x.name === "iPad Pro 11-inch (M5)") ?? r.devicetypes.find(x => /^iPad Pro 11-inch/.test(x.name)) ?? r.devicetypes.find(x => /^iPad/.test(x.name)); if (!d) process.exit(2); console.log(d.identifier);')
-          udid=$(xcrun simctl create "Hoorse NSH iPad" "$devicetype" "$runtime")
-          trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" >/dev/null 2>&1 || true' EXIT
-          xcrun simctl bootstatus "$udid" -b
-          mkdir -p artifacts/mobile/ios
-          grep -vE '^[[:space:]]*(#|$)' scripts/device-set-ios.txt > "$RUNNER_TEMP/device-set-ios.txt"
-          while IFS= read -r test; do
-            nsh test --target ios --device "$udid" "$test"
-          done < "$RUNNER_TEMP/device-set-ios.txt"
-          find src -name '*.screens.test.*' | sort | while IFS= read -r test; do
-            nsh test --target ios --device "$udid" "$test"
-          done
-      - name: Save cargo target cache (push only, to protect the cache quota)
-        if: steps.ios.outputs.available == 'true' && github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-7b4d3a7-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-
   # The one check branch protection requires. A job the plan leaves out is skipped, and a skipped
   # matrix job reports under its unexpanded name, so requiring the shards by name would wait on them
-  # forever. The experimental device jobs are not part of the result.
+  # forever.
   result:
     name: CI result
     needs: [scrub-guard, deps-access, plan, plugin, app-checks, app-runner, app-sweep, app-harness]
