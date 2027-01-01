@@ -1,7 +1,7 @@
 // An agent's Dashboard cards (docs/trustme.md#dashboard-cards): one JSON file in its folder, written by the agent's
 // `dashboard_card_set` tool and by the daemon when a person removes, resizes or moves a card. Every write is a whole-file
 // rename, so a reader never sees half a file.
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   CARDS_FILE,
@@ -10,6 +10,7 @@ import {
   type CardSize,
   type DashboardCard,
 } from "../../../../packages/protocol/src/trustme/cards";
+import { writeAtomic } from "../disk";
 
 const path = (directory: string) => join(directory, CARDS_FILE);
 
@@ -22,11 +23,8 @@ export async function loadCards(directory: string): Promise<DashboardCard[]> {
   }
 }
 
-async function saveCards(directory: string, cards: readonly DashboardCard[]): Promise<void> {
-  await mkdir(directory, { recursive: true });
-  const temporary = `${path(directory)}.${process.pid}.tmp`;
-  await writeFile(temporary, JSON.stringify({ cards }, null, 2) + "\n");
-  await rename(temporary, path(directory));
+function saveCards(directory: string, cards: readonly DashboardCard[]) {
+  writeAtomic(path(directory), JSON.stringify({ cards }, null, 2) + "\n");
 }
 
 /** Sets a card: the same id is replaced where it stands, a new one goes last. */
@@ -39,7 +37,7 @@ export async function setCard(directory: string, card: DashboardCard): Promise<v
       `An agent keeps at most ${MAX_CARDS_PER_AGENT} cards: remove one with dashboard_card_remove first.`,
     );
   else cards.push(card);
-  await saveCards(directory, cards);
+  saveCards(directory, cards);
 }
 
 /** Removes a card; false when there was none with that id. */
@@ -47,7 +45,7 @@ export async function removeCard(directory: string, id: string): Promise<boolean
   const cards = await loadCards(directory);
   const kept = cards.filter((card) => card.id !== id);
   if (kept.length === cards.length) return false;
-  await saveCards(directory, kept);
+  saveCards(directory, kept);
   return true;
 }
 
@@ -57,7 +55,7 @@ export async function resizeCard(directory: string, id: string, size: CardSize):
   const card = cards.find((entry) => entry.id === id);
   if (!card) return false;
   card.size = size;
-  await saveCards(directory, cards);
+  saveCards(directory, cards);
   return true;
 }
 
@@ -72,6 +70,6 @@ export async function moveCard(
   const to = direction === "earlier" ? from - 1 : from + 1;
   if (from < 0 || to < 0 || to >= cards.length) return false;
   [cards[from], cards[to]] = [cards[to], cards[from]];
-  await saveCards(directory, cards);
+  saveCards(directory, cards);
   return true;
 }

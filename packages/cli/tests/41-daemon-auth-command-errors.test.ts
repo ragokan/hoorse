@@ -8,7 +8,7 @@ import { startTestDaemon } from "./helpers/test-daemon.ts";
 import { removeAfterTest } from "./helpers/cleanup.ts";
 
 test("41-daemon-auth-command-errors", async () => {
-  const daemon = await startTestDaemon({
+  const hoorseHome = await startTestDaemon({
     env: { HOORSE_PASSWORD: "shared-secret" },
   });
 
@@ -20,7 +20,7 @@ test("41-daemon-auth-command-errors", async () => {
   ): Promise<{ code: string; message: string; details: string }> {
     const result = await runLocalHoorse(
       ["daemon", "restart", "--json"],
-      { HOORSE_HOME: daemon.hoorseHome, HOORSE_PASSWORD: password },
+      { HOORSE_HOME: hoorseHome, HOORSE_PASSWORD: password },
       clientCwd,
     );
     assert.notStrictEqual(result.exitCode, 0, "restart should fail without a valid password");

@@ -36,7 +36,7 @@ function agent(index: number, count: number): AgentView {
   const base: AgentView = {
     directory: "/agents/" + slug,
     name,
-    icon: { color: COLORS[index % COLORS.length]!, ...(index % 5 === 1 ? { image: PICTURES[index % 2] } : {}) },
+    icon: { color: COLORS[index % COLORS.length]!, ...(index % 5 === 1 ? { override: PICTURES[index % 2] } : {}) },
     owner: "alex",
     sharedWith: index % 4 === 0 ? ["sam"] : [],
     activity: { running: false, needsYou: 0, unread: 0 },

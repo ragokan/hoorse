@@ -33,7 +33,7 @@ import {
   type GitListFile,
 } from "./logic/files";
 import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
-import { agentWorkedIn, noteHistoryAnswer, readsHistoryAfter } from "./shared";
+import { agentWorkedIn, bumpGitRevision, noteHistoryAnswer, readsHistoryAfter } from "./shared";
 import { pickInitialRepo, repoBranchTotals, type RepoBranchTotals } from "./logic/repos";
 import {
   fileKey,
@@ -46,8 +46,6 @@ import {
 export interface ChangesTabProps {
   scope: SidePanelScope;
   active: () => boolean;
-  state?: () => unknown;
-  setState?: (next: unknown) => void;
 }
 
 /** The width at which the tab shows the list rail and the diff side by side (split available). */
@@ -74,7 +72,8 @@ export function ChangesTab(props: ChangesTabProps) {
   const online = computed(() => hostReadState(host()) === "online");
   const folder = () => scope.folder.trim();
   const selection = () => gitSelection(scope);
-  const selectedRoot = () => selection()?.repoRoot ?? null;
+  // Memoized: choosing a file writes the same selection and must not read the repository's status and commits again.
+  const selectedRoot = computed(() => selection()?.repoRoot ?? null);
   const selectedFile = () => {
     const current = selection();
     return current?.filePath ? { path: current.filePath, section: current.fileSection ?? ("unstaged" as GitFileSection) } : null;
@@ -194,6 +193,30 @@ export function ChangesTab(props: ChangesTabProps) {
     refreshRepos.set(untracked(refreshRepos) + 1);
     revision.set(untracked(revision) + 1);
   };
+  /** What the tab shows is out of date: its own reads and the commit box, sync, history and branch button all run again. */
+  const refreshAll = () => {
+    bumpGitRevision();
+    onRepoChanged();
+  };
+  // A commit or an edit made elsewhere sends no event. Choosing a file reads the status once, and the
+  // rest only when the answer differs from what is shown, or when the last read failed. The chosen
+  // file's diff does not wait. One look at a time: clicking through files must not pile them up.
+  let looking: string | null = null;
+  const lookAgain = async () => {
+    const current = host();
+    const repo = root();
+    if (!current || !repo || looking === repo) return;
+    looking = repo;
+    // A failed read leaves what is shown.
+    const reply = await current.git.status(repo).catch(() => null);
+    if (looking === repo) looking = null;
+    const held = status();
+    if (!reply || held?.repo !== repo) return;
+    if (!status.error() && JSON.stringify(reply) === JSON.stringify(held.reply)) return;
+    // Not `refreshAll`: that looks for repositories again, which costs the host far more.
+    bumpGitRevision();
+    revision.set(untracked(revision) + 1);
+  };
   const selectRepoRoot = (next: string) => {
     if (!next || next === selectedRoot()) return;
     setSelectedRepoRoot(scope, next);
@@ -203,6 +226,11 @@ export function ChangesTab(props: ChangesTabProps) {
   };
   const onSelectFile = (section: GitFileSection, file: GitListFile) => {
     setSelectedFile(scope, file.path, section);
+    void lookAgain();
+  };
+  const onBack = () => {
+    setSelectedFile(scope, null, null);
+    void lookAgain();
   };
   const currentFile = () => {
     const selected = selectedFile();
@@ -300,7 +328,7 @@ export function ChangesTab(props: ChangesTabProps) {
       if (reply.error) actionError.set(reply.error);
       else {
         done?.();
-        onRepoChanged();
+        refreshAll();
       }
     } catch (error) {
       actionError.set(error instanceof Error ? error.message : String(error));
@@ -381,10 +409,7 @@ export function ChangesTab(props: ChangesTabProps) {
             selectedRoot={selectedRoot}
             currentRepo={currentRepo}
             onSelectRepo={selectRepoRoot}
-            onRefreshRepos={() => {
-              refreshRepos.set(untracked(refreshRepos) + 1);
-              revision.set(untracked(revision) + 1);
-            }}
+            onRefreshRepos={refreshAll}
             groups={groups}
             statusLoading={statusLoading}
             statusError={statusError}
@@ -397,7 +422,7 @@ export function ChangesTab(props: ChangesTabProps) {
             selectedFile={currentFile}
             selectedSection={() => selectedFile()?.section ?? "unstaged"}
             onSelectFile={onSelectFile}
-            onBack={() => setSelectedFile(scope, null, null)}
+            onBack={onBack}
             tree={tree}
             onToggleTree={() => tree.set(!tree())}
             wide={wide}

@@ -39,7 +39,7 @@ export function noteSettled(status: () => ConnectionStatus, delayMs = CONNECTING
  * The host's note (tracked): after a moment while it connects, at once when it is offline. `suffix` adds what that
  * means here, such as why Send is off.
  */
-export function HostOfflineNote(props: { host: HostStore; suffix?: string; class?: string; testID?: string }) {
+export function HostOfflineNote(props: { host: HostStore; suffix?: string; testID?: string }) {
   const settled = noteSettled(() => props.host.link.status());
   const text = () => {
     const status = props.host.link.status();
@@ -51,7 +51,7 @@ export function HostOfflineNote(props: { host: HostStore; suffix?: string; class
   return (
     <If when={text()}>
       {(value) => (
-        <UiText size="sm" color="foreground-muted" class={props.class} testID={props.testID ?? "host-offline-note"}>
+        <UiText size="sm" color="foreground-muted" testID={props.testID ?? "host-offline-note"}>
           {value()}
         </UiText>
       )}

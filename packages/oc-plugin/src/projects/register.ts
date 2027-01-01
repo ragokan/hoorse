@@ -1,28 +1,19 @@
 import type { Plugin } from "@opencode/plugin";
-import type { RpcCallContext, RpcHandlers } from "@opencode/plugin/promise/rpc";
+import type { Project, ProjectUpdateInput } from "@opencode/client";
+import type { RpcCallContext } from "@opencode/plugin/promise/rpc";
 import { ArkErrors } from "arktype/runtime";
 import { realpath } from "node:fs/promises";
 import { HiddenProjects } from "#aot/src/projects/projects.schema.js";
 import { locked } from "../runtime/locks";
 import { controlFolder, controlFolderReal } from "../shared/control-folder";
-import { isRecord } from "../shared/record";
+import { answer, area, input } from "../runtime/rpc";
 import { ttlMemo } from "../shared/ttl-memo";
 import { ownService, OwnServiceError } from "../runtime/own-service";
-import { text, icon, project, hidden, errors } from "./schemas";
 import { markTemporaryProjects } from "./projection";
 
 class ProjectsPolicyError extends Error {}
 // The app lists projects on every start and connect: the temp roots are worked out once a minute.
 const remember = ttlMemo(60_000);
-function object(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) throw new ProjectsPolicyError("invalid_input");
-  return { ...value };
-}
-function requiredText(value: Record<string, unknown>, name: string): string {
-  const result = value[name];
-  if (typeof result !== "string" || !result) throw new ProjectsPolicyError(`invalid_${name}`);
-  return result;
-}
 /** The hidden projects record, as `projects.hide` writes it. */
 export function parseHidden(value: unknown): Hidden {
   if (value === undefined) return { projectIDs: [], rev: 0 };
@@ -34,40 +25,58 @@ interface Hidden {
   projectIDs: string[];
   rev: number;
 }
-type PolicyContext = RpcCallContext<{ input: {}; output: {}; errors: typeof errors }>;
 const hiddenKey = "projects/hidden";
+const text = { type: "string", minLength: 1, maxLength: 4096 } as const;
+const errors = {
+  "projects.policy": {
+    type: "object",
+    additionalProperties: false,
+    required: ["code"],
+    properties: { code: text },
+  },
+} as const;
 const methods = {
   "projects.list": {
     input: { type: "null" },
-    output: { type: "array", items: { type: "object" } },
+    output: answer<readonly Project[]>(),
     errors,
   },
   "projects.update": {
-    input: {
+    input: input<Pick<ProjectUpdateInput, "projectID" | "name" | "icon">>({
       type: "object",
       additionalProperties: false,
       required: ["projectID"],
       properties: {
         projectID: text,
         name: { type: "string", maxLength: 4096 },
-        icon,
+        icon: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            url: { type: "string" },
+            override: { type: "string" },
+            color: { type: "string" },
+          },
+        },
       },
-    },
-    output: project,
+    }),
+    output: answer<Project>(),
     errors,
   },
   "projects.hide": {
-    input: {
+    input: input<{ projectID: string; hidden: boolean }>({
       type: "object",
       additionalProperties: false,
       required: ["projectID", "hidden"],
       properties: { projectID: text, hidden: { type: "boolean" } },
-    },
-    output: hidden,
+    }),
+    output: answer<Hidden>(),
     errors,
   },
-  "projects.hidden.list": { input: { type: "null" }, output: hidden, errors },
+  "projects.hidden.list": { input: { type: "null" }, output: answer<Hidden>(), errors },
 } as const;
+
+type PolicyContext = RpcCallContext<{ input: {}; output: {}; errors: typeof errors }>;
 
 export async function createProjectsRpc(ctx: Plugin.Context) {
   const directory = await realpath(ctx.location.directory);
@@ -102,7 +111,7 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
   async function readHidden(): Promise<Hidden> {
     return parseHidden(await ctx.storage.get(hiddenKey));
   }
-  const handlers: RpcHandlers<{ id: "opencode-improved"; methods: typeof methods; events: {} }> = {
+  return area(methods, {
     "projects.list": (_input, context) =>
       policy(context, async () =>
         locked(
@@ -118,44 +127,23 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
           context.signal,
         ),
       ),
-    "projects.update": (input, context) =>
-      policy(context, async () => {
-        const value = object(input);
-        const projectID = requiredText(value, "projectID");
-        return locked(`projects/update/${projectID}`, async () => {
+    "projects.update": ({ projectID, name, icon }, context) =>
+      policy(context, () =>
+        locked(`projects/update/${projectID}`, async () => {
           await exists(projectID);
-          const body: Record<string, unknown> = {};
-          if (value.name !== undefined) {
-            if (typeof value.name !== "string") throw new ProjectsPolicyError("invalid_name");
-            body.name = value.name;
-          }
-          if (value.icon !== undefined) {
-            const fields = object(value.icon);
-            const selected: Record<string, string> = {};
-            for (const field of ["url", "override", "color"]) {
-              const setting = fields[field];
-              if (setting === undefined) continue;
-              if (typeof setting !== "string") throw new ProjectsPolicyError("invalid_icon");
-              selected[field] = setting;
-            }
-            body.icon = selected;
-          }
           return (await ownService()).project.update(
-            { projectID, ...body },
+            { projectID, name, icon },
             { signal: context.signal },
           );
-        });
-      }),
-    "projects.hide": (input, context) =>
+        }),
+      ),
+    "projects.hide": ({ projectID, hidden }, context) =>
       policy(context, () =>
         locked(hiddenKey, async () => {
-          const value = object(input);
-          const projectID = requiredText(value, "projectID");
-          if (typeof value.hidden !== "boolean") throw new ProjectsPolicyError("invalid_hidden");
           await exists(projectID);
           const before = await readHidden();
           const selected = new Set(before.projectIDs);
-          if (value.hidden) selected.add(projectID);
+          if (hidden) selected.add(projectID);
           else selected.delete(projectID);
           const next = { projectIDs: [...selected].sort(), rev: before.rev + 1 };
           await ctx.storage.set(hiddenKey, next);
@@ -164,6 +152,5 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
       ),
     "projects.hidden.list": (_input, context) =>
       policy(context, () => locked(hiddenKey, readHidden)),
-  };
-  return { methods, handlers };
+  });
 }

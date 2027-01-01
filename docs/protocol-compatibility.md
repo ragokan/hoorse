@@ -81,8 +81,7 @@ Bridge error codes stay strings. An app that does not know a code accepts it as 
 keeps its transient read retries, so a new code needs no new frame or handshake.
 `location_not_ready` is transient folder activation, not a host outage; preserve read backoff and
 temporarily-unavailable labels without grouping it into an `opencode_unavailable` incident.
-`invalid_diff`, `session_folder_unknown` and `delete_unconfirmed` keep their scoped failure
-messages. The composer is read-only for an archived session ([History](history.md#archived-sessions)).
+`invalid_diff` and `delete_unconfirmed` keep their scoped failure messages. The composer is read-only for an archived session ([History](history.md#archived-sessions)).
 If a send is refused with `session_archived`, do not retry automatically; keep the draft for the user
 to send after unarchiving.
 
@@ -126,6 +125,8 @@ most eight folders and 32 sessions. Form replies omit answers outside the select
 The event sets live in `packages/server/src/opencode/events.ts`. A folder-scoped
 `rpc.opencode-improved.*` event reaches subscriptions for that folder. The retired
 `usage.codex.changed`, `accounts.changed` and `sign_in.changed` events do not fan out to host discovery.
+No client reads `edges.changed` or `installation.updated`, so neither is forwarded. `session.retry.scheduled`
+reaches only the subscriptions that selected its session: a client keeps a chat it holds in its demand.
 
 Native SSE has no replay cursor, so the daemon keeps its own: up to 2,048 events within 8 MiB
 of the shared stream, numbered from 1 within an epoch. Every connection to OpenCode's

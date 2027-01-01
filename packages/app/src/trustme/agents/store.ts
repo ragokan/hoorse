@@ -11,7 +11,7 @@ export class TrustmeAgentsStore {
   private readonly binding: HostResources;
 
   constructor(readonly host: HostStore) {
-    this.resource = new ExtResource<AgentView[]>("trustme-agents", (signal) => readAgentsList(host.api, signal), hostKept(host, "trustme-agents"));
+    this.resource = new ExtResource<AgentView[]>("trustme-agents", (signal) => readAgentsList(host.api, this.data(), signal), hostKept(host, "trustme-agents"));
     this.binding = new HostResources(host, [this.resource], { events: new Set([AGENTS_CHANGED_EVENT]) });
   }
 

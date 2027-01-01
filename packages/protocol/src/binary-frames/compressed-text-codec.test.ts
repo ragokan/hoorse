@@ -4,13 +4,13 @@ import {
   adler32,
   COMPRESSED_TEXT_HEADER_BYTES,
   COMPRESSED_TEXT_OPCODE,
-  InflateError,
+  readCompressedTextHeader,
   TEXT_COMPRESSION_WINDOW_BYTES,
 } from "./compressed-text.js";
 import { TextFrameWindow } from "./compressed-text-codec.js";
-import { TextFrameStreamReader } from "./compressed-text-stream.js";
 import { WSHelloMessageSchema } from "../messages.js";
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "../websocket-message-limit.js";
+import { zlibTextFrameReader } from "../../../../test-utils/text-frame-reader.js";
 
 // A seeded generator keeps failures reproducible.
 function random(seed: number): (n: number) => number {
@@ -89,66 +89,28 @@ const TEXTS = [
   JSON.stringify({ type: "delta", n: 51 }),
 ];
 
-function createReader() {
-  const reader = new TextFrameStreamReader(100);
-  return (frame: Uint8Array) => reader.read(frame);
-}
-
 describe("compressed text frames", () => {
-  test("read in order, against the window they built", async () => {
+  test("read in order, against the window they built", () => {
     const encode = encoder();
-    const read = createReader();
-    const sizes: number[] = [];
-    for (const text of TEXTS) {
-      const frame = encode(text);
-      expect(await read(frame)).toBe(text);
-      sizes.push(frame.length);
-    }
+    const reader = zlibTextFrameReader();
+    const frames = TEXTS.map(encode);
+    expect(frames.map((frame) => reader.read(frame))).toEqual(TEXTS);
     // Later deltas compress against the earlier ones.
-    expect(sizes[40]).toBeLessThan(Buffer.byteLength(TEXTS[40]) / 4);
+    expect(frames[40].length).toBeLessThan(Buffer.byteLength(TEXTS[40]) / 4);
   });
 
-  test("a frame with a wrong checksum fails, and so does every frame after it", async () => {
-    const encode = encoder();
-    const read = createReader();
-    expect(await read(encode('{"n":1}'))).toBe('{"n":1}');
-    const bad = encode('{"n":2}');
-    bad[8] ^= 1;
-    await expect(read(bad)).rejects.toBeInstanceOf(InflateError);
-    await expect(read(encode('{"n":3}'))).rejects.toBeInstanceOf(InflateError);
-  });
-
-  test("a frame read against the wrong window fails", async () => {
-    const encode = encoder();
-    const first = encode(JSON.stringify({ text: "shared prefix ".repeat(50) }));
-    const second = encode(JSON.stringify({ text: "shared prefix ".repeat(50), n: 2 }));
-    // The first frame was lost: the second refers back into text this reader never read.
-    expect(first.length).toBeGreaterThan(0);
-    await expect(createReader()(second)).rejects.toBeInstanceOf(InflateError);
-  });
-
-  test("a frame whose header misstates its length fails", async () => {
-    for (const change of [1, -1]) {
-      const encode = encoder();
-      const read = createReader();
-      const frame = encode(JSON.stringify({ text: "streamed text ".repeat(20) }));
-      frame.writeUInt32BE(frame.readUInt32BE(1) + change, 1);
-      await expect(read(frame)).rejects.toBeInstanceOf(InflateError);
-    }
-  });
-
-  test("a frame past the message limit fails before it inflates", async () => {
+  // Both are refused from the header, before anything allocates the stated length.
+  test.each([
+    ["past the message limit", () => MAX_WEBSOCKET_MESSAGE_BYTES + 1, "too large"],
+    [
+      "more than its blocks can hold",
+      (bytes: number) => (bytes - COMPRESSED_TEXT_HEADER_BYTES + 4) * 1032 + 1,
+      "more text than its blocks can hold",
+    ],
+  ])("a header that states a length %s fails", (_name, stated, message) => {
     const frame = encoder()("{}");
-    frame.writeUInt32BE(MAX_WEBSOCKET_MESSAGE_BYTES + 1, 1);
-    await expect(createReader()(frame)).rejects.toBeInstanceOf(InflateError);
-  });
-
-  test("a header that claims more text than its blocks can hold fails before it inflates", async () => {
-    // Under the message limit, but past DEFLATE's 1032:1: the reader would otherwise allocate
-    // the stated length and wait out its deadline for text that never comes.
-    const frame = encoder()("{}");
-    frame.writeUInt32BE((frame.length - COMPRESSED_TEXT_HEADER_BYTES + 4) * 1032 + 1, 1);
-    await expect(createReader()(frame)).rejects.toThrow("more text than its blocks can hold");
+    frame.writeUInt32BE(stated(frame.length), 1);
+    expect(() => readCompressedTextHeader(frame, MAX_WEBSOCKET_MESSAGE_BYTES)).toThrow(message);
   });
 });
 

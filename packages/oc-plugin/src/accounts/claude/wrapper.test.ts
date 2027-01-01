@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -11,9 +11,6 @@ const override = "HOORSE_CLAUDE_LAUNCHER_BINARY";
 const savedOverride = process.env[override];
 process.env[override] = "/nonexistent/claude-launcher";
 const { publishProxyPath } = await import("./wrapper");
-
-// A query makes Bun evaluate the module again, as OpenCode's reload does; the kept wrapper is global.
-const reload = (tag: string) => import(`./wrapper.ts?${tag}`);
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -56,41 +53,71 @@ async function fakeLauncher(stamp: string) {
   return file;
 }
 
-test("a reload follows the launcher: a current binary is used, a stale or missing one is not", async () => {
-  // The first test removed the process's wrapper; publishing makes it again.
-  const wrapper = publishProxyPath("/opt/cc-proxy");
+test("each folder follows the launcher: a current binary is used, a stale or missing one is not", async () => {
+  // The first test removed the process's wrapper; publishing makes it again. Every folder's setup publishes.
+  const open = () => publishProxyPath("/opt/cc-proxy");
+  const wrapper = open();
   const script = () => readFileSync(wrapper, "utf8");
   const runs = (binary: string) => script().includes(`exec '${binary}' "$@"`);
   const current = await fakeLauncher(launcherStamp());
   const stale = await fakeLauncher("0123456789abcdef");
-  const source = 'launcher.ts\' "$@"';
+  const source = "# launcher: source: ";
   expect(script()).toContain(source);
 
-  // A reload with a binary built from this checkout's launcher: the kept wrapper starts using it.
   process.env[override] = current;
-  await reload("current");
-  expect(process.env.OPENCODE_CLAUDE_PATH).toBe(wrapper);
+  expect(open()).toBe(wrapper);
   expect(runs(current)).toBe(true);
   expect(script()).toContain(`# launcher: binary ${current} (${launcherStamp()})`);
   expect(script()).toContain("OPENCODE_IMPROVED_CC_PROXY_OPTIONS=");
   expect((await Bun.file(wrapper).stat()).mode & 0o777).toBe(0o700);
 
-  // The same reload after the launcher's source moved on: the binary is the old one, so source runs.
+  // Built from other source.
   process.env[override] = stale;
-  await reload("stale");
+  open();
   expect(runs(stale)).toBe(false);
   expect(script()).toContain(source);
 
   process.env[override] = current;
-  await reload("current-again");
+  open();
   expect(runs(current)).toBe(true);
   process.env[override] = "/nonexistent/claude-launcher";
-  await reload("missing");
+  open();
   expect(runs(current)).toBe(false);
   expect(script()).toContain(source);
   rmSync(dirname(wrapper), { recursive: true, force: true });
 });
 
+test("a launch between two folders runs the source when the binary is gone or not checked yet", async () => {
+  const binary = await fakeLauncher(launcherStamp());
+  const proxy = join(dirname(binary), "cc-proxy");
+  await writeFile(proxy, "#!/bin/sh\nprintf source\n", { mode: 0o755 });
+  process.env[override] = binary;
+  const wrapper = publishProxyPath(proxy);
+  const launch = () => {
+    const run = Bun.spawnSync([wrapper, "--version"]);
+    return { output: run.stdout.toString(), error: run.stderr.toString(), exit: run.exitCode };
+  };
+  const compiled = { output: launcherStamp(), error: "", exit: 0 };
+  const source = { output: "source", error: "", exit: 0 };
+  expect(launch()).toEqual(compiled);
+
+  // An app update took the old file away, then placed one nobody has asked for its stamp.
+  const kept = readFileSync(binary, "utf8");
+  rmSync(binary);
+  expect(launch()).toEqual(source);
+  await writeFile(binary, kept, { mode: 0o755 });
+  const later = new Date(Date.now() + 5_000);
+  await utimes(binary, later, later);
+  expect(launch()).toEqual(source);
+  // The next folder asks it. Its date is no longer ahead by then.
+  const now = new Date();
+  await utimes(binary, now, now);
+  await utimes(wrapper, new Date(now.getTime() - 5_000), new Date(now.getTime() - 5_000));
+  expect(launch()).toEqual(source);
+  publishProxyPath(proxy);
+  expect(launch()).toEqual(compiled);
+  rmSync(dirname(wrapper), { recursive: true, force: true });
+});
 // A process of its own that imports the wrapper in a private TMPDIR; `hold` keeps it running until stdin closes.
 async function startProcess(scratch: string, env: Record<string, string> = {}, hold = false) {
   const code = `await import(${JSON.stringify(join(import.meta.dir, "wrapper.ts"))});
@@ -128,7 +155,6 @@ test("a wrapper made while a current binary is installed runs it, whatever the l
   const started = await startProcess(scratch, { [override]: current }, true);
   const text = readFileSync(started.path, "utf8");
   expect(text).toContain(`exec '${current}' "$@"`);
-  expect(text).not.toContain("launcher.ts");
   // The launch itself: the script hands its arguments to the launcher, with the options file in the environment.
   const launched = Bun.spawnSync([started.path, "one", "two"]);
   expect(launched.exitCode).toBe(0);

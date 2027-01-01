@@ -1,11 +1,11 @@
 // The Schedules view: the visible agents' schedules (active first, then paused), with run now, pause or resume, edit and
-// new. Under the Dashboard's back link; the editor replaces the list while it is open.
+// new. The sidebar opens it; the editor replaces the list while it is open.
 import { cleanup, signal, View } from "nsh";
 import type { HostStore } from "../../core";
 import { hostAutomations, type AutomationInfo, type AutomationList } from "../../core/ext";
 import { Button, Spinner, UiText } from "../../ui";
 import type { AgentView } from "../agents/types";
-import { PRESS_SLOP, BackToDashboard, Quiet } from "../dashboard/card";
+import { PRESS_SLOP, Quiet } from "../dashboard/card";
 import { ScheduleEditor } from "./editor";
 import { agentOfSchedule, schedulesFor } from "./model";
 import { ScheduleRow } from "./row";
@@ -17,12 +17,16 @@ export function SchedulesScreen(props: { host: HostStore; agents: () => AgentVie
   cleanup(list.retain());
   const editing = signal<Editing>(null);
   return (
-    <View class="gap-3" testID="trustme-schedules">
-      <BackToDashboard />
+    <View class="w-full max-w-[760px] gap-5 self-center" testID="trustme-schedules">
       <View class="flex-row flex-wrap items-center justify-between gap-3">
-        <UiText size="xl" weight="semibold" role="header" testID="trustme-schedules-title">
-          Schedules
-        </UiText>
+        <View class="min-w-0 shrink gap-1">
+          <UiText size="4xl" leading="4xl" weight="semibold" role="header" testID="trustme-schedules-title">
+            Schedules
+          </UiText>
+          <UiText size="lg" leading="lg" color="foreground-muted">
+            Things helpers do without being asked again.
+          </UiText>
+        </View>
         <If when={!editing()}>
           <Button
             hitSlop={PRESS_SLOP}
@@ -76,7 +80,7 @@ function ScheduleList(props: {
         when={rows().length > 0}
         else={
           <Quiet testID="trustme-schedules-empty">
-            No schedules yet. A schedule sends its prompt to an agent's main conversation when it runs.
+            No schedules yet. A schedule tells a helper what to do, and when, in its main chat.
           </Quiet>
         }
       >
@@ -105,7 +109,7 @@ function ScheduleWaiting(props: { host: HostStore; list: AutomationList }) {
       else={
         <If
           when={props.host.connected()}
-          else={<Quiet testID="trustme-schedules-offline">Your host is offline.</Quiet>}
+          else={<Quiet testID="trustme-schedules-offline">Your host is away.</Quiet>}
         >
           <View class="flex-row items-center gap-2">
             <Spinner size={16} />

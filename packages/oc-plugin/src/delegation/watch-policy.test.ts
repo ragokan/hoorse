@@ -1,13 +1,13 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { JsonValue, SessionInboxSynthetic, SessionSyntheticInput } from "@opencode/client";
 import { memoryContext } from "../runtime/fixtures/storage.js";
-import { makeClient, type OwnServiceClient } from "../runtime/own-service";
 import { Location } from "@opencode/plugin";
 import { Schema } from "effect";
 import { observationKey, withEdgePolicy, type Edge } from "./state.js";
 import { locked } from "../runtime/locks.js";
 import { runtime } from "./runtime.js";
 import { testEdge } from "./fixture-state.js";
+import { fakeClient } from "./fixture-client.js";
 
 const synthetic: unknown[] = [];
 const inbox: SessionInboxSynthetic[] = [];
@@ -24,11 +24,8 @@ function inboxItem(id: string, metadata: Record<string, JsonValue>): SessionInbo
 let failure: "list" | "delete" | undefined;
 let inboxLists = 0;
 let deletes = 0;
-const base = makeClient({ url: "http://127.0.0.1:1" });
-const client: OwnServiceClient = {
-  ...base,
+const client = fakeClient(new Map(), {
   session: {
-    ...base.session,
     get: async () => ({
       id: "parent",
       projectID: "project",
@@ -49,7 +46,6 @@ const client: OwnServiceClient = {
       };
     },
     inbox: {
-      ...base.session.inbox,
       list: async () => {
         inboxLists++;
         if (failure === "list") {
@@ -69,7 +65,7 @@ const client: OwnServiceClient = {
       },
     },
   },
-};
+});
 await mock.module("./service.js", () => ({
   ownService: async () => client,
   meetsMinimum: () => true,

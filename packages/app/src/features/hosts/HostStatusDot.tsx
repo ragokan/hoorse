@@ -13,14 +13,13 @@ const DOT_CLASS: Record<HostConnectionStatus, string> = {
   offline: "bg-foreground-muted",
 };
 
-export function HostStatusDot(props: { host: HostStore | undefined; testID?: string }) {
+export function HostStatusDot(props: { host: HostStore | undefined }) {
   const status = () => hostConnectionStatus(props.host?.link.status() ?? "offline");
   return (
     <View
       accessible
       accessibilityLabel={formatConnectionStatus(status())}
       class={`size-2 rounded-(--radius-round) ${DOT_CLASS[status()]}`}
-      testID={props.testID}
     />
   );
 }

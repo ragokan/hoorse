@@ -81,7 +81,7 @@ function NewAgentDialog(props: { host: HostStore; open: boolean; onClose: () => 
         props.onClose();
         await openAgentSession(props.host, agent);
       } catch (failure) {
-        error.set(failure instanceof Error && failure.message ? failure.message : "Could not create the agent.");
+        error.set(failure instanceof Error && failure.message ? failure.message : "Could not make the helper.");
       } finally {
         saving.set(false);
       }
@@ -92,7 +92,7 @@ function NewAgentDialog(props: { host: HostStore; open: boolean; onClose: () => 
       open={props.open}
       onClose={props.onClose}
       onDismiss={props.onDismiss}
-      title="New agent"
+      title="New helper"
       subtitle="You will own it. You can share it later."
       maxWidth={560}
       snapPoints={["90%"]}
@@ -100,7 +100,7 @@ function NewAgentDialog(props: { host: HostStore; open: boolean; onClose: () => 
       error={error()}
       errorTestID="trustme-new-agent-error"
       cancel={{ testID: "trustme-new-agent-cancel" }}
-      submit={{ label: "Create agent", pendingLabel: "Creating...", onPress: create, disabled: !name().trim(), testID: "trustme-new-agent-create" }}
+      submit={{ label: "Create helper", pendingLabel: "Creating...", onPress: create, disabled: !name().trim(), testID: "trustme-new-agent-create" }}
       testID="trustme-new-agent-dialog"
     >
       <View class="gap-4">
@@ -108,7 +108,7 @@ function NewAgentDialog(props: { host: HostStore; open: boolean; onClose: () => 
           <TextField
             size={isCompact() ? "md" : "sm"}
             testID="trustme-new-agent-name"
-            accessibilityLabel="Agent name"
+            accessibilityLabel="Helper name"
             defaultValue=""
             onChange={(value) => name.set(value)}
             placeholder="Garden helper"
@@ -119,7 +119,7 @@ function NewAgentDialog(props: { host: HostStore; open: boolean; onClose: () => 
         </FormField>
         <FormField label="Picture">
           <PicturePicker
-            source={{ name: name() || "New agent", appearance: { glyph: DEFAULT_APPEARANCE.glyph, color: picture() ? DEFAULT_APPEARANCE.color : colorFor(name().trim() || "New agent") } }}
+            source={{ name: name() || "New helper", appearance: { glyph: DEFAULT_APPEARANCE.glyph, color: picture() ? DEFAULT_APPEARANCE.color : colorFor(name().trim() || "New helper") } }}
             value={picture()}
             onChange={(value) => picture.set(value)}
             testID="trustme-new-agent-picture"
@@ -133,7 +133,7 @@ function NewAgentDialog(props: { host: HostStore; open: boolean; onClose: () => 
           onVariant={(value) => variant.set(value)}
           testID="trustme-new-agent"
         />
-        <FormField label="Instructions (optional)" hint="What this agent is for. You can change it later in its settings.">
+        <FormField label="Instructions (optional)" hint="What this helper is for. You can change it later in its settings.">
           <TextField
             multiline
             testID="trustme-new-agent-instructions"

@@ -14,7 +14,9 @@ import { archiveAgent, deleteAgent, refreshAgents, writeAgentSettings } from "./
 import { Segments } from "./segments";
 import { SharingSection } from "./sharing";
 import { InstructionsTab, ReadOnlySettings, ToolsTab } from "./tabs";
-import type { AgentSettings } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
+import { chatsOnAnother, moveChats } from "./chat-model";
+import { joinModel } from "./model-options";
 
 type Tab = "general" | "instructions" | "tools" | "sharing";
 
@@ -74,15 +76,22 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
   const error = signal<string | null>(null);
   const editable = () => loaded.settings()?.canEdit === true;
   const fail = (failure: unknown, fallback: string) => error.set(failure instanceof Error && failure.message ? failure.message : fallback);
+  const wantedModel = (current: SettingsDraft) => joinModel(current.modelId(), current.variant() || undefined);
+  /** The open chats that Save moves to the model the sheet shows. */
+  const strays = () => (draft() && editable() ? chatsOnAnother(props.host, props.directory, wantedModel(draft()!)) : []);
+  const dirty = () => draft()?.valid() === true && (draft()!.dirty() || strays().length > 0);
   const save = () => {
     const current = draft();
-    if (!current || saving() || !current.dirty() || !current.valid()) return;
+    if (!current || saving() || !dirty()) return;
     saving.set(true);
     error.set(null);
     void (async () => {
       try {
-        await writeAgentSettings(props.host.api, { directory: props.directory, ...current.changes() });
-        await refreshAgents(props.host);
+        if (current.dirty()) {
+          await writeAgentSettings(props.host.api, { directory: props.directory, ...current.changes() });
+          await refreshAgents(props.host);
+        }
+        await moveChats(props.host, untracked(strays), wantedModel(current));
         props.onClose();
       } catch (failure) {
         fail(failure, "Could not save the settings.");
@@ -105,7 +114,7 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
         await refreshAgents(props.host);
         props.onClose();
       } catch (failure) {
-        fail(failure, "Could not archive the agent.");
+        fail(failure, "Could not archive the helper.");
       }
     })();
   };
@@ -127,14 +136,13 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
         // The sheet opens from the agent's own screen, whose chats are gone now.
         navigate({ kind: "dashboard" }, { replace: true });
       } catch (failure) {
-        fail(failure, "Could not delete the agent.");
+        fail(failure, "Could not delete the helper.");
       } finally {
         saving.set(false);
       }
     })();
   };
-  const title = () => (loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Agent") + " · Settings";
-  const dirty = () => draft()?.dirty() === true && draft()?.valid() === true;
+  const title = () => (loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Helper") + " · Settings";
   return (
     <FormDialog
       open={props.open}
@@ -154,6 +162,11 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
       }
       testID="trustme-settings-dialog"
     >
+      <If when={draft()?.dirty() === false && strays().length > 0}>
+        <UiText size="sm" color="foreground-muted" testID="trustme-settings-strays">
+          Not every chat uses this helper’s model and thinking level yet. Save moves them.
+        </UiText>
+      </If>
       <If
         when={loaded.settings()}
         else={
@@ -187,7 +200,7 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
 function EditBody(props: {
   host: HostStore;
   directory: string;
-  settings: AgentSettings;
+  settings: AgentSettingsView;
   draft: SettingsDraft;
   tab: Tab;
   onTab: (tab: Tab) => void;
@@ -239,10 +252,10 @@ function EditBody(props: {
               Archive
             </UiText>
             <UiText size="sm" color="foreground-muted">
-              Hides this agent from everyone. Nothing is deleted.
+              Hides this helper from everyone. Nothing is deleted.
             </UiText>
             <Button variant="destructive" size={isCompact() ? "md" : "sm"} onPress={props.onArchive} testID="trustme-settings-archive-button">
-              Archive agent
+              Archive helper
             </Button>
           </View>
         </If>
@@ -252,10 +265,10 @@ function EditBody(props: {
               Delete
             </UiText>
             <UiText size="sm" color="foreground-muted">
-              Deletes this agent for everyone, with its chats and memories.
+              Deletes this helper for everyone, with its chats and memories.
             </UiText>
             <Button variant="destructive" size={isCompact() ? "md" : "sm"} disabled={props.disabled} onPress={props.onDelete} testID="trustme-settings-delete-button">
-              Delete agent
+              Delete helper
             </Button>
           </View>
         </If>

@@ -7,6 +7,7 @@ import { standIn } from "../../test-utils/stand-in";
 import { dom, flat, type Node } from "./fake-dom";
 import { registerUsageSidebar } from "./sidebar";
 import type { WorkStateResponse } from "../work/shared";
+import { fakeSlots, theme } from "./fake-context";
 
 /** The lines a prepended claim's node list draws: a section box becomes its title and row lines. */
 function lines(nodes: Node[]): string[] {
@@ -122,25 +123,10 @@ function fakeContext(
     const entryRef = entry;
     return [entryRef.value, (mutate: (draft: object) => void) => mutate(entryRef.value)];
   };
-  const claims: {
-    placement: string;
-    render: (input: { sessionID: string }) => (() => Node[]) | null;
-  }[] = [];
+  const { claims, slot } = fakeSlots();
   const context = {
     location: { directory: "/work" },
-    theme: {
-      text: {
-        base: "base",
-        muted: "muted",
-        feedback: {
-          warning: { base: "warning" },
-          error: { base: "error" },
-          success: { base: "success" },
-        },
-      },
-      border: { base: "border" },
-      background: { action: { primary: { hovered: "hovered" } } },
-    },
+    theme,
     storage: { memory: memoryStore },
     client: {
       rpc: () => ({
@@ -187,11 +173,7 @@ function fakeContext(
           return false;
         },
       },
-      slot(claim: Pick<(typeof claims)[number], "render">) {
-        const placement = "prepend" in claim ? "prepend" : "append";
-        claims.push({ placement, render: claim.render });
-        return () => {};
-      },
+      slot,
     },
   };
   return {

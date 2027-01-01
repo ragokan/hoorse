@@ -3,12 +3,14 @@
 // appears once the host's archive has it, and a session restored leaves the list at once.
 //   nsh test src/features/history/model.test.ts
 import { afterEach, expect, test } from "nsh/test";
+import { signal } from "nsh";
 import { createFixtureCore, fixtureIds, fixtureTransport, disposeFixtureCores } from "../../core/fixtures";
 import { testNode, until } from "../../core/fixtures/test-helpers";
 import { ALL_HOSTS } from "../../ui";
 import { historyFilters, historyFiltersReady } from "./logic/filters";
 import { createHistoryModel } from "./model";
 import { historyListItems } from "./ui/rows";
+import { createHistorySelection } from "./logic/selection";
 
 afterEach(disposeFixtureCores);
 
@@ -94,4 +96,23 @@ test("History still lists the archived sessions of a hidden project and of a thr
   // Restoring one from History still works.
   await host.unarchive(fixtureIds.archivedDone);
   expect(listed()).toEqual([fixtureIds.archived, fixtureIds.archivedFailed].sort());
+});
+
+test("reading the selection does not walk the shown rows again, and a row taken away stays unselected", async () => {
+  const shown = signal(["a", "b", "c"]);
+  let walks = 0;
+  const selection = createHistorySelection(() => {
+    walks++;
+    return shown();
+  });
+  selection.selectAll();
+  walks = 0;
+  for (const key of shown()) expect(selection.isSelected(key)).toBe(true);
+  expect(selection.count()).toBe(3);
+  expect(walks).toBe(0);
+  shown.set(["a", "b"]);
+  expect(selection.count()).toBe(2);
+  await Promise.resolve();
+  shown.set(["a", "b", "c"]);
+  expect(selection.isSelected("c")).toBe(false);
 });

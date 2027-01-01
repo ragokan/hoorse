@@ -1,16 +1,10 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { clearWorkCache } from "../work/cache";
-import { resetProjectScope } from "../work/graphql";
-import { boardDeps, closingRef, detail, fakeGhHarness, issueNode, prNode } from "./fixtures";
+import { boardDeps, closingRef, detail, boardHarness, issueNode, prNode } from "./fixtures";
 import { BOARD } from "./shared";
 import { readItem } from "./item";
 
-const harness = fakeGhHarness();
-beforeEach(() => {
-  clearWorkCache();
-  resetProjectScope();
-});
-afterEach(() => harness.cleanup());
+const harness = boardHarness();
 
 const REPO = "acme-co/acme-web";
 const key = (number: number) => `${REPO}#${number}`.toLowerCase();

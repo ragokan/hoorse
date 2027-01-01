@@ -1,4 +1,5 @@
 // The Dashboard's cards as the app holds them: what the daemon lists (trustme.cards.list), in the order they are drawn.
+import { isRecord } from "@hoorse/protocol/guards";
 import { CARD_SIZES, readCards, type CardSize, type DashboardCard } from "@hoorse/protocol/trustme/cards";
 import { sameDirectory, type AgentView } from "../../agents/types";
 
@@ -11,20 +12,10 @@ export interface CardView extends DashboardCard {
 
 export const cardKey = (card: Pick<CardView, "directory" | "id">) => card.directory + "|" + card.id;
 
-/** The cards in a list reply: each well-formed row with its agent's folder; a malformed row is skipped. */
-export function parseCardRows(reply: unknown): CardView[] {
-  const rows =
-    reply && typeof reply === "object" && Array.isArray((reply as { cards?: unknown }).cards)
-      ? ((reply as { cards: unknown[] }).cards)
-      : undefined;
-  if (!rows) throw new Error("The Trustme daemon returned an unexpected card list.");
-  const cards: CardView[] = [];
-  for (const row of rows) {
-    const directory = (row as { directory?: unknown } | null)?.directory;
-    const card = readCards({ cards: [row] })[0];
-    if (typeof directory === "string" && directory && card) cards.push({ ...card, directory });
-  }
-  return cards;
+/** One row of the list: the card with its agent's folder. */
+export function parseCardRow(row: unknown): CardView | undefined {
+  const card = readCards({ cards: [row] })[0];
+  return card && isRecord(row) && typeof row.directory === "string" && row.directory ? { ...card, directory: row.directory } : undefined;
 }
 
 /** Drawn agent by agent in the agents' order, each agent's cards in its own; a card of an agent that isn't listed is left out. */

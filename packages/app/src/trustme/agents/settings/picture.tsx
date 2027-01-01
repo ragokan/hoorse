@@ -1,4 +1,5 @@
 // The picture picker (settings sheet and new agent dialog): the colour of the agent's face, or an uploaded image.
+import type { AgentIcon as AgentIconView, Appearance } from "@hoorse/protocol/trustme/views";
 import { View } from "nsh";
 import { pickProjectIcon } from "../../../features/project-colour/image";
 import { Button, cx, Icon, Pressable, sizedValue, toast, UiText } from "../../../ui";
@@ -11,13 +12,13 @@ const CELL = { touch: 44, pointer: 32 };
 export interface PictureSource {
   name: string;
   /** The agent's picture now: its project icon. */
-  current?: { override?: string; color?: string };
-  appearance?: { glyph: string; color: string };
+  current?: AgentIconView;
+  appearance?: Appearance;
 }
 
 /** The icon the picker shows: the pick, else what the agent has, else the colour it would get. */
-function shownIcon(pick: PictureChoice | null, source: PictureSource) {
-  if (pick?.kind === "image") return { image: pick.image };
+function shownIcon(pick: PictureChoice | null, source: PictureSource): AgentIconView {
+  if (pick?.kind === "image") return { override: pick.image };
   if (pick?.kind === "glyph") return { color: pick.color };
   return source.current ?? { color: source.appearance?.color };
 }

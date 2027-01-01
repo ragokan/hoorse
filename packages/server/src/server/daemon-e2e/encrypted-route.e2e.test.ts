@@ -13,7 +13,6 @@ import {
 } from "@hoorse/client/e2ee";
 import { nobleE2eePrimitives } from "@hoorse/client/e2ee/noble";
 import { DaemonClient, type TextFrameReader } from "@hoorse/client/internal/daemon-client";
-import { TextFrameStreamReader } from "@hoorse/protocol/binary-frames/compressed-text-stream";
 import { createWebSocketTransportFactory } from "@hoorse/client/internal/daemon-client-websocket-transport";
 import type { DaemonTransportFactory } from "@hoorse/client/internal/daemon-client-transport-types";
 import { hashDaemonPassword } from "../auth.js";
@@ -21,6 +20,7 @@ import { E2EE_KEY_FILENAME } from "../e2ee-key.js";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "../test-utils/bun-websocket.js";
 import { closing } from "../../../../../test-utils/closing.js";
+import { zlibTextFrameReader } from "../../../../../test-utils/text-frame-reader.js";
 
 const PASSWORD = "encrypted-route-test";
 const BACKUP_HOST = "backup.example.test";
@@ -151,7 +151,7 @@ describe("encrypted route on a real daemon", () => {
   test("an app that asks for compressed text gets it on /ws and plain text inside the channel", async () => {
     const compressedFrames: Record<string, number> = { plain: 0, encrypted: 0 };
     const reader = (label: string) => (): TextFrameReader => {
-      const stream = new TextFrameStreamReader();
+      const stream = zlibTextFrameReader();
       return {
         read: (frame) => {
           compressedFrames[label] += 1;

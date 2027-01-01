@@ -412,7 +412,6 @@ test("plugin reload uses the updated own-service client implementation", async (
     );
     expect(updated).not.toBe(source);
     await Bun.write(file, updated);
-    await plugin.reload();
     await waitFor(
       async () => {
         expect((await service.client.rpc.call(input)).output).toEqual({

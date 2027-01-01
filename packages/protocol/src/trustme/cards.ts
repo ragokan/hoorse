@@ -2,7 +2,7 @@
 // count, a chart or a note. A card's body is a GenUI component's props (Stat, Chart, Markdown), checked against the same
 // catalog, so what a card can show is what a spec can. Pure, so the OpenCode plugin (which imports no runtime
 // dependencies), the daemon and the app share it.
-import { validateGenuiSpec } from "./genui-core.js";
+import { isRecord, validateGenuiSpec } from "./genui.js";
 
 export const CARD_KINDS = ["number", "chart", "note"] as const;
 export type CardKind = (typeof CARD_KINDS)[number];
@@ -33,8 +33,6 @@ export interface DashboardCard {
 const COMPONENT: Record<CardKind, string> = { number: "Stat", chart: "Chart", note: "Markdown" };
 const DEFAULT_SIZE: Record<CardKind, CardSize> = { number: "small", chart: "wide", note: "wide" };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 const isKind = (value: unknown): value is CardKind => CARD_KINDS.some((kind) => kind === value);
 const isSize = (value: unknown): value is CardSize => CARD_SIZES.some((size) => size === value);
 

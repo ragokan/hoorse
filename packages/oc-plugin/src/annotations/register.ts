@@ -5,13 +5,13 @@ import { ApplyRequest } from "#aot/src/annotations/annotations.schema.js";
 import { locked } from "../runtime/locks";
 import { ownService, OwnServiceError } from "../runtime/own-service";
 import { reportProblem } from "../runtime/problems";
+import { answer } from "../runtime/rpc";
 import { AnnotationError, empty, policyErrors, revision, text } from "./policy";
 import { isRecord } from "../shared/record";
-import { annotationSchema, readAnnotation, type Annotation } from "./record";
-import { workRecordSchema } from "../work/record";
+import { readAnnotation, type Annotation } from "./record";
 import { applyWorkOpsTracked, WorkError, type WorkWrite } from "../work/writer";
 import { noteUserResolved } from "../work/resolved-note";
-import type { WorkOp } from "../work/shared";
+import type { WorkOp, WorkRecord } from "../work/shared";
 import { createSideChats } from "./side-chats";
 import { registerSideChatContext } from "./side-chat-context";
 
@@ -195,12 +195,7 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
           expectedRev: revision,
         },
       },
-      output: {
-        type: "object",
-        additionalProperties: false,
-        required: ["annotation"],
-        properties: { annotation: annotationSchema, work: workRecordSchema },
-      },
+      output: answer<{ annotation: Annotation; work?: WorkRecord }>(),
       errors: policyErrors,
     },
   } as const;

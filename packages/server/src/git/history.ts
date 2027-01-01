@@ -1,7 +1,7 @@
 import type { GitBranch, GitCommit, GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
 import { defaultBaseRef } from "hoorse-oc-plugin/src/work/branch-total.js";
 import { parseNumstat } from "./numstat.js";
-import { currentBranch, resolveRepository, runGit } from "./run.js";
+import { currentBranch, runGit } from "./run.js";
 
 const DEFAULT_BRANCH_LIMIT = 100;
 const DEFAULT_COMMIT_LIMIT = 50;
@@ -9,13 +9,10 @@ const MAX_FILES_PER_COMMIT = 100;
 
 /** Local branches with their upstream and ahead/behind counts. */
 export async function listBranches(
-  directory: string,
+  root: string,
   search?: string,
   limit?: number,
 ): Promise<{ current: string | null; branches: GitBranch[]; error: string | null }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { current: null, branches: [], error: found.error };
-  const root = found.root;
   const [current, refs] = await Promise.all([
     currentBranch(root),
     runGit(root, [
@@ -259,7 +256,7 @@ async function logCommits(
  * commit's files. When no base branch exists, the latest commits on the current branch.
  */
 export async function listCommits(
-  directory: string,
+  root: string,
   base?: string,
   limit?: number,
 ): Promise<{
@@ -268,9 +265,6 @@ export async function listCommits(
   total?: { additions: number; deletions: number };
   error: string | null;
 }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { baseRef: null, commits: [], error: found.error };
-  const root = found.root;
   const head = await runGit(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   if (head.code !== 0) return { baseRef: null, commits: [], error: null };
   const baseRef = await resolveBase(root, base);

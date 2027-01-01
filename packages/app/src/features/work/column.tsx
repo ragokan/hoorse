@@ -1,7 +1,6 @@
 // The Work column: a pane of its own beside the chat (app/layout/panes.ts), from the window's top to its bottom. Where the
-// window has no panes (a fold, Trustme) a line stands in for the gap.
+// window has no panes (a fold) a line stands in for the gap.
 import { View, type JSX } from "nsh";
-import { trustme } from "#trustme";
 import { HEADER_INNER_HEIGHT, panesShown, safeInsets } from "../../app";
 import { PANE_GAP } from "../../app/layout/panes";
 import { cx, UiText, weightClass } from "../../ui";
@@ -22,12 +21,9 @@ export function WorkColumn(props: { hostId: string; sessionId: string; /** The c
         testID="work-pane"
       >
         <View desktop={{ windowDrag: true }} class="shrink-0 flex-row items-center px-[18px] select-none" style={{ height: HEADER_INNER_HEIGHT }}>
-          {/* Trustme's column holds tasks alone, under their own heading. */}
-          <If when={trustme === null}>
-            <UiText size="sm" class={cx(weightClass("medium"), "text-foreground")}>
-              Work
-            </UiText>
-          </If>
+          <UiText size="sm" class={cx(weightClass("medium"), "text-foreground")}>
+            Work
+          </UiText>
         </View>
         <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="column" tasks={props.tasks} />
       </View>

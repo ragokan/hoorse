@@ -32,7 +32,7 @@ const [command, ...rest] = args;
 if (command === "print") {
   const label = labelOfTarget(rest[0] ?? "");
   if (running.has(label)) {
-    console.log(`{ "state": "running", "pid": 4242 }`);
+    console.log("\tstate = running\n\tpid = 4242");
     process.exit(0);
   }
   console.error("Could not find service \"" + label + "\" in domain for user gui");
@@ -56,6 +56,8 @@ if (command === "print") {
     process.exit(113);
   }
   rmSync(join(dir, "running", label), { force: true });
+} else if (command === "kickstart") {
+  if (!running.has(labelOfTarget(rest.at(-1) ?? ""))) process.exit(113);
 } else {
   console.error("fake launchctl: unsupported command " + command);
   process.exit(64);

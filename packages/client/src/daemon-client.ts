@@ -83,14 +83,11 @@ import {
 } from "./route-dialer.js";
 export {
   describeRouteFailure,
-  dialRoutes,
   pickRouteFailure,
   RouteDial,
   RouteDialError,
   ROUTE_STAGGER_MS,
   type DaemonRoute,
-  type DialRoutesOptions,
-  type DialRoutesResult,
   type RouteAttemptEvidence,
   type RouteDialClock,
   type RouteFailure,
@@ -303,11 +300,8 @@ export interface DaemonClientConfig {
 
 /** One socket's compressed text frames, in order (`binary-frames/compressed-text.ts`). */
 export interface TextFrameReader {
-  /**
-   * Returns the frame's text, now or later. Fails for a frame it cannot read, and for every frame
-   * after.
-   */
-  read(frame: Uint8Array): string | Promise<string>;
+  /** Returns the frame's text. Throws for a frame it cannot read, and for every frame after. */
+  read(frame: Uint8Array): string;
 }
 
 type DirectorySuggestionsPayload = DirectorySuggestionsResponse["payload"];
@@ -1092,111 +1086,72 @@ export class DaemonClient {
     };
     // Each socket's compressed frames build on that socket's own window.
     const textReader = this.textFramesFailed ? undefined : this.config.createTextFrameReader?.();
-    // A frame whose text comes later holds the frames and events behind it, so they keep the
-    // daemon's order.
-    let inbound: Promise<void> | undefined;
-    const hold = (pending: Promise<void> | undefined): void => {
-      if (!pending) return;
-      const release = () => {
-        if (inbound === held) inbound = undefined;
-      };
-      // A handler that throws must not stall the frames queued behind it.
-      const held: Promise<void> = pending.then(release, (error: unknown) => {
-        release();
-        this.logger.warn({ err: String(error) }, "DaemonClientInboundFrameFailed");
-      });
-      inbound = held;
-    };
-    const afterInbound =
-      <T>(handle: (event: T) => void) =>
-      (event: T): void => {
-        if (inbound) hold(inbound.then(() => handle(event)));
-        else handle(event);
-      };
     this.transportCleanup = [
-      transport.onClose(
-        afterInbound((event) => {
-          if (this.transport !== transport) return;
-          if (
-            event &&
-            typeof event === "object" &&
-            "code" in event &&
-            typeof event.code === "number"
-          ) {
-            this.lastCloseCodeValue = event.code;
+      transport.onClose((event) => {
+        if (this.transport !== transport) return;
+        if (
+          event &&
+          typeof event === "object" &&
+          "code" in event &&
+          typeof event.code === "number"
+        ) {
+          this.lastCloseCodeValue = event.code;
+        }
+        this.resetConnectTimeout();
+        if (this.pendingGenericTransportErrorTimeout) {
+          clearTimeout(this.pendingGenericTransportErrorTimeout);
+          this.pendingGenericTransportErrorTimeout = null;
+        }
+        const own = this.authFailureReasonValue
+          ? new DaemonAuthenticationError(this.authFailureReasonValue).message
+          : describeTransportClose(event);
+        const { cause, code } = failureCause("close", event, own);
+        if (cause.reason) {
+          this.lastErrorValue = cause.reason;
+        }
+        reportFailure({ ...cause, event: "TRANSPORT_CLOSE", reasonCode: "transport_closed" }, code);
+      }),
+      transport.onError((event) => {
+        if (this.transport !== transport) return;
+        this.resetConnectTimeout();
+        const own = describeTransportError(event);
+        const isGeneric = own === "Transport error";
+        // Browser WebSocket.onerror often provides no useful details and is followed
+        // by a close event (often with code 1006). Prefer surfacing the close details
+        // instead of immediately disconnecting with a generic "Transport error".
+        if (isGeneric) {
+          this.lastErrorValue ??= own;
+          if (!this.pendingGenericTransportErrorTimeout) {
+            this.pendingGenericTransportErrorTimeout = setTimeout(() => {
+              this.pendingGenericTransportErrorTimeout = null;
+              if (
+                this.connectionState.status === "connected" ||
+                this.connectionState.status === "connecting"
+              ) {
+                const { cause, code } = failureCause("error", event, own);
+                this.lastErrorValue = cause.reason ?? own;
+                reportFailure(
+                  { ...cause, event: "TRANSPORT_ERROR", reasonCode: "transport_error" },
+                  code,
+                );
+              }
+            }, 250);
           }
-          this.resetConnectTimeout();
-          if (this.pendingGenericTransportErrorTimeout) {
-            clearTimeout(this.pendingGenericTransportErrorTimeout);
-            this.pendingGenericTransportErrorTimeout = null;
-          }
-          const own = this.authFailureReasonValue
-            ? new DaemonAuthenticationError(this.authFailureReasonValue).message
-            : describeTransportClose(event);
-          const { cause, code } = failureCause("close", event, own);
-          if (cause.reason) {
-            this.lastErrorValue = cause.reason;
-          }
-          reportFailure(
-            { ...cause, event: "TRANSPORT_CLOSE", reasonCode: "transport_closed" },
-            code,
-          );
-        }),
-      ),
-      transport.onError(
-        afterInbound((event) => {
-          if (this.transport !== transport) return;
-          this.resetConnectTimeout();
-          const own = describeTransportError(event);
-          const isGeneric = own === "Transport error";
-          // Browser WebSocket.onerror often provides no useful details and is followed
-          // by a close event (often with code 1006). Prefer surfacing the close details
-          // instead of immediately disconnecting with a generic "Transport error".
-          if (isGeneric) {
-            this.lastErrorValue ??= own;
-            if (!this.pendingGenericTransportErrorTimeout) {
-              this.pendingGenericTransportErrorTimeout = setTimeout(() => {
-                this.pendingGenericTransportErrorTimeout = null;
-                if (
-                  this.connectionState.status === "connected" ||
-                  this.connectionState.status === "connecting"
-                ) {
-                  const { cause, code } = failureCause("error", event, own);
-                  this.lastErrorValue = cause.reason ?? own;
-                  reportFailure(
-                    { ...cause, event: "TRANSPORT_ERROR", reasonCode: "transport_error" },
-                    code,
-                  );
-                }
-              }, 250);
-            }
-            return;
-          }
+          return;
+        }
 
-          if (this.pendingGenericTransportErrorTimeout) {
-            clearTimeout(this.pendingGenericTransportErrorTimeout);
-            this.pendingGenericTransportErrorTimeout = null;
-          }
-          const { cause, code } = failureCause("error", event, own);
-          this.lastErrorValue = cause.reason ?? own;
-          reportFailure(
-            { ...cause, event: "TRANSPORT_ERROR", reasonCode: "transport_error" },
-            code,
-          );
-        }),
-      ),
+        if (this.pendingGenericTransportErrorTimeout) {
+          clearTimeout(this.pendingGenericTransportErrorTimeout);
+          this.pendingGenericTransportErrorTimeout = null;
+        }
+        const { cause, code } = failureCause("error", event, own);
+        this.lastErrorValue = cause.reason ?? own;
+        reportFailure({ ...cause, event: "TRANSPORT_ERROR", reasonCode: "transport_error" }, code);
+      }),
       transport.onMessage((data) => {
         if (this.transport !== transport) return;
         this.recordTransportActivity();
-        if (inbound)
-          hold(
-            inbound.then(() =>
-              this.transport === transport
-                ? this.handleTransportMessage(data, textReader)
-                : undefined,
-            ),
-          );
-        else hold(this.handleTransportMessage(data, textReader));
+        this.handleTransportMessage(data, textReader);
       }),
     ];
     attempt.openedAt = perfNow();
@@ -3005,11 +2960,7 @@ export class DaemonClient {
     clearTimeout(this.connectTimeout);
     this.connectTimeout = null;
   }
-  /** Returns a promise when the frame's text comes later; it never rejects. */
-  private handleTransportMessage(
-    data: unknown,
-    textReader?: TextFrameReader,
-  ): Promise<void> | undefined {
+  private handleTransportMessage(data: unknown, textReader?: TextFrameReader): void {
     const rawData = data && typeof data === "object" && "data" in data ? data.data : data;
 
     const rawBytes = asUint8Array(rawData);
@@ -3019,40 +2970,23 @@ export class DaemonClient {
       typeof rawData !== "string" &&
       rawBytes[0] === COMPRESSED_TEXT_OPCODE
     ) {
-      let text: string | Promise<string>;
+      let text: string;
       try {
         text = textReader.read(rawBytes);
       } catch (error) {
         this.dropUnreadableFrame(error);
-        return undefined;
+        return;
       }
-      if (typeof text === "string") {
-        this.handleJsonPayload(text);
-        return undefined;
-      }
-      const transport = this.transport;
-      return text.then(
-        (value) => {
-          if (this.transport === transport) this.handleJsonPayload(value);
-          return undefined;
-        },
-        (error: unknown) => {
-          if (this.transport === transport) this.dropUnreadableFrame(error);
-          return undefined;
-        },
-      );
+      this.handleJsonPayload(text);
+      return;
     }
     if (rawBytes && this.tryHandleBinaryFrame(rawBytes)) {
       this.inboundFrameCount += 1;
       this.reportResumeVerification(false);
-      return undefined;
+      return;
     }
     const payload = decodeMessageData(rawData);
-    if (!payload) {
-      return undefined;
-    }
-    this.handleJsonPayload(payload);
-    return undefined;
+    if (payload) this.handleJsonPayload(payload);
   }
   private dropUnreadableFrame(error: unknown): void {
     // Every later frame refers back into the window this one would have filled.
@@ -3186,14 +3120,6 @@ export class DaemonClient {
       this.implicitWake = {};
     } else this.suspendDetectionSince ??= Date.now();
   }
-  setReconnectEnabled(enabled: boolean): void {
-    this.config = { ...this.config, reconnect: { ...this.config.reconnect, enabled } };
-    if (!enabled) this.retryInterrupts.cancelDeferred();
-    if (!enabled && this.reconnectTimeout) {
-      clearTimeout(this.reconnectTimeout);
-      this.reconnectTimeout = null;
-    }
-  }
   private scheduleReconnect(input?: ReconnectCause): void {
     const routeId = this.activeTransportRouteId();
     const quick = this.quickReconnectWake();
@@ -3229,7 +3155,13 @@ export class DaemonClient {
     this.rejectPingProbe(connectionError);
     this.lastServerInfoMessage = null;
 
-    if (this.authFailureReasonValue) this.setReconnectEnabled(false);
+    if (this.authFailureReasonValue) {
+      this.config = {
+        ...this.config,
+        reconnect: { ...this.config.reconnect, enabled: false },
+      };
+      this.retryInterrupts.cancelDeferred();
+    }
 
     if (wasDisposed) {
       this.rejectConnect(new Error(reason ?? "Daemon client is disposed"));

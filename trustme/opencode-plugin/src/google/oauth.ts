@@ -6,9 +6,10 @@
 //
 // The connect flow (trustme/instance/google.ts) uses the same functions as the plugin's token
 // refresh, so authorization, token exchange and rotation are one implementation.
+import { writeAtomic } from "../disk";
 import { isRecord } from "../record";
-import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile, unlink } from "node:fs/promises";
+import { join } from "node:path";
 
 export type GoogleConnector = "gmail" | "calendar";
 
@@ -206,17 +207,8 @@ export async function readTokenRecord(
   return record;
 }
 
-export async function writeTokenRecord(
-  googleDir: string,
-  personId: string,
-  record: GoogleTokenRecord,
-): Promise<void> {
-  const path = googlePersonDir(googleDir, personId);
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temporary = path + "." + crypto.randomUUID() + ".tmp";
-  await writeFile(temporary, JSON.stringify(record, null, 2) + "\n", { mode: 0o600 });
-  await rename(temporary, path);
-  await chmod(path, 0o600);
+export function writeTokenRecord(googleDir: string, personId: string, record: GoogleTokenRecord) {
+  writeAtomic(googlePersonDir(googleDir, personId), JSON.stringify(record, null, 2) + "\n");
 }
 
 export async function removeTokenRecord(googleDir: string, personId: string): Promise<void> {

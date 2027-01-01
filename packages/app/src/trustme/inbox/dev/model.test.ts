@@ -3,7 +3,8 @@
 import { expect, test } from "nsh/test";
 import type { FormInfo, PermissionRequest } from "../../../core";
 import type { AgentView } from "../../agents/types";
-import { inboxCount, inboxItems, type InboxSource } from "../model";
+import { summary } from "../../dashboard/screen";
+import { inboxItems, type InboxSource } from "../model";
 
 const agent = (
   name: string,
@@ -55,7 +56,10 @@ test("approvals come first, then questions, then finished turns newest first", (
     "notice:/agents/lab",
     "notice:/agents/harbor",
   ]);
-  expect(inboxCount(items)).toBe(5);
+  // Each agent once in each sentence, however much it waits on.
+  expect(summary(items)).toBe("Harbor and Lab need an answer from you. Lab and Harbor have something to read.");
+  expect(summary(items.slice(0, 1))).toBe("Harbor needs an answer from you.");
+  expect(summary([])).toBe("Nobody is waiting for you.");
 });
 
 test("a session outside the visible folders is not in the Inbox", () => {

@@ -1,7 +1,7 @@
 import type { SessionInfo } from "@opencode/client";
 import { ArkErrors } from "arktype/runtime";
 import { AnnotationOwner, StoredAnnotation } from "#aot/src/annotations/annotations.schema.js";
-import { AnnotationError, revision, text } from "./policy";
+import { AnnotationError } from "./policy";
 
 export interface Annotation {
   v: 1;
@@ -10,24 +10,6 @@ export interface Annotation {
   sideChats?: string[];
   unread?: { at: number };
 }
-
-export const annotationSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["v", "sessionID", "rev"],
-  properties: {
-    v: { const: 1 },
-    sessionID: text,
-    rev: revision,
-    sideChats: { type: "array", items: text, uniqueItems: true },
-    unread: {
-      type: "object",
-      additionalProperties: false,
-      required: ["at"],
-      properties: { at: { type: "number" } },
-    },
-  },
-} as const;
 
 type AnnotationSession = Pick<SessionInfo, "id" | "metadata">;
 

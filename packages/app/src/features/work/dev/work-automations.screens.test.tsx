@@ -2,9 +2,9 @@
 //   nsh test --target web src/features/work/dev/work-automations.screens.test.tsx
 // Saved to artifacts/work-automations/. The frames name no section, so the same file draws a build with and one without it.
 import { type App, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const KEY = "@hoorse:dev/work-card";
-let drawn = true;
 
 /** `card`: whether the session has a card to wait for (a session with only a wake-up has none before the card lists it). */
 async function frame(session: string, variant: string, width: number, height: number, card = true, sidebar = false): Promise<App> {
@@ -19,15 +19,7 @@ async function frame(session: string, variant: string, width: number, height: nu
   return app;
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot("artifacts/work-automations/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/work-automations/" + name + ".png");
 
 test("01 column at 1440: two scheduled things, one active and one paused", async () => {
   using app = await frame("automations", "column", 1440, 900);

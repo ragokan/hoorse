@@ -48,7 +48,7 @@ T4, `a1a1a21` for T4b) → the fixed worktree, so the changed value is visible i
 | Background work elapsed (`features/composer/tracks/background.tsx`)  | `interval 1000 ms`                          | not mounted   | not mounted           | 300                |
 | Diff stat status probe (`features/composer/tracks/diff-stat.tsx`)    | `interval 2000 ms`                          | not mounted   | not mounted           | 150                |
 | Diff stat backstop (`diff-stat.tsx`)                                 | `interval 300000 ms`                        | not mounted   | not mounted           | 1                  |
-| `ownedCheck` (`features/system/local-daemon/local-daemon-native.ts`) | `interval 5000 ms`                          | 60            | 60                    | 60                 |
+| Daemon check (`features/system/local-daemon/local-daemon-native.ts`) | `interval 5000 ms`, while a daemon is owned | 0 (none)      | 0 (none)              | 0 (none)           |
 | Usage minute clock (`features/usage/state.ts`)                       | `timeout 60000 ms` then `interval 60000 ms` | 5 (1 + 4)     | 0                     | 5 (1 + 4)          |
 | `core/time.ts` minute clock (left running)                           | `interval 60000 ms`                         | 5             | 5 → 5                 | 5                  |
 | Host transport: `GET /api/vcs` (branch labels)                       | calls                                       | 20            | 20 → 0                | 20                 |
@@ -95,14 +95,9 @@ visible stays at 20. The `core/time.ts` minute clock is left running (5 fires hi
 - **Diff stat pill** (`features/composer/tracks/diff-stat.tsx`): the 2 s status probe and the
   5 min backstop are gated by data-demand helpers; its existing `tracks.test.tsx` hidden check
   confirms no diff read while hidden. Not touched here.
-- **`ownedCheck`** (`features/system/local-daemon/local-daemon-native.ts`, 5 s, 60 fires
-  hidden): left running. It is not a view timer: 5 s after `getLocalDaemon()` resolves it calls
-  `daemon.checkOwned()`, which reads the lock file of the daemon this app owns and relaunches
-  it after a crash with `RELAUNCH_DELAYS_MS = [0, 10s, 60s, 300s]`, `RESTART_GRACE_MS = 15s`
-  and `RELAUNCH_STABLE_MS = 10 min`. Pausing it while hidden would leave a crashed local daemon
-  down until the window returns. When the app owns no daemon (or a start is in flight),
-  `checkOwned` returns without a read, so the interval is a cheap no-op; a possible follow-up is
-  to schedule or clear it from ownership changes instead of always ticking.
+- **Daemon check** (`features/system/local-daemon/local-daemon.ts`, 5 s): armed only while the app
+  owns a daemon, and not paused while hidden, which would leave a crashed daemon down until the
+  window returns. It reads that daemon's lock file and relaunches it after a crash.
 - **Data-demand pollers** (`app/window/data-demand.ts`): `whileAppDataActive`,
   `pollWhileAppDataActive`, `retainWhileAppDataActive` and `useRetainedRead` already stop
   hidden. They cover composer live output, diff stat, MCP, usage sources and its minute clock,
@@ -229,7 +224,7 @@ Unverified and out of scope: the fixture runs on a manual clock and the fake tra
 live daemon WebSocket; the shared heartbeat is measured on a scripted transport, not against a
 real server; the hidden state in the new fixture is the History route (hidden chat behavior for
 Elapsed and diff stat is covered by the existing `tracks.test.tsx` checks, not re-measured
-here); `ownedCheck`'s always-on 5 s interval is left as a finding rather than changed; the
+here); the
 `core/time.ts` minute clock is left running because `sessionIsDone` reads it for the auto-Done
 rule; no heartbeat/lease behavior was changed; Android numbers are from the emulator with no host
 saved, not a physical phone or a connected daemon.

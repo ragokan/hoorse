@@ -624,12 +624,13 @@ export function withBases(readings: readonly LinkReading[]): Map<string, LinkSta
 
 // ---- the process-wide cache over the query ----
 
-function repoPart(ref: string): { repo: string; number: number } | null {
+/** The repository and number of a stored `owner/repo#n`; null for anything else. */
+export function repoPart(ref: string): { repo: string; number: number } | null {
   const at = ref.lastIndexOf("#");
   if (at <= 0) return null;
   const number = Number(ref.slice(at + 1));
   const repo = ref.slice(0, at);
-  if (!Number.isInteger(number) || number <= 0 || !repo.includes("/")) return null;
+  if (!Number.isInteger(number) || number <= 0 || !/^[^/\s]+\/[^/\s]+$/.test(repo)) return null;
   return { repo, number };
 }
 

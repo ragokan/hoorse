@@ -2,47 +2,15 @@
 // migrated agents; the last matching rule wins). The settings sheet turns Gmail, Calendar, the browser, web search,
 // image generation and messaging on or off; this file rewrites just those rules and leaves every other rule of the
 // entry alone.
+import type { AgentReach } from "@hoorse/protocol/trustme/views";
+import { ACTING_TOOLS, CALENDAR_TOOLS, GMAIL_TOOLS } from "../opencode-plugin/src/google/names";
+
 export type Effect = "allow" | "deny" | "ask";
 export interface Rule {
   action: string;
   resource: string;
   effect: Effect;
 }
-export interface Google {
-  gmail: boolean;
-  calendar: boolean;
-  person?: string;
-}
-export interface Reach {
-  browser: boolean;
-  google: Google;
-  messageAgents: string[];
-  /** Searching the web and reading a page (`websearch`, `webfetch`). */
-  web: boolean;
-  /** Making pictures (`generate_image`). */
-  images: boolean;
-}
-
-const GMAIL_TOOLS = [
-  "gmail_search_threads",
-  "gmail_read_thread",
-  "gmail_list_drafts",
-  "gmail_create_draft",
-  "gmail_send_draft",
-  "gmail_send_message",
-  "gmail_list_labels",
-  "gmail_create_label",
-  "gmail_list_filters",
-  "gmail_create_filter",
-];
-const CALENDAR_TOOLS = [
-  "calendar_list_calendars",
-  "calendar_list_events",
-  "calendar_search_events",
-  "calendar_create_event",
-];
-/** Google tools that act for the person: always asked. */
-const ACTING = new Set(["gmail_send_draft", "gmail_send_message", "calendar_create_event"]);
 const WEB_TOOLS = ["websearch", "webfetch"];
 const IMAGE_TOOLS = ["generate_image"];
 const REACH_ACTIONS = new Set([
@@ -57,10 +25,10 @@ const PROTECTED_FILES = ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*
 
 function googleEffect(action: string, on: boolean): Effect {
   if (!on) return "deny";
-  return ACTING.has(action) ? "ask" : "allow";
+  return ACTING_TOOLS.has(action) ? "ask" : "allow";
 }
 
-function reachRules(reach: Reach): Rule[] {
+function reachRules(reach: AgentReach): Rule[] {
   const rules: Rule[] = [
     { action: "browser_act", resource: "*", effect: reach.browser ? "allow" : "deny" },
   ];
@@ -99,7 +67,7 @@ export function webAndImages(rules: readonly Rule[]): { web: boolean; images: bo
  * The shell rule stays stored so a build without agent computers never runs an agent's command on the host; the
  * plugin's sandbox lifts it and gates the shell itself (opencode-plugin/src/sandbox).
  */
-export function defaultPermissions(reach: Reach): Rule[] {
+export function defaultPermissions(reach: AgentReach): Rule[] {
   const rules: Rule[] = [
     { action: "*", resource: "*", effect: "allow" },
     { action: "external_directory", resource: "*", effect: "ask" },
@@ -111,6 +79,6 @@ export function defaultPermissions(reach: Reach): Rule[] {
 }
 
 /** The entry's rules with the reach rules replaced (appended last, so they win). */
-export function withReach(rules: readonly Rule[], reach: Reach): Rule[] {
+export function withReach(rules: readonly Rule[], reach: AgentReach): Rule[] {
   return [...rules.filter((rule) => !REACH_ACTIONS.has(rule.action)), ...reachRules(reach)];
 }

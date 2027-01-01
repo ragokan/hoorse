@@ -6,6 +6,7 @@
 //   mkdir -p artifacts/mobile/android && scripts/device-test.sh android src/trustme/agents/dev/agents-ui.screens.test.tsx
 //   → artifacts/mobile/android/agents-ui-*.png
 import { type App, expect, open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -50,11 +51,9 @@ async function start(
   return app;
 }
 
-async function shot(app: App, dir: "agents-ui-web" | "android", name: string) {
-  await app.wait(450);
-  const path = dir === "android" ? `artifacts/mobile/android/agents-ui-${name}.png` : `artifacts/agents-ui/web/${name}.png`;
-  await app.screenshot(path);
-}
+const shot = createShot(450, (_app, dir: "agents-ui-web" | "android", name: string) =>
+  dir === "android" ? `artifacts/mobile/android/agents-ui-${name}.png` : `artifacts/agents-ui/web/${name}.png`,
+);
 
 test("web: Trustme Dashboard, sharing, agent conversation and side panel column", async () => {
   const app = await start({ platform: "macos", width: 1200, height: 800 });
@@ -75,12 +74,14 @@ test("web: Trustme Dashboard, sharing, agent conversation and side panel column"
   await app.waitFor("id:user-message-author");
   await app.waitUntil(() => (app.storage()[ROUTE_NOW_KEY] ?? "").includes("ses_fx_idle"));
   await shot(app, "agents-ui-web", "03-agent-conversation");
-  // The header's Files lists the agent's folder, read only, over the conversation.
+  // Chats and files: the agent's folder, read only, over the conversation.
+  await app.press("id:trustme-chat-more");
+  await app.waitFor("id:trustme-chat-files");
   await app.press("id:trustme-chat-files");
-  await app.waitFor("id:trustme-files-dialog");
+  await app.waitFor("id:trustme-files");
   await shot(app, "agents-ui-web", "04-files");
-  await app.press("id:trustme-files-dialog-close");
-  await app.waitFor("id:trustme-files-dialog", { state: "gone" });
+  await app.press("id:trustme-more-dialog-close");
+  await app.waitFor("id:trustme-more-dialog", { state: "gone" });
   // Signal Lab's own icon override in the header, with the side panel still open beside it.
   await app.press("id:trustme-agent-row-signal-lab");
   await app.waitFor("id:session-header");
@@ -93,7 +94,7 @@ test("web: Trustme Dashboard, sharing, agent conversation and side panel column"
 test("android: Trustme Dashboard, drawer, sharing sheet, conversation and chats sheet", async () => {
   const app = await start({ platform: "android" });
   if (!app) return;
-  await app.waitFor("id:trustme-dashboard-agent-harbor-api", { timeout: 20_000 });
+  await app.waitFor("id:trustme-waiting-harbor-api", { timeout: 20_000 });
   await shot(app, "android", "01-dashboard");
   // The sidebar drawer.
   await app.press("id:header-menu-button");
@@ -115,9 +116,9 @@ test("android: Trustme Dashboard, drawer, sharing sheet, conversation and chats 
   await app.waitFor("id:user-message-author");
   await app.waitUntil(() => (app.storage()[ROUTE_NOW_KEY] ?? "").includes("ses_fx_idle"));
   await shot(app, "android", "04-agent-conversation");
-  // The header's chat icon opens the agent's chats as a sheet (a phone has no tab row).
-  await app.press("id:trustme-chat-switch");
-  await app.waitFor("id:trustme-chats-dialog");
+  // The header's chat icon opens the agent's chats and files as a sheet.
+  await app.press("id:trustme-chat-more");
+  await app.waitFor("id:trustme-more-dialog");
   await shot(app, "android", "05-chats-sheet");
   app.dispose();
 }, 240_000);

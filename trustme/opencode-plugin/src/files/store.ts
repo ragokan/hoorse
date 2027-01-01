@@ -8,6 +8,7 @@ import type { FileHandle } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { getSystemErrorName } from "node:util";
 import { protectedPath } from "../ardia/files";
+import { dayOf } from "../date";
 
 /** open(2)'s O_NOFOLLOW_ANY on macOS, where Trustme's host runs: no step of the path may be a link. */
 const NO_LINKS = 0x20000000;
@@ -43,13 +44,6 @@ export async function statOf(path: string) {
     if (code(error) === "ENOENT") return undefined;
     throw error;
   }
-}
-
-const two = (value: number) => String(value).padStart(2, "0");
-/** A day in the host's time zone, the household's: "2026-12-29". */
-export function dayOf(ms: number): string {
-  const date = new Date(ms);
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
 export class LinkInPath extends Error {}

@@ -4,30 +4,16 @@ import type { JobInfo, SessionInboxInfo, SessionInfo, SessionListInput } from "@
 import { memoryContext } from "../runtime/fixtures/storage.js";
 import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems";
 import {
-  makeClient,
   NativeConnectionError,
   NativeNotFoundError,
   NativeTransportError,
-  type OwnServiceClient,
 } from "../runtime/own-service";
+import { fakeClient } from "./fixture-client.js";
+import { queuedInput, runningJob, testSession } from "./fixture-state.js";
 
 const here = (id: string) => ({ directory: `/work/${id}` });
-/** A session as native reports it, with the fields the type requires filled in. */
-function sessionInfo(
-  fields: Omit<Partial<SessionInfo>, "time"> &
-    Pick<SessionInfo, "id"> & { time: Partial<SessionInfo["time"]> },
-): SessionInfo {
-  return {
-    projectID: "project",
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-    location: here(fields.id),
-    ...fields,
-    time: { created: 1, updated: 1, ...fields.time },
-  };
-}
 const historical: SessionInfo[] = Array.from({ length: 300 }, (_, index) =>
-  sessionInfo({
+  testSession({
     id: `archived-${index}`,
     parentID: "root",
     outcome: "succeeded",
@@ -78,26 +64,14 @@ let readError = "LocationNotFoundError";
 let jobs: JobInfo[] = [];
 let jobFailure: unknown;
 let jobReads = 0;
-const job = (sessionID: string): JobInfo => ({
-  kind: "shell",
-  id: `job-${sessionID}`,
-  sessionID,
-  status: "running",
-  time: { started: 1 },
-  shellID: `shell-${sessionID}`,
-  command: "sleep 1",
-});
-const clientBase = makeClient({ url: "http://127.0.0.1:1" });
-const client: OwnServiceClient = {
-  ...clientBase,
+const client = fakeClient(new Map(), {
   session: {
-    ...clientBase.session,
     // Native answers the session asked for; a member's row reads as the catalog lists it.
-    get: async ({ sessionID }: { sessionID: string }) => {
+    get: async ({ sessionID }) => {
       if (sessionID === missingChild) throw nativeError("SessionNotFoundError");
       return sessionID === "root"
-        ? sessionInfo({ id: "root", outcome: "succeeded", time: { idle: 10 } })
-        : sessionInfo({
+        ? testSession({ id: "root", outcome: "succeeded", time: { idle: 10 } })
+        : testSession({
             id: sessionID,
             parentID: "root",
             outcome: finishedHistory && sessionID !== unfinishedChild ? "succeeded" : undefined,
@@ -143,39 +117,23 @@ const client: OwnServiceClient = {
       };
     },
     inbox: {
-      ...clientBase.session.inbox,
-      list: async ({ sessionID }: { sessionID: string }): Promise<SessionInboxInfo[]> => {
+      list: async ({ sessionID }): Promise<SessionInboxInfo[]> => {
         if (inboxFailure !== undefined) throw inboxFailure;
-        return sessionID === pendingChild
-          ? [
-              {
-                id: "input",
-                sessionID,
-                time: { created: 1 },
-                type: "user",
-                delivery: "queue",
-                payload: { text: "queued" },
-              },
-            ]
-          : [];
+        return sessionID === pendingChild ? [queuedInput(sessionID)] : [];
       },
     },
     form: {
-      ...clientBase.session.form,
-      list: async (input: { sessionID: string }) => {
+      list: async (input) => {
         await pendingRead("form", readError)(input);
         return [];
       },
     },
   },
   permission: {
-    ...clientBase.permission,
-    list: (input: { sessionID: string }) => pendingRead("permission", readError)(input),
+    list: (input) => pendingRead("permission", readError)(input),
   },
   experimental: {
-    ...clientBase.experimental,
     job: {
-      ...clientBase.experimental.job,
       list: async () => {
         jobReads++;
         if (jobFailure !== undefined) throw jobFailure;
@@ -183,7 +141,7 @@ const client: OwnServiceClient = {
       },
     },
   },
-};
+});
 await mock.module("./service.js", () => ({
   ownService: async () => {
     await discoveryGate;
@@ -387,7 +345,7 @@ test.each(["active", "job", "recovery"] as const)(
     vanished = new Map([[child, ["form", "permission"]]]);
     clearInfo();
     if (kind === "active") activeChild = child;
-    if (kind === "job") jobs = [job(child)];
+    if (kind === "job") jobs = [runningJob(child)];
     try {
       expect(await proofWith(kind === "recovery" ? holding(child) : emptyContext)).toEqual({
         ...unknown,
@@ -778,17 +736,19 @@ test.each([
 ])(
   "a running background job on %s is running work, though no session is active",
   async (_n, id) => {
-    expect(await proofWithJobs([job(id)])).toEqual(running);
+    expect(await proofWithJobs([runningJob(id)])).toEqual(running);
   },
 );
 
 test("the job list is process-wide: only a member's job holds the tree", async () => {
-  expect(await proofWithJobs([job(stranger), job("another-root")])).toEqual({
+  expect(await proofWithJobs([runningJob(stranger), runningJob("another-root")])).toEqual({
     settlement: "subtree-v1",
     running: false,
     settled: true,
   });
-  expect(await proofWithJobs([job(stranger), job(historical[7].id)])).toEqual(running);
+  expect(await proofWithJobs([runningJob(stranger), runningJob(historical[7].id)])).toEqual(
+    running,
+  );
 });
 
 test("running evidence still wins over an unreadable job list", async () => {
@@ -838,7 +798,12 @@ const held = { settlement: "subtree-v1", running: true, settled: false };
 test("five idle minutes with only shell commands left counts them, still unsettled", async () => {
   archivedHistory = false;
   const child = historical[299].id;
-  jobs = [job("root"), job(child), { ...job(child), id: "second" }, job("another-tree")];
+  jobs = [
+    runningJob("root"),
+    runningJob(child),
+    { ...runningJob(child), id: "second" },
+    runningJob("another-tree"),
+  ];
   try {
     expect(await proofAt(FIVE_MINUTES - 1)).toEqual(held);
     expect(await proofAt(FIVE_MINUTES)).toEqual({ ...held, commands: 3 });
@@ -858,7 +823,7 @@ test.each(["script", "subagent", "queued input", "running turn"] as const)(
       status: "running" as const,
       time: { started: 1 },
     };
-    jobs = [job("root")];
+    jobs = [runningJob("root")];
     if (other === "script") jobs.push({ ...beside, kind: "codemode" });
     if (other === "subagent")
       jobs.push({

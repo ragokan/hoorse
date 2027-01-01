@@ -1,22 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { memoryStorage } from "../runtime/fixtures/storage";
-import { clearWorkCache } from "../work/cache";
-import { resetProjectScope } from "../work/graphql";
 import { BoardPolicyError } from "./errors";
-import { boardDeps, fakeGhHarness, issueNode } from "./fixtures";
-import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
+import { boardDeps, boardHarness, issueNode } from "./fixtures";
+import { boardSettings } from "./settings-fixture";
 import { DEFAULT_BOARD_SOURCES } from "./shared";
 import { getSources, readSources, setSources, SOURCES_KEY, storedSources } from "./sources";
 
-const harness = fakeGhHarness();
-beforeEach(() => {
-  clearWorkCache();
-  resetProjectScope();
-});
-afterEach(async () => {
-  await cleanupBoardSettings();
-  await harness.cleanup();
-});
+const harness = boardHarness();
 
 function storage() {
   const values = new Map<string, unknown>();

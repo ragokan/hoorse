@@ -251,6 +251,58 @@ describe("daemon.clients.subscribe", () => {
       expect(listing).not.toContain(secret);
   });
 
+  test("an app's sockets are one row, which outlives them and carries the latest hello's permissions", async () => {
+    const daemon = await startDaemon();
+    const owner = await connect(daemon, { clientId: "owner", clientType: "mobile" });
+    await subscribe(owner);
+    const phone = {
+      clientId: "phone",
+      clientType: "mobile" as const,
+      clientInfo: { name: "Test Phone" },
+    };
+    const one = await connect(daemon, {
+      ...phone,
+      sessionPermissions: ["daemon.read", "session.read"],
+    });
+    const own = byName(await subscribe(one), "Test Phone");
+    expect(own).toMatchObject({ current: true, sockets: 1 });
+
+    // A second hello's permissions are the app's, on the socket that was already open too.
+    const two = await connect(daemon, { ...phone, sessionPermissions: ["daemon.read"] });
+    const row = async (sockets: number) =>
+      byName(
+        await waitForClients(owner, (list) => byName(list, "Test Phone")?.sockets === sockets),
+        "Test Phone",
+      );
+    expect(await row(2)).toMatchObject({
+      id: own?.id,
+      connectedAt: own?.connectedAt,
+      permissions: ["daemon.read"],
+    });
+    expect(byName(await subscribe(two), "Test Phone")).toMatchObject({ current: true, sockets: 2 });
+    one.send({
+      type: "opencode.call.request",
+      requestId: "refused",
+      method: "GET",
+      path: "/api/session",
+    });
+    await one.reply("opencode.call.response", "refused");
+    expect(
+      one.messages.findLast((message) => message.type === "opencode.call.response")?.payload.error,
+    ).toMatchObject({ code: "permission_denied" });
+
+    await one.close();
+    expect(await row(1)).toMatchObject({ id: own?.id });
+    await two.close();
+    expect(await row(0)).toMatchObject({ id: own?.id, permissions: ["daemon.read"] });
+    await connect(daemon, phone);
+    expect(await row(1)).toMatchObject({
+      id: own?.id,
+      connectedAt: own?.connectedAt,
+      permissions: [...OWNER_PERMISSIONS],
+    });
+  });
+
   test("never lists a check connection, live or held after it closes", async () => {
     const daemon = await startDaemon();
     const owner = await connect(daemon, {

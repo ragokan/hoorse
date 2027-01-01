@@ -2,10 +2,10 @@
 import { signal } from "nsh";
 import type { HostStore } from "../../../core";
 import { readAgentSettings } from "./rpc";
-import type { AgentSettings } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 
 export function loadSettings(host: HostStore, directory: string) {
-  const settings = signal<AgentSettings | null>(null);
+  const settings = signal<AgentSettingsView | null>(null);
   const error = signal<string | null>(null);
   let alive = true;
   const load = async () => {
@@ -14,7 +14,7 @@ export function loadSettings(host: HostStore, directory: string) {
       const next = await readAgentSettings(host.api, directory);
       if (alive) settings.set(next);
     } catch (failure) {
-      if (alive) error.set(failure instanceof Error && failure.message ? failure.message : "Could not load the agent's settings.");
+      if (alive) error.set(failure instanceof Error && failure.message ? failure.message : "Could not load the helper's settings.");
     }
   };
   void load();

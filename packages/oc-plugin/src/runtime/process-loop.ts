@@ -32,8 +32,8 @@ export function stopProcessLoop(key: symbol): void {
  * Start this process's loop `key`, once, on the service that owns the process. `run` gets `current()`, the
  * newest holder's `ctx` (an older Location may be on its way out), and a signal that ends when the last
  * holder releases the loop (not an `outlive` loop) or the plugin service shuts down. A run that throws ends
- * quietly. Returns this holder's release; never throws. A plugin reload evaluates the module again but finds the
- * loop running, so the code it runs is the code it started with until the process restarts.
+ * quietly. Returns this holder's release; never throws. A reloaded Location finds the loop running, so the code
+ * it runs is the code it started with until the process restarts.
  */
 export function startProcessLoop<T>(
   key: symbol,

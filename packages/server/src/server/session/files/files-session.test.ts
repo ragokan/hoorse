@@ -74,7 +74,6 @@ const emptyListingBridge: Pick<OpenCodeBridge, "call" | "detach" | "handle"> = {
 
 function makeSubsystem(
   options: {
-    hasBinaryChannel?: boolean;
     emitBinary?: (frame: Uint8Array) => Promise<void> | void;
     logger?: Logger;
     listFolder?: ListFolder;
@@ -85,11 +84,11 @@ function makeSubsystem(
   const binary: Uint8Array[] = [];
   const host: FilesSessionHost = {
     emit: (msg) => emitted.push(msg),
+    emitRead: (msg) => emitted.push(msg),
     emitBinary: async (frame) => {
       binary.push(frame);
       await options.emitBinary?.(frame);
     },
-    hasBinaryChannel: () => options.hasBinaryChannel ?? false,
   };
   const subsystem = new FilesSession({
     host,
@@ -122,99 +121,76 @@ describe("FilesSession", () => {
       lines.some((line) => line.level === 20 && line.msg === "Download target is unavailable"),
     ).toBe(true);
   });
-  test.each(["source", "binary", "source-binary"])(
+  test.each(["message", "binary"])(
     "a rejected %s send does not interrupt another client's directory listing",
     async (kind) => {
-      const cwd = makeDir("source-reply-failure-");
+      const cwd = makeDir("reply-failure-");
       writeFileSync(join(cwd, "a.txt"), "alpha");
       const { logger } = makeCapturingLogger();
       const unhandled: unknown[] = [];
       const recordUnhandled = (error: unknown) => unhandled.push(error);
       let binarySends = 0;
-      let sourceBinarySends = 0;
-      const unavailable = {};
-      const healthy = {};
       const received: SessionOutboundMessage[] = [];
-      const session = new Session({
-        clientId: "file-clients",
-        hoorseHome: cwd,
-        logger,
-        downloadTokenStore: new DownloadTokenStore({ ttlMs: 60_000 }),
-        daemonConfigStore: new DaemonConfigStore(cwd, {}),
-        opencodeBridge: emptyListingBridge,
-        pushNotifications: {
-          renew() {},
-          revoke() {},
-          async send() {},
-          async close() {},
-          heartbeat() {},
-          detach() {},
-        },
-        onMessage: (message) => received.push(message),
-        async onMessageToSource(source, message) {
-          if (source === unavailable && kind === "source")
-            throw new Error("Source message delivery unavailable");
-          received.push(message);
-        },
-        async onBinaryMessage() {
-          binarySends++;
-          throw new Error("Binary delivery unavailable");
-        },
-        async onBinaryMessageToSource(source) {
-          if (source === unavailable) {
-            sourceBinarySends++;
-            throw new Error("Source binary delivery unavailable");
-          }
-        },
-      });
-      session.attachClientSource(unavailable);
-      session.attachClientSource(healthy);
+      const open = (available: boolean) =>
+        new Session({
+          clientId: "file-clients",
+          hoorseHome: cwd,
+          logger,
+          downloadTokenStore: new DownloadTokenStore({ ttlMs: 60_000 }),
+          daemonConfigStore: new DaemonConfigStore(cwd, {}),
+          opencodeBridge: emptyListingBridge,
+          pushNotifications: {
+            renew() {},
+            revoke() {},
+            async send() {},
+            async close() {},
+            heartbeat() {},
+            detach() {},
+          },
+          async send(message) {
+            if (!available && kind === "message")
+              throw new Error("Source message delivery unavailable");
+            received.push(message);
+          },
+          async sendBinary() {
+            binarySends++;
+            throw new Error("Binary delivery unavailable");
+          },
+        });
+      const unavailable = open(false);
+      const healthy = open(true);
       process.on("unhandledRejection", recordUnhandled);
       try {
-        await session.handleMessage(
-          {
-            type: "file_explorer_request",
-            cwd,
-            path: kind === "source" ? "." : "a.txt",
-            mode: kind === "source" ? "list" : "file",
-            acceptBinary: kind !== "source",
-            requestId: "failed-source",
-          },
-          kind === "binary" ? undefined : unavailable,
-        );
-        await session.handleMessage(
-          {
-            type: "file_explorer_request",
-            cwd,
-            path: ".",
-            mode: "list",
-            requestId: "healthy-source",
-          },
-          healthy,
-        );
+        await unavailable.handleMessage({
+          type: "file_explorer_request",
+          cwd,
+          path: kind === "message" ? "." : "a.txt",
+          mode: kind === "message" ? "list" : "file",
+          acceptBinary: kind === "binary",
+          requestId: "failed",
+        });
+        await healthy.handleMessage({
+          type: "file_explorer_request",
+          cwd,
+          path: ".",
+          mode: "list",
+          requestId: "healthy",
+        });
         await Bun.sleep(0);
-        const expected = [
+        const reply = (requestId: string, error: string | null) =>
           expect.objectContaining({
             type: "file_explorer_response",
-            payload: expect.objectContaining({ requestId: "healthy-source", error: null }),
-          }),
-        ];
-        if (kind === "source-binary")
-          expected.unshift(
-            expect.objectContaining({
-              type: "file_explorer_response",
-              payload: expect.objectContaining({
-                requestId: "failed-source",
-                error: "Source binary delivery unavailable",
-              }),
-            }),
-          );
-        expect(received).toEqual(expected);
+            payload: expect.objectContaining({ requestId, error }),
+          });
+        expect(received).toEqual([
+          ...(kind === "binary" ? [reply("failed", "Binary delivery unavailable")] : []),
+          reply("healthy", null),
+        ]);
         expect(unhandled).toHaveLength(0);
-        if (kind === "binary") expect(binarySends).toBeGreaterThan(0);
-        if (kind === "source-binary") expect(sourceBinarySends).toBe(1);
+        expect(binarySends).toBe(kind === "binary" ? 1 : 0);
       } finally {
-        await session.cleanup();
+        await unavailable.close();
+        await healthy.close();
         process.off("unhandledRejection", recordUnhandled);
       }
     },
@@ -601,7 +577,6 @@ describe("FilesSession", () => {
     const { subsystem, emitted, binary } = makeSubsystem({
       logger,
       listFolder,
-      hasBinaryChannel: true,
     });
     const stat = async (root: string, path: string) => {
       await subsystem.handleFileExplorerRequest({
@@ -637,7 +612,7 @@ describe("FilesSession", () => {
   test("answers a read of a missing path with the not_found code and logs no problem", async () => {
     const cwd = makeDir("folder-files-read-missing-");
     const { logger, lines } = makeCapturingLogger();
-    const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: true, logger });
+    const { subsystem, emitted, binary } = makeSubsystem({ logger });
 
     // The file panel reads a file its subscription reports missing, to confirm it is gone.
     for (const maxBytes of [undefined, 1024]) {
@@ -671,10 +646,10 @@ describe("FilesSession", () => {
     expect(lines.filter((line) => line.level >= 40)).toEqual([]);
   });
 
-  test("rejects file reads when the binary channel is unavailable", async () => {
+  test("rejects file reads from a client that takes no binary frames", async () => {
     const cwd = makeDir("folder-files-read-");
     writeFileSync(join(cwd, "notes.txt"), "hello world");
-    const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: false });
+    const { subsystem, emitted, binary } = makeSubsystem();
 
     await subsystem.handleFileExplorerRequest({
       type: "file_explorer_request",
@@ -682,7 +657,6 @@ describe("FilesSession", () => {
       path: "notes.txt",
       mode: "file",
       requestId: "req-read",
-      acceptBinary: true,
     });
 
     expect(binary).toEqual([]);
@@ -698,7 +672,7 @@ describe("FilesSession", () => {
   test("rejects an over-budget file before opening a binary transfer", async () => {
     const cwd = makeDir("folder-files-read-budget-");
     writeFileSync(join(cwd, "notes.txt"), "hello world");
-    const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: true });
+    const { subsystem, emitted, binary } = makeSubsystem();
 
     await subsystem.handleFileExplorerRequest({
       type: "file_explorer_request",
@@ -722,7 +696,7 @@ describe("FilesSession", () => {
   test("opens a maxBytes-limited preview once", async () => {
     const cwd = makeDir("folder-files-read-single-open-");
     writeFileSync(join(cwd, "notes.txt"), "hello world");
-    const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: true });
+    const { subsystem, emitted, binary } = makeSubsystem();
     const originalOpen = fileSystem.open;
     let opens = 0;
     fileSystem.open = async (...args: Parameters<typeof originalOpen>) => {
@@ -762,7 +736,6 @@ describe("FilesSession", () => {
     let chunkSends = 0;
     const { subsystem, emitted, binary } = makeSubsystem({
       listFolder: emptyListing,
-      hasBinaryChannel: true,
       emitBinary: async (frame) => {
         if (decodeFileTransferFrame(frame)?.opcode !== FileTransferOpcode.FileChunk) return;
         chunkSends += 1;

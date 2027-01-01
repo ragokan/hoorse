@@ -5,7 +5,7 @@
 // long patch that only mounts the rows near the viewport), Back, and the selected repository.
 //   nsh test src/features/git/dev/history.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { CALLS_KEY } from "./TrackCEntry";
+import { callsOf, recordedCalls } from "./TrackCEntry";
 import { AU, HARBOR } from "./fixture";
 
 const ENTRY = "./TrackCEntry.tsx";
@@ -15,16 +15,6 @@ const COMMIT = "a1b2c3d4e5f6";
 const SECOND = "b2c3d4e5f6a7";
 const HARBOR_COMMIT = "c3d4e5f6a7b8";
 
-interface RecordedCall {
-  method: string;
-  directory: string;
-  args: unknown[];
-  refused?: string;
-  threw?: string;
-}
-
-const calls = (app: App) => JSON.parse(app.storage()[CALLS_KEY] ?? "[]") as RecordedCall[];
-const callsOf = (app: App, method: string) => calls(app).filter((call) => call.method === method);
 const text = (app: App, id: string) => app.accessibility(`id:${id}`)?.name ?? "";
 
 async function openHistory(options: object = MAC): Promise<App> {
@@ -385,7 +375,7 @@ test("offline: history and the commit diff say the host is not connected and sen
 
 test("switching the selected repository shows harbor-api's commit list and its commit diff, using harbor-api's root", async () => {
   using app = await openHistory();
-  const before = calls(app).length;
+  const before = recordedCalls(app).length;
   await app.host.send("git.select", { root: HARBOR });
   await app.waitUntil(() => text(app, "git-history-heading") === "Commits in harbor-api");
   await app.waitFor(`id:git-commit-row-${HARBOR_COMMIT}`);
@@ -402,7 +392,7 @@ test("switching the selected repository shows harbor-api's commit list and its c
   expect(diff[diff.length - 1]!.directory).toBe(HARBOR);
   expect(diff[diff.length - 1]!.args).toEqual([HARBOR_COMMIT]);
   // Every call after the selection changed acted on harbor-api, never aurora or the session folder.
-  expect(calls(app).slice(before).every((call) => call.directory === HARBOR)).toBe(true);
+  expect(recordedCalls(app).slice(before).every((call) => call.directory === HARBOR)).toBe(true);
 });
 
 test("phone: the commit diff header's Back and the history toggle are 44 pt touch targets, and the patch is readable", async () => {

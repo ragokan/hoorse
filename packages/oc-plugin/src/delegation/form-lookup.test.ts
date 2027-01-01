@@ -1,22 +1,13 @@
-import { OpenCode } from "@opencode/client";
 import { memoryContext } from "../runtime/fixtures/storage.js";
-import { makeClient } from "../runtime/own-service.js";
 import type { Schema } from "effect";
 import type { FormDetail, SessionInfo } from "@opencode/client";
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
+import { fakeClient, missing } from "./fixture-client.js";
+import { readOnlySessions, testSession } from "./fixture-state.js";
 
-function testSession(id: string, parentID?: string, archived?: number): SessionInfo {
-  return {
-    id,
-    parentID,
-    projectID: "project",
-    location: { directory: "/fixture" },
-    cost: 0,
-    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-    time: { created: 0, updated: 0, archived },
-  };
-}
+const row = (id: string, parentID?: string, archived?: number) =>
+  testSession({ id, parentID, time: { archived } });
 
 const sessions = new Map<string, SessionInfo>();
 const forms = new Map<string, FormDetail[]>();
@@ -24,31 +15,8 @@ const nativeReads: string[] = [];
 const replies: { sessionID: string; formID: string }[] = [];
 let afterReply: (() => void) | undefined;
 
-function missing(tag: string) {
-  return Object.assign(new Error(tag), { _tag: tag });
-}
-
-const service = makeClient({ url: "http://forms.invalid" });
-const client: typeof service = {
-  ...service,
-  permission: { ...service.permission, list: async () => [] },
+const client = fakeClient(sessions, {
   session: {
-    ...service.session,
-    get: async ({ sessionID }: { sessionID: string }) => {
-      const session = sessions.get(sessionID);
-      if (!session) throw missing("SessionNotFoundError");
-      return session;
-    },
-    list: async ({ parentID, archived } = {}) => ({
-      data: [...sessions.values()].filter(
-        (session) =>
-          session.parentID === parentID && (session.time.archived !== undefined) === archived,
-      ),
-      cursor: { next: null },
-    }),
-    active: async () => ({}),
-    context: async () => [],
-    inbox: { ...service.session.inbox, list: async () => [] },
     form: {
       reply: async ({ sessionID, formID, answer }) => {
         const item = forms.get(sessionID)?.find((candidate) => candidate.id === formID);
@@ -65,8 +33,8 @@ const client: typeof service = {
         };
         afterReply?.();
       },
-      list: async ({ sessionID }: { sessionID: string }) => forms.get(sessionID) ?? [],
-      get: async ({ sessionID, formID }: { sessionID: string; formID: string }) => {
+      list: async ({ sessionID }) => forms.get(sessionID) ?? [],
+      get: async ({ sessionID, formID }) => {
         nativeReads.push(`${sessionID}/${formID}`);
         const form = forms.get(sessionID)?.find((item) => item.id === formID);
         if (!form) throw missing("FormNotFoundError");
@@ -74,7 +42,7 @@ const client: typeof service = {
       },
     },
   },
-};
+});
 
 await mock.module("./service.js", () => ({
   ownService: async () => client,
@@ -92,12 +60,12 @@ beforeEach(() => {
   nativeReads.length = 0;
   replies.length = 0;
   afterReply = undefined;
-  for (const id of ["caller", "root"]) sessions.set(id, testSession(id));
+  for (const id of ["caller", "root"]) sessions.set(id, row(id));
   sessions.get("root")!.parentID = "caller";
 });
 
 function child(id: string, parentID: string, archived?: number) {
-  sessions.set(id, testSession(id, parentID, archived));
+  sessions.set(id, row(id, parentID, archived));
 }
 
 function makeForm(sessionID: string, extra: Partial<FormDetail> = {}): FormDetail {
@@ -120,7 +88,6 @@ function context() {
   const data = new Map<string, Schema.Json>([["delegation/host-id", "host-local"]]);
   const ops: string[] = [];
   const faults = { queue: false };
-  const sdk = OpenCode.make({ baseUrl: "http://sessions.invalid" });
   const ctx: Context = {
     ...memoryContext(),
     storage: {
@@ -140,15 +107,7 @@ function context() {
           .map(([key, value]) => ({ key, value })),
       }),
     },
-    session: {
-      ...sdk.session,
-      wait: sdk.experimental.session.wait,
-      instructions: sdk.experimental.session.instructions,
-      hook: async () => {
-        throw new Error("Unexpected session hook");
-      },
-      get: client.session.get,
-    },
+    session: readOnlySessions(client.session.get),
   };
   return { ctx, data, ops, faults };
 }

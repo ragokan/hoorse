@@ -19,15 +19,15 @@ const json = (app: App, key: string) => JSON.parse(app.storage()[key] ?? "null")
 
 await warmUp(ENTRY, at("many"));
 
-test("no agents: brand, Dashboard, New agent, an empty note and the person in the footer", async () => {
+test("no agents: brand, Dashboard, Schedules, New helper, an empty note and the person in the footer", async () => {
   const app = await open(ENTRY, at("zero"));
   await app.waitFor("id:trustme-agents-empty");
-  for (const label of ["Trustme", "Dashboard", "New agent", "No agents yet.", "Alex"]) expect(app.texts()).toContain(label);
+  for (const label of ["Trustme", "Dashboard", "Schedules", "New helper", "No helpers yet. Make one with New helper.", "Alex"]) expect(app.texts()).toContain(label);
   expect(app.shows("id:trustme-group-needs")).toBe(false);
   app.dispose();
 });
 
-test("New agent opens the creation dialog for the sidebar's host", async () => {
+test("New helper opens the creation dialog for the sidebar's host", async () => {
   const app = await open(ENTRY, at("zero"));
   await app.waitFor("id:trustme-sidebar-new-agent");
   await app.press("id:trustme-sidebar-new-agent");
@@ -36,32 +36,30 @@ test("New agent opens the creation dialog for the sidebar's host", async () => {
   app.dispose();
 });
 
-test("one agent: a row with its folder-less preview, time and no group but its own", async () => {
+test("one agent: a row with its line, age and no group but its own", async () => {
   const app = await open(ENTRY, at("one"));
   await app.waitFor("id:trustme-agent-row-agent-1");
   expect(app.shows("id:trustme-group-available")).toBe(true);
   expect(app.shows("id:trustme-group-needs")).toBe(false);
   expect(app.texts()).toContain("Sam: Can you check the order for Friday and tell me when it arrives?");
-  expect(app.texts()).toContain("1m");
+  expect(app.texts()).toContain("1 min");
   app.dispose();
 });
 
-test("14 agents: the four groups in order, the pills, counts and the 99+ cap, long Turkish names stay on one line", async () => {
+test("14 agents: the four groups in order with their counts, no status pills, long Turkish names on one line", async () => {
   const app = await open(ENTRY, at("many"));
   await app.waitFor("id:trustme-agent-row-agent-1");
   const y = (id: string) => app.layout("id:" + id)!.y;
   expect(y("trustme-group-needs")).toBeLessThan(y("trustme-group-review"));
   expect(y("trustme-group-review")).toBeLessThan(y("trustme-group-progress"));
   expect(y("trustme-group-progress")).toBeLessThan(y("trustme-group-available"));
-  expect(app.texts()).toContain("Needs you · 2");
-  expect(app.texts()).toContain("3 new");
-  expect(app.texts()).toContain("99+ new");
-  expect(app.accessibility("id:trustme-agent-row-agent-2")?.label).toBe("Sağlık - Robin, needs you");
+  for (const label of ["Needs you", "Ready", "Working", "Resting"]) expect(app.texts()).toContain(label);
+  for (const text of app.texts()) expect(text).not.toMatch(/ new$|· \d/);
+  expect(app.accessibility("id:trustme-agent-row-agent-2")?.label).toMatch(/^Sağlık - Robin, Needs you\. /);
   expect(app.shows("id:trustme-agent-name-agent-5")).toBe(true);
   expect(app.layout("id:trustme-agent-name-agent-5")!.height).toBeLessThan(24);
-  expect(app.layout("id:trustme-agent-row-agent-1")!.height).toBeGreaterThanOrEqual(48);
-  // Row to row 55 pt: the first design's 52 plus about 5%, rounded (agent-3 and agent-5 are neighbours in Available).
-  expect(y("trustme-agent-item-agent-5") - y("trustme-agent-item-agent-3")).toBe(55);
+  // agent-3 and agent-5 are neighbours in Resting: 56 pt and a 3 pt gap, whatever they say.
+  expect(y("trustme-agent-item-agent-5") - y("trustme-agent-item-agent-3")).toBe(59);
   app.dispose();
 });
 
@@ -89,48 +87,42 @@ test("opening an agent selects its row and marks the main conversation read", as
   app.dispose();
 });
 
-test("phone drawer: 40 pt pictures, taller rows and the close button", async () => {
+test("phone drawer: taller rows, a line of up to two, and the close button", async () => {
   const app = await open(ENTRY, at("many", {}, PHONE));
   await app.waitFor("id:trustme-dashboard");
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.press("id:header-menu-button");
   await app.waitFor("id:trustme-agent-row-agent-1");
   expect(app.shows("id:sidebar-close")).toBe(true);
-  expect(app.layout("id:trustme-agent-row-agent-1")!.height).toBeGreaterThanOrEqual(60);
-  // Phone: 64 pt plus about 5% is 67 pt row to row.
-  expect(app.layout("id:trustme-agent-item-agent-5")!.y - app.layout("id:trustme-agent-item-agent-3")!.y).toBe(67);
+  expect(app.layout("id:trustme-agent-row-agent-1")!.height).toBeGreaterThanOrEqual(68);
+  for (const key of ["agent-1", "agent-3", "agent-5"]) expect(app.layout("id:trustme-agent-preview-" + key)!.height).toBeLessThanOrEqual(46);
   app.dispose();
 });
 
 // The seven states, on agents with the daemon's drawn tiles: the face's name, and the state in the row's label.
 const FACES = [
-  ["holiday-plans", "needs", "Holiday Plans, needs you"],
-  ["money", "review", "Money, ready to review, 2 unread"],
-  ["garden", "failed", "Garden, failed"],
-  ["shopping", "working", "Shopping, working"],
-  ["homework", "waiting", "Homework, waiting"],
-  ["health", "idle", "Health, idle"],
-  ["old-letters", "done", "Old Letters, done"],
+  ["holiday-plans", "needs", "Holiday Plans, Needs you"],
+  ["money", "review", "Money, Ready"],
+  ["garden", "failed", "Garden, Something went wrong"],
+  ["shopping", "working", "Shopping, Working"],
+  ["homework", "waiting", "Homework, Waiting"],
+  ["health", "idle", "Health, Resting"],
+  ["old-letters", "done", "Old Letters, Done"],
 ] as const;
 
-test("each state has its own face in the sidebar and on the Dashboard, and the label names it", async () => {
+test("each state has its own face in the sidebar, and the label names it", async () => {
   const app = await open(ENTRY, at("faces"));
-  await app.waitFor("id:trustme-dashboard-agent-money");
   await app.waitFor("id:trustme-agent-row-homework >> id:agent-face-waiting");
   for (const [key, face, label] of FACES) {
     const row = "id:trustme-agent-row-" + key;
     expect([key, app.shows(row + " >> id:agent-face-" + face)]).toEqual([key, true]);
     expect(app.shows(row + " >> id:project-icon-image")).toBe(false);
-    expect(app.accessibility(row)?.label).toBe(label);
-    const card = "id:trustme-dashboard-agent-" + key;
-    expect([key, app.shows(card + " >> id:agent-face-" + face)]).toEqual([key, true]);
-    const [name, state] = label.split(", ");
-    expect(app.accessibility(card)?.label?.toLowerCase()).toBe((name + ", " + state).toLowerCase());
+    expect(app.accessibility(row)?.label?.split(". ")[0]).toBe(label);
   }
   // The face shows a running turn, so the row has no spinner; an agent with an uploaded picture keeps both.
-  expect(app.count("id:trustme-agent-marks-shopping >> role:progressbar")).toBe(0);
+  expect(app.count("id:trustme-agent-row-shopping >> role:progressbar")).toBe(0);
   expect(app.shows("id:trustme-agent-row-family-photos >> id:project-icon-image")).toBe(true);
-  expect(app.count("id:trustme-agent-marks-family-photos >> role:progressbar")).toBe(1);
+  expect(app.count("id:trustme-agent-row-family-photos >> role:progressbar")).toBe(1);
   app.dispose();
 });
 
@@ -140,9 +132,11 @@ test("an agent's chats and its Command Center rows show its face", async () => {
   await app.press("id:trustme-agent-row-shopping");
   await app.waitFor("id:workspace-header-agent-icon >> id:agent-face-working");
   expect(app.accessibility("id:workspace-header-agent-icon >> id:agent-face-working")?.label).toBe("Working");
-  const tab = "id:trustme-chat-tab-ses_fx_permission";
-  await app.waitFor(tab + " >> id:agent-face-needs");
-  expect(app.accessibility(tab)?.label).toContain(", Needs you");
+  await app.press("id:trustme-chat-more");
+  const chat = "id:trustme-chats-ses_fx_permission";
+  await app.waitFor(chat + " >> id:agent-face-needs");
+  await app.press("id:trustme-more-dialog-close");
+  await app.waitFor("id:trustme-more-dialog", { state: "gone" });
   await app.keyboard.press("mod+p");
   await app.waitFor("id:command-center-input");
   await app.waitFor("id:command-center-session-local:ses_fx_permission >> id:agent-face-needs");

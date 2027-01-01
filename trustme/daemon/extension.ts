@@ -2,32 +2,34 @@
 // visibility in the OpenCode tunnel, the agents, devices and Settings RPCs, the author stamp on prompts, and the web shell
 // and Google's sign-in answer on the tunnel host.
 import { join } from "node:path";
+import type { ArchivedAgentView } from "@hoorse/protocol/trustme/views";
 import type {
   DaemonExtension,
   DaemonExtensionContext,
 } from "../../packages/server/src/server/extension";
+import { OpenCodeFault } from "../../packages/server/src/opencode/connection";
+import { OPENCODE_ERROR_CODES } from "../../packages/protocol/src/opencode/index";
 import type { OpenCodeScope } from "../../packages/server/src/opencode/scope";
 import { OWNER_PERMISSIONS } from "../../packages/server/src/server/authorization/index";
 import { AccessCerts, verifyAccess } from "./access";
 import { Activity, type ActivityBackend } from "./activity";
-import { instanceProjects } from "./agent-project";
 import { AgentSettings } from "./agent-settings";
 import { record } from "./agent-settings-files";
-import { type OpenCodeCall, openCodeTrash } from "./agent-trash";
+import { openCodeTrash } from "./agent-trash";
 import { AgentError, Agents, type AgentsBackend } from "./agents";
 import { BusyCalls } from "./busy";
 import { Cards } from "./cards";
 import { ACCESS_SIGN_IN_PATH, serveAccessSignIn } from "./device-access";
-import { DEVICE_WS_PATH } from "./device-http";
-import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
+import { DEVICE_PRINCIPAL, DEVICE_WS_PATH, DeviceError, Devices } from "./devices";
+import { GENUI_TICKED_EVENT, parseTick, Ticks } from "./genui/ticks";
 import { GoogleConnections } from "./google";
 import { serveTunnelHttp, webBootstrap } from "./http";
 import { memberRules } from "./member-requests";
+import { openCodeBackend, openCodeCall, openCodeProjects, openCodeRequest } from "./opencode";
 import { People, type Person } from "./people";
 import { updateProfile } from "./profile";
 import { Providers } from "./providers";
 
-export const AGENTS_CHANGED_EVENT = "trustme.agents.changed";
 /** The Dashboard's cards changed (a person's edit; an agent's own writes show with its next activity). */
 export const CARDS_CHANGED_EVENT = "trustme.cards.changed";
 const RPC_PREFIX = "/api/rpc/opencode-improved/trustme.";
@@ -41,156 +43,13 @@ export interface TrustmeExtensionOptions {
   certs?: AccessCerts;
 }
 
-/** Settings → Archived agents' row: the instance's picture when it has one, else the agent's colour. */
-interface ArchivedRow {
-  directory: string;
-  name: string;
-  archivedAt: number;
-  icon?: { override?: string; color?: string };
-}
-
-/** The daemon's own OpenCode calls, made with its own authority (no scope). */
-function backendFor(context: DaemonExtensionContext): AgentsBackend & ActivityBackend {
-  const call = async (
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown,
-    query?: Record<string, string>,
-  ) => {
-    const { payload } = await context.bridge.forward(OWNER_PERMISSIONS, {
-      type: "opencode.call.request",
-      requestId: crypto.randomUUID(),
-      method,
-      path,
-      ...(query ? { query } : {}),
-      ...(body === undefined ? {} : { body }),
-    });
-    return payload;
-  };
-  const failed = (payload: Awaited<ReturnType<typeof call>>) =>
-    new Error(payload.error?.message ?? `OpenCode answered ${payload.status}`);
-  const json = (payload: Awaited<ReturnType<typeof call>>) =>
-    payload.body.encoding === "json" ? payload.body.data : undefined;
-  // OpenCode answers a session as { data: session }.
-  const sessionRow = (payload: Awaited<ReturnType<typeof call>>) => {
-    const body = record(json(payload));
-    return record(body?.data) ?? body;
-  };
-  const session = async (sessionID: string) => {
-    const payload = await call("GET", `/api/session/${encodeURIComponent(sessionID)}`);
-    if (payload.status === 404) return null;
-    if (payload.error || payload.status !== 200) throw failed(payload);
-    const row = sessionRow(payload);
-    const directory = record(row?.location)?.directory;
-    if (typeof directory !== "string") return null;
-    const viewed = record(row?.time)?.viewed;
-    return { directory, ...(typeof viewed === "number" ? { viewed } : {}) };
-  };
-  return {
-    async projects() {
-      const payload = await call("POST", "/api/rpc/opencode-improved/projects.list", {
-        input: null,
-      });
-      const output = record(json(payload))?.output;
-      if (!Array.isArray(output)) return [];
-      return output.flatMap((row) => {
-        const value = record(row);
-        // opencode-improved names a project's folder `canonical`, as OpenCode does.
-        const folder = value?.canonical;
-        if (!value || typeof folder !== "string") return [];
-        const icon = record(value.icon);
-        return [
-          {
-            worktree: folder,
-            ...(typeof value.name === "string" ? { name: value.name } : {}),
-            ...(icon
-              ? {
-                  icon: {
-                    ...(typeof icon.override === "string" ? { override: icon.override } : {}),
-                    ...(typeof icon.color === "string" ? { color: icon.color } : {}),
-                  },
-                }
-              : {}),
-          },
-        ];
-      });
-    },
-    async sessionFolder(sessionID) {
-      return (await session(sessionID))?.directory ?? null;
-    },
-    session,
-    async messages(sessionID, limit) {
-      const payload = await call(
-        "GET",
-        `/api/session/${encodeURIComponent(sessionID)}/message`,
-        undefined,
-        { order: "desc", limit: String(limit) },
-      );
-      if (payload.status === 404) return [];
-      if (payload.error || payload.status !== 200) throw failed(payload);
-      const rows = record(json(payload))?.data;
-      return Array.isArray(rows) ? rows : [];
-    },
-    async running() {
-      const payload = await call("GET", "/api/session/active");
-      if (payload.error || payload.status !== 200) throw failed(payload);
-      return new Set(Object.keys(record(record(json(payload))?.data) ?? {}));
-    },
-    async pending(sessions) {
-      const payload = await call("POST", "/api/rpc/opencode-improved/sessions.pending.list", {
-        input: {
-          sessions: sessions.map((entry) => ({
-            id: entry.id,
-            location: { directory: entry.directory },
-          })),
-        },
-      });
-      if (payload.error || payload.status !== 200) throw failed(payload);
-      const output = record(record(json(payload))?.output);
-      const sessionOf = (row: unknown) => record(row)?.sessionID;
-      return [
-        ...(Array.isArray(output?.permissions) ? output.permissions : []),
-        ...(Array.isArray(output?.forms) ? output.forms : []),
-      ]
-        .map(sessionOf)
-        .filter((id): id is string => typeof id === "string");
-    },
-    async createSession(directory, title) {
-      const payload = await call("POST", "/api/session", { title, location: { directory } });
-      const id = sessionRow(payload)?.id;
-      if (payload.error || typeof id !== "string") throw failed(payload);
-      return id;
-    },
-    changed() {
-      context.bridge.publish({ type: AGENTS_CHANGED_EVENT, data: {} });
-    },
-  };
-}
-
-/** One OpenCode call with the daemon's own authority, for deleting an agent (agent-trash.ts). */
-function openCodeCall(context: DaemonExtensionContext): OpenCodeCall {
-  return async (method, path, query) => {
-    const { payload } = await context.bridge.forward(OWNER_PERMISSIONS, {
-      type: "opencode.call.request",
-      requestId: crypto.randomUUID(),
-      method,
-      path,
-      ...(query ? { query } : {}),
-    });
-    return {
-      status: payload.status,
-      data: payload.body.encoding === "json" ? payload.body.data : undefined,
-      ...(payload.error?.message ? { error: payload.error.message } : {}),
-    };
-  };
-}
-
 export function createTrustmeExtension(options: TrustmeExtensionOptions): DaemonExtension {
   const people = new People(join(options.root, "daemon", "people.json"));
   const devices = new Devices(options.root);
   const providers = new Providers({ root: options.root });
   const google = new GoogleConnections({ root: options.root });
   const busy = new BusyCalls(options.root);
+  const ticks = new Ticks(options.root);
   const certs = options.certs ?? new AccessCerts();
   const cards = new Cards(() => context?.bridge.publish({ type: CARDS_CHANGED_EVENT, data: {} }));
   let context: DaemonExtensionContext | undefined;
@@ -243,7 +102,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     const icons = new Map(projects.map((project) => [project.worktree, project.icon]));
     return {
       agents: settings!.archived(person).agents.map((agent) => {
-        const row: ArchivedRow = {
+        const row: ArchivedAgentView = {
           directory: agent.directory,
           name: agent.name,
           archivedAt: agent.archivedAt,
@@ -285,6 +144,18 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     }
   };
 
+  const tick = async (person: Person, input: unknown) => {
+    const saved = parseTick(input);
+    if (!saved) throw new AgentError("Invalid checklist tick.");
+    const directory = await backend!.sessionFolder(saved.sessionId);
+    if (!directory || !agents!.visibleFor(person).has(directory))
+      throw new AgentError("That checklist is no longer in the conversation.");
+    ticks.save(saved);
+    // Its folder holds the event to the people who see that agent.
+    context!.bridge.publish({ type: GENUI_TICKED_EVENT, location: { directory }, data: saved });
+    return { ok: true };
+  };
+
   const rpc = async (
     person: Person,
     principalId: string,
@@ -300,7 +171,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     if (setting !== undefined) return setting;
     switch (method) {
       case "trustme.agents.list":
-        return { agents: await store.list(person) };
+        return { agents: await store.list(person, input) };
       case "trustme.people.list":
         return {
           me: person.id,
@@ -327,6 +198,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         return await cards.list([...store.visibleFor(person)]);
       case "trustme.cards.edit":
         return await cards.edit(store.visibleFor(person), input);
+      case "trustme.genui.tick":
+        return await tick(person, input);
       default:
         throw new AgentError(`method not found: ${method}`);
     }
@@ -340,7 +213,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         return undefined;
       }
     };
-    return {
+    const scope: OpenCodeScope = {
       hiddenFolders: () => agents!.hiddenFor(person()),
       // A member's connection reaches their agents' folders and nothing else on the host.
       visibleFolders: () => agents!.visibleFor(person()),
@@ -353,7 +226,26 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
               join(context!.hoorseHome, "uploads"),
             ),
           }),
-      async answer(call) {
+      async answer(call, signal) {
+        const chat = ticks.chatRead(call);
+        if (chat) {
+          // OpenCode's own answer under this connection's scope, as if it had not been stopped here.
+          const { payload } = await context!.bridge.forward(
+            OWNER_PERMISSIONS,
+            call,
+            signal,
+            undefined,
+            scope,
+          );
+          const { error } = payload;
+          if (error)
+            throw new OpenCodeFault(
+              OPENCODE_ERROR_CODES.find((code) => code === error.code) ?? "opencode_unavailable",
+              error.message,
+            );
+          const body = payload.body.encoding === "json" ? payload.body.data : null;
+          return { status: payload.status, body: ticks.addTo(chat, body) };
+        }
         if (call.method !== "POST" || !call.path.startsWith(RPC_PREFIX)) return undefined;
         const who = person();
         if (!who) return { status: 403, body: { error: "Not a household member" } };
@@ -384,12 +276,14 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         };
       },
     };
+    return scope;
   };
 
   return {
     start(started) {
       context = started;
-      backend = backendFor(started);
+      const request = openCodeRequest(openCodeCall(started.bridge));
+      backend = openCodeBackend(request, started.bridge);
       activity = new Activity({
         root: options.root,
         backend,
@@ -399,12 +293,17 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       });
       agents = new Agents(options.root, people, backend, activity);
       const seen = activity;
-      stopEvents = started.bridge.observeEvents((event) => seen.observe(event));
+      stopEvents = started.bridge.observeEvents((event) => {
+        seen.observe(event);
+        const sessionID = record(event.data)?.sessionID;
+        if (event.type === "session.deleted" && typeof sessionID === "string")
+          ticks.forget(sessionID);
+      });
       settings = new AgentSettings({
         root: options.root,
         people,
-        projects: instanceProjects(options.root),
-        trash: openCodeTrash(openCodeCall(started)),
+        projects: openCodeProjects(request),
+        trash: openCodeTrash(request),
         changed: () => backend!.changed(),
         log: (message) => started.logger.warn(message),
       });

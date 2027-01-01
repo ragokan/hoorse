@@ -7,12 +7,11 @@
 // has listed stays.
 import { cleanup, computed, effect, untracked, View, signal } from "nsh";
 import { Tree, type TreeItem, type TreeRef } from "nsh/base";
-import { hostReadState, useCore } from "../../../core";
-import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
+import { escapeExplorerPath, hostReadState, useCore } from "../../../core";
+import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type IconName } from "../../../ui";
 import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelPresentation, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
-import { escapeExplorerPath } from "../logic/paths";
 import {
   flattenExplorerTree,
   isExplorerPathWithin,
@@ -536,8 +535,8 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   );
 }
 
-function IconGlyph(props: { name: IconName; size?: number; color?: ColorToken }) {
-  return <Icon name={props.name} size={props.size ?? 14} color={props.color ?? "foreground-muted"} />;
+function IconGlyph(props: { name: IconName; size?: number }) {
+  return <Icon name={props.name} size={props.size ?? 14} color="foreground-muted" />;
 }
 
 /** The row's fill while hovered, pressed or selected (a Pressable's `highlight="sidebar"`) and the keyboard's ring. `group` lets the name follow the hover. */

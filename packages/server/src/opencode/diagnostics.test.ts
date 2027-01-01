@@ -326,7 +326,6 @@ test("an oversized VCS diff reports the display limit without hiding other call 
 test("native read refusals stay below warn even after the slow threshold", () => {
   const warnings: unknown[] = [];
   const info: unknown[] = [];
-  let now = 0;
   const diagnostics = new NativeCallDiagnostics(
     {
       info: ({ operation, durationMs }) => {
@@ -336,22 +335,16 @@ test("native read refusals stay below warn even after the slow threshold", () =>
       error() {},
       warn: ({ operation }) => warnings.push(operation),
     },
-    () => now,
+    () => 0,
   );
   const timing = {
-    operation: "vcs.base",
-    route: "/api/vcs/base",
+    operation: "vcs.status",
+    route: "/api/vcs/status",
     durationMs: 4_000,
     activationWaitMs: 0,
     nativeCallMs: 4_000,
   };
-  const error = {
-    _tag: "ServiceUnavailableError",
-    service: "vcs",
-    message: "Choose a review base",
-  };
-  const reply = { requestId: "base", headers: {}, status: 503, error: null };
-  diagnostics.result({ ...reply, body: { encoding: "json", data: error } }, timing);
+  const reply = { requestId: "read", headers: {} };
   diagnostics.result(
     {
       ...reply,
@@ -375,13 +368,13 @@ test("native read refusals stay below warn even after the slow threshold", () =>
       refusalReason: "folder_missing",
     },
   );
-  now += 60_001;
+  const failure = { _tag: "ServiceUnavailableError", service: "vcs", message: "Git failed" };
   diagnostics.result(
-    { ...reply, body: { encoding: "json", data: { ...error, message: "Git failed" } } },
+    { ...reply, status: 503, error: null, body: { encoding: "json", data: failure } },
     timing,
   );
-  expect(warnings).toEqual(["vcs.base"]);
-  expect(info).toEqual(["vcs.base", "session.message.list", "location.get"]);
+  expect(warnings).toEqual(["vcs.status"]);
+  expect(info).toEqual(["session.message.list", "location.get"]);
 });
 
 test("handled catalog and message reads keep expected refusals below warn", () => {

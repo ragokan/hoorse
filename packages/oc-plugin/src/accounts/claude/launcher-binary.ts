@@ -3,7 +3,7 @@
 // (scripts/build-binaries.ts, the `claude-launcher` program) it is 12 ms (scripts/bench/process-start.ts). This picks the binary when one is installed and was built from
 // the source of this checkout, else the launcher runs from source as before.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   installedBinaryCandidates,
@@ -57,15 +57,37 @@ function checkout(directory: string) {
     : undefined;
 }
 
+// Every folder that opens looks for the launcher again: an app update can take away or replace the file. A stat
+// tells whether a binary is still the one that answered, so only a new or changed file is started.
+const answers = new Map<string, { file: string; stamp: string | undefined }>();
+/** The stamp of each directory's source as first read: it belongs to the plugin code this process runs. */
+const stamps = new Map<string, string>();
+
 /** What the binary says it was built from, by running it once (about 12 ms); undefined if it does not run. */
 function builtFrom(binary: string): string | undefined {
+  const { dev, ino, size, mtimeMs, ctimeMs } = statSync(binary);
+  const file = [dev, ino, size, mtimeMs, ctimeMs].join(":");
+  const known = answers.get(binary);
+  if (known?.file === file) return known.stamp;
   const run = spawnSync(binary, [STAMP_ARGUMENT], {
     encoding: "utf8",
     timeout: 5000,
     stdio: ["ignore", "pipe", "ignore"],
     env: { PATH: process.env.PATH ?? "" },
   });
-  return run.status === 0 ? run.stdout.trim() : undefined;
+  const stamp = run.status === 0 ? run.stdout.trim() : undefined;
+  // One that did not start or ran into the timeout may answer the next time.
+  if (!run.error) answers.set(binary, { file, stamp });
+  return stamp;
+}
+
+function currentBuild(binary: string, wanted: string) {
+  try {
+    return builtFrom(binary) === wanted;
+  } catch {
+    // Removed since it was found.
+    return false;
+  }
 }
 
 export function chooseLauncher(
@@ -81,10 +103,10 @@ export function chooseLauncher(
     options,
   ).filter(isExecutableFile);
   if (candidates.length === 0) return { reason: "source: no compiled launcher installed" };
-  const wanted = launcherStamp(directory);
+  const wanted = stamps.get(directory) ?? launcherStamp(directory);
+  stamps.set(directory, wanted);
   for (const binary of candidates) {
-    const built = builtFrom(binary);
-    if (built === wanted) return { binary, reason: `binary ${binary} (${wanted})` };
+    if (currentBuild(binary, wanted)) return { binary, reason: `binary ${binary} (${wanted})` };
   }
   return { reason: `source: ${candidates.join(", ")} not built from this checkout (${wanted})` };
 }

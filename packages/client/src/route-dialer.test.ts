@@ -3,10 +3,8 @@ import type { DaemonTransport, WebSocketLike } from "./daemon-client-transport-t
 import { createWebSocketTransportFactory } from "./daemon-client-websocket-transport.js";
 import {
   describeRouteFailure,
-  dialRoutes,
   pickRouteFailure,
   RouteDial,
-  RouteDialError,
   type DaemonRoute,
   type RouteDialClock,
   type RouteFailure,
@@ -466,98 +464,23 @@ test("cancel closes every route still connecting and reports nothing", () => {
   expect(race.evidence().map((entry) => entry.outcome)).toEqual(["superseded", "superseded"]);
 });
 
-test("dialRoutes resolves with the winner and evidence, passing each route its headers", async () => {
+test("a failure the user must act on speaks for the dial over a slower timeout", () => {
   const time = fakeClock();
   const network = fakeNetwork(time);
-  const seen: Array<{ url: string; headers?: Record<string, string> }> = [];
-  const pending = dialRoutes(routes, {
-    openTimeoutMs: 4_000,
-    clock: time.clock,
-    transportFactoryForRoute: (route) => (options) => {
-      seen.push(options);
-      return network.createTransport(route);
-    },
-  });
-  time.advance(1_000);
-  network.of("cloudflare")[0].open();
-  const result = await pending;
-  expect(result.routeId).toBe("cloudflare");
-  expect(Object.keys(result).toSorted()).toEqual([
-    "index",
-    "openMs",
-    "routeId",
-    "routes",
-    "transport",
-  ]);
-  expect(result.routes.map((entry) => entry.outcome)).toEqual(["superseded", "won"]);
-  expect(seen).toEqual([
-    { url: routes[0].url, headers: {} },
-    { url: routes[1].url, headers: { "CF-Access": "x" } },
-  ]);
-});
-
-test("dialRoutes rejects once when every route fails, and an abort closes what is connecting", async () => {
-  const time = fakeClock();
-  const network = fakeNetwork(time);
-  const factory = (route: DaemonRoute) => () => network.createTransport(route);
-  const failing = dialRoutes(routes, {
-    openTimeoutMs: 4_000,
-    clock: time.clock,
-    transportFactoryForRoute: factory,
-  });
-  network.transports[0].fail({ code: 1006 });
-  network.transports[1].fail({ code: 1006 });
-  const error = await failing.catch((caught: unknown) => caught);
-  expect(error).toBeInstanceOf(RouteDialError);
-  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
-  expect(error.routes.map((entry) => entry.failure)).toEqual(["closed_1006", "closed_1006"]);
-
-  const controller = new AbortController();
-  const aborted = dialRoutes(routes, {
-    openTimeoutMs: 4_000,
-    clock: time.clock,
-    transportFactoryForRoute: factory,
-    signal: controller.signal,
-  });
-  controller.abort(new Error("left the screen"));
-  await expect(aborted).rejects.toThrow("left the screen");
-  expect(network.transports[2].closes).toEqual([{ code: 1000, reason: "Route dial aborted" }]);
-});
-
-test("a failure the user must act on speaks for the dial over a slower timeout", async () => {
-  const time = fakeClock();
-  const network = fakeNetwork(time);
-  let settled = false;
-  const pending = dialRoutes(routes, {
-    openTimeoutMs: 4_000,
-    clock: time.clock,
-    transportFactoryForRoute: (route) => () => network.createTransport(route),
-  }).finally(() => {
-    settled = true;
-  });
-  pending.catch(() => {});
+  const { race, failed } = dial(time, network);
   // The primary hangs; the backup's daemon does not hold the pinned key.
   time.advance(1_000);
   network.of("cloudflare")[0].fail({ code: 4003, reason: "e2ee_handshake_failed" });
-  await Promise.resolve();
-  expect(settled).toBe(false);
+  expect(failed).toEqual([]);
   time.advance(3_000);
-  const error = await pending.catch((caught: unknown) => caught);
-  expect(error).toBeInstanceOf(RouteDialError);
-  if (!(error instanceof RouteDialError)) throw new Error("expected a RouteDialError");
-  expect(error.message).toBe("Every route failed");
-  expect(error.code).toBe("e2ee_handshake_failed");
-  expect(error.routes.map((entry) => [entry.routeId, entry.outcome, entry.failure])).toEqual([
+  expect(failed).toHaveLength(1);
+  expect(pickRouteFailure(failed[0])?.code).toBe("e2ee_handshake_failed");
+  expect(race.evidence().map((entry) => [entry.routeId, entry.outcome, entry.failure])).toEqual([
     ["tailscale", "timeout", "connect_timeout"],
     ["cloudflare", "failed", "e2ee_handshake_failed"],
   ]);
-  // Neither the error nor anything it carries names a URL, host or header.
-  const serialized = JSON.stringify({
-    name: error.name,
-    code: error.code,
-    routes: error.routes,
-    message: error.message,
-  });
+  // What a caller reports names no URL, host or header.
+  const serialized = JSON.stringify([failed, race.evidence()]);
   for (const secret of ["100.64", "example.com", "CF-Access", "ws://", "wss://"])
     expect(serialized).not.toContain(secret);
 });

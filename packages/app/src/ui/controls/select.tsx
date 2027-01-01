@@ -339,8 +339,6 @@ export interface DropdownTriggerProps {
   size?: ButtonSize;
   leading?: JSX.Element;
   disabled?: boolean;
-  /** Press area outside the trigger frame; by default the size's vertical floor lift (touch only). */
-  hitSlop?: number | Partial<Edges>;
 }
 
 /**
@@ -363,7 +361,7 @@ export function DropdownTrigger(props: DropdownTriggerProps) {
         props.disabled && "opacity-50",
         FOCUS_RING,
       )}
-      hitSlop={props.hitSlop ?? dropdownTriggerHitSlop(size())}
+      hitSlop={dropdownTriggerHitSlop(size())}
     >
       {props.leading}
       <UiText size={size() === "xs" ? "sm" : "base"} numberOfLines={1} class="shrink">

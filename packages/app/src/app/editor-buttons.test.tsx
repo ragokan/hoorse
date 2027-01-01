@@ -13,7 +13,7 @@ const SESSION = JSON.stringify({ kind: "session", hostId: "local", sessionId: "s
 
 const launched = (app: App) => app.texts().find((t) => t.startsWith("launched:"))?.slice("launched:".length) ?? "";
 const label = (app: App, header: string) => app.accessibility(`id:${header} >> id:folder-open-in-zed`)?.name ?? null;
-const shot = createShot(200, (name: string) => `artifacts/app/${name}.png`);
+const shot = createShot(200, (_app, name: string) => `artifacts/app/${name}.png`);
 
 async function openApp(): Promise<App> {
   const app = await open(ENTRY, { platform: "macos", width: 1300, height: 820, storage: { "@hoorse:app/last-route": SESSION } });

@@ -5,13 +5,13 @@ import { createCore } from "../../core/core";
 import { memoryTailStorage } from "../../core/cache/tail-storage";
 import { until } from "../../core/ext/test-support";
 import { adoptBootstrap } from "./host";
-import type { TrustmeBootstrap } from "./bootstrap";
+import type { WebBootstrap } from "@hoorse/protocol/trustme/views";
 
-const bootstrap = (id: string, name: string): TrustmeBootstrap => ({
+const bootstrap = (id: string, name: string): WebBootstrap => ({
   serverId: "srv_household",
   e2eePublicKey: "unused: the bootstrap is given, not parsed",
   daemonVersion: "1.0.0",
-  me: { id, name, seesAll: false },
+  me: { id, name },
 });
 
 test("adopting the bootstrap of another person drops what the browser kept for the last one", async () => {

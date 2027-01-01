@@ -16,7 +16,7 @@ import { registerTrustme } from "../../runtime";
 import { openNewAgent } from "../../new-agent/dialog";
 import { openShare } from "../../share";
 import { openAgentSettings } from "../sheet";
-import type { AgentSettings } from "../types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 
 export const SCENARIO_KEY = "@hoorse:dev/trustme-settings-scenario";
 export const CALLS_KEY = "@hoorse:dev/trustme-settings-calls";
@@ -38,7 +38,7 @@ interface Row {
   name: string;
   owner: string;
   sharedWith: string[];
-  settings: Omit<AgentSettings, "directory" | "name" | "owner" | "sharedWith" | "canEdit" | "canShare" | "canArchive" | "canDelete">;
+  settings: Omit<AgentSettingsView, "directory" | "name" | "owner" | "sharedWith" | "canEdit" | "canShare" | "canArchive" | "canDelete">;
   mainSessionId?: string;
 }
 
@@ -66,6 +66,25 @@ function start(scenario: string): void {
     { directory: FOLDERS.aurora, name: "Aurora Helper", owner: "alex", sharedWith: [], mainSessionId: fixtureIds.idle, settings: { ...base, instructions: "" } },
     { directory: FOLDERS.notes, name: "Notes Keeper", owner: "alex", sharedWith: ["sam"], settings: { ...base, instructions: "Keep notes." } },
   ];
+  // Harbor's chats have its model, but in "stray" its main chat has kept another one.
+  for (const session of transport.data.sessions) {
+    if (session.location.directory !== FOLDERS.harbor || (scenario === "stray" && session.id === fixtureIds.needsPermission)) continue;
+    session.model = { providerID: "claude-agent", id: "claude-sonnet-5-6", variant: "high" };
+  }
+  // Which chats were moved to which model; "half" refuses the first of them once.
+  const moved: Record<string, unknown> = {};
+  let halted = scenario !== "half";
+  const api = core.host("local")!.api;
+  const setModel = api.setModel.bind(api);
+  api.setModel = async (sessionID, model) => {
+    if (!halted) {
+      halted = true;
+      throw new FakeCallError(503, { message: "Busy" });
+    }
+    moved[sessionID] = model;
+    await Storage.setItem(CALLS_KEY + "-models", JSON.stringify(moved));
+    return setModel(sessionID, model);
+  };
   const calls: unknown[] = [];
   let refused = false;
   const record = async (method: string, input: unknown) => {
@@ -77,7 +96,7 @@ function start(scenario: string): void {
     if (!row || (row.owner !== meId && !row.sharedWith.includes(meId))) throw new FakeCallError(400, { message: "No such agent" });
     return row;
   };
-  const view = (row: Row): AgentSettings => ({ directory: row.directory, name: row.name, owner: row.owner, sharedWith: [...row.sharedWith], canEdit: row.owner === meId, canShare: row.owner === meId, canArchive: row.owner === meId, canDelete: row.owner === meId, ...row.settings });
+  const view = (row: Row): AgentSettingsView => ({ directory: row.directory, name: row.name, owner: row.owner, sharedWith: [...row.sharedWith], canEdit: row.owner === meId, canShare: row.owner === meId, canArchive: row.owner === meId, canDelete: row.owner === meId, ...row.settings });
   const listed = () =>
     rows
       .filter((row) => !row.settings.archived && (row.owner === meId || row.sharedWith.includes(meId)))

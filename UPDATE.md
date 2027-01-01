@@ -72,7 +72,7 @@ work lands. It is a second app beside Hoorse:
 | URL scheme                 | `hoorse`                               | `hoorse-beta`                                                              |
 | CLI and daemon home        | `hoorse`, `~/.hoorse`                  | `hoorse-beta`, `~/.hoorse-beta`                                            |
 | Daemon port                | `3737`                                 | `3738`, on `127.0.0.1` only                                                |
-| Version, build             | the release (0.1.10: `101100999`)      | the release's version, `1011000NN` (beta 1 of 0.1.10: `101100001`)         |
+| Version, build             | the release (0.1.11: `101110999`)      | the release's version, `1011100NN` (beta 1 of 0.1.11: `101110001`)         |
 
 A release's build ends in 999. A rebuild of the same version counts up from there (0.1.7 went to `101071000`), because Android
 and the install kits replace an app only with a higher build.
@@ -166,7 +166,7 @@ Packaging, from `packages/app`:
 - **iOS:** `scripts/package-mobile.sh ios-device --trustme [--beta-build N] [--no-sign]` writes
   `artifacts/mobile/package/ios-device-trustme/`; `--install` is refused and the script never installs on the iPad. The
   simulator build is `ios-simulator --trustme`. Build iOS in CI like Hoorse and do not unlock the iPad for an install.
-- `--trustme --beta-build N` puts Trustme on the beta train (the beta train's version, `0.1.10`, beta `N`, build `1011000NN`). `--beta`
+- `--trustme --beta-build N` puts Trustme on the beta train (the beta train's version, `0.1.11`, beta `N`, build `1011100NN`). `--beta`
   and `--trustme` are mutually exclusive, and `all --trustme` builds the simulator app and the Android APK.
 
 The web shell is the Trustme build of the app served same-origin by the Trustme daemon behind Access. Build the static
@@ -196,12 +196,10 @@ NSH app module fails in the web runtime); `sw.js` displays `{ title, body, data:
 with the 512/192 icons and opens `/h/<serverId>/s/<sessionID>` on a tap, without caching the shell. Browser Web Push
 subscription is not wired yet: the contract still lacks a bootstrap VAPID public key and a Web Push subscription
 register/unregister RPC (the existing push token RPCs carry Expo tokens). The old VAPID keys must be preserved when the
-contract lands and never committed. Trustme's beta train is a separate set of scripts under `trustme/web/beta-train/` (see
-[its README](trustme/web/beta-train/README.md)): `trustme-train.sh [--dry-run|--guards-only] <sha> [<n>]` builds,
-signs, verifies and installs Trustme only, with Mac in-place replacement (data folder archived first, quit app left
-quit), Android `adb install -r` after a signing-certificate check (never uninstalls; mismatch refuses), and iOS
-built and verified but never installed on the iPad. Host-specific values come from `TRUSTME_TRAIN_ENV` outside the
-repo; the Hoorse Beta train scripts are unchanged.
+contract lands and never committed.
+
+Trustme's server moves with `trustme/install/update.sh` ([README](trustme/install/README.md#updatesh)), and its APK is
+signed with `trustme/install/sign-android.sh`. Install over an existing Trustme only, never uninstall it.
 
 ## Deployment execution
 
@@ -253,6 +251,54 @@ For releases with Machine, verify the four rings and Mac model name on an isolat
 before installing. Compare a busy process with macOS top, Memory Used with Activity Monitor, and Disk
 with the Data volume on each supported architecture. A newer app may show the update notice against
 the older daemon during a staggered rollout.
+
+### Lessons from earlier windows
+
+- Manage Claude accounts with `cc-proxy account` on the host that runs the pool; check readiness
+  with `cc-proxy doctor` or `cc-proxy status` and follow [Claude launch](docs/accounts.md#claude-launch)
+  for post-restart Location warm-up. Other hosts reach that pool through `remotePool`. Hoorse reads
+  it through `ccproxy.*` and exposes only the authorized [Check action](docs/accounts.md#claude-pool)
+  beyond reading. A separate listener needs its own planned cutover. A warm plugin install does not
+  prove both private source dependencies are reachable: [rehearse a disposable install](UPDATE.md#plugin-checkout).
+- Stage release kits, seals and RC archives in a folder outside the repo and outside `~/.cache`
+  (a cache can be wiped whole), and keep a second copy of kits and rollback builds elsewhere
+  ([build](UPDATE.md#build)). Commit before pausing.
+- Run each deploy window as a one-shot launchd job in the target Mac's GUI session, so it has the GUI
+  session, survives an SSH drop and rolls itself back. When a window stops the agent's own host, start
+  it from another machine. Dry-run every window, refresh and rollback until it passes on an idle host
+  before applying it. Follow [plugin checkout](UPDATE.md#plugin-checkout) for Location activation
+  before testing plugin RPCs after a restart. Check OpenCode's `opencode-pty` helper, not retired
+  Hoorse terminals.
+- Build from the frozen merged head after the gate, or in parallel on a different machine. A same-SHA
+  rebuild does not replace or require a new gate; a new SHA needs new artifacts and its own gate.
+  Install only after that exact head passes CI and independent review.
+- Restage a new RC or same-version rebuild after a machine's window. If the plugin, cc-proxy and
+  OpenCode are unchanged, do a Hoorse-only refresh on the same OpenCode PID; don't stop OpenCode a
+  second time.
+- An OpenCode version bump needs the companion plugin's byte-for-byte version snapshot and test
+  binary too. The daemon bridge uses the plugin's native account fixture; leaving the old pin can
+  exercise the older binary there even when Hoorse's harness has moved.
+- Before a bump, run the plugin e2e and bridge tests on the unchanged tree against the official new
+  binary. Upstream behavior changes show up there and not in release notes: 2.6.5's durable doorbell
+  silently stopped the plugin's admit-then-wake writes from waking idle sessions.
+- `launchctl bootout` returns before the label is gone: poll `launchctl print` until it fails.
+- A launchd service that runs a new binary path (an AOT OpenCode build, a compiled daemon) needs a Full Disk Access
+  grant on that exact path before its switch. macOS keys privacy grants by the binary's path and signature; without
+  the grant, a shell the service starts waits on a prompt nobody sees on a headless Mac. Run the service from one fixed
+  regular file, never a symlink, so one grant covers every later build with the same signing identity. A launchd job
+  cannot read the system `TCC.db` ("authorization denied"): check the grant over SSH before the window, and after the
+  switch run one real shell command through the service.
+- Run the release's device performance checks on a build before the RC; a device pass after CI and
+  the builds costs another RC for each regression it finds.
+- A deploy kit's guard blocks on any second process of the installed OpenCode binary, whatever its
+  config, such as a CI gate's short-lived e2e server. Retry once it is gone; never kill a server you
+  do not own.
+- A desktop-owned daemon stops when Hoorse.app quits. A host that must keep its daemon through app
+  quits runs a CLI-started daemon (`hoorse daemon start`, app attached), which survives until the
+  machine reboots, or the launchd service ([UPDATE.md](UPDATE.md#deploy-a-daemon)).
+- Check config against the target daemon version: older strict builds can reject new keys. Stage
+  key additions while stopped and restore the old config on rollback. For a staged JSON value, use
+  `plutil -extract`, not `plutil -lint`; this does not replace validating with the target release.
 
 ### Upgrade OpenCode
 
@@ -351,7 +397,7 @@ bump a version.
 
 Run the [release checks](docs/testing.md) and [platform QA](docs/qa.md) against the same candidate.
 Run `bun install --frozen-lockfile` at the release commit before building; it applies registered
-patches. Apply the [clean-dist rule](MEMORY.md#tests-and-local-tooling) first. Keep caches between
+patches. Apply the [clean-dist rule](MEMORY.md#gotchas-any-task-can-hit) first. Keep caches between
 builds; native patches and new native dependencies need rebuilt binaries.
 
 For iOS release QA, run the Release artifact with its JS bundle embedded. Save an accessibility
@@ -572,13 +618,13 @@ checkout is a clone of ragokan/hoorse with a clean tree, cc-proxy installed at t
 pin and oc-plugin's generated validators (`packages/oc-plugin/aot/`), and, when a commit is given,
 HEAD at that commit. Commits from before oc-plugin moved into this repository have no
 `packages/oc-plugin`: never move the live checkout back past it. [Config and plugin](docs/opencode.md#config-and-plugin) owns what OpenCode
-does with that directory, including that it reloads the plugin when its files change.
+does with that directory, including that a running server keeps the plugin it loaded until it restarts.
 
-**Bump, per host.** The checkout is live code for every OpenCode server that loads it, and a loaded
-plugin reloads when its files change, idle or not. Moving the checkout or installing under a running
-server activates new or half-written source against the old `node_modules`. Keep every such server
-stopped from the first change until the checkout is installed and validated. Begin with no subagent,
-automation or turn running.
+**Bump, per host.** Every OpenCode server that starts loads the checkout as it is then, and a running one
+still starts the Claude launcher from it; a server on 0.1.10's plugin or older also reloads it when its files
+change. Moving the checkout or installing under a running server mixes new or half-written source with the
+old. Keep every such server stopped from the first change until the checkout is installed and validated.
+Begin with no subagent, automation or turn running.
 
 1. **Preflight, servers still running.** `git -C ~/coding/hoorse-live fetch` changes only `.git`.
    ragokan/hoorse is public, so the fetch needs no credential and runs from any shell. Installs need

@@ -92,7 +92,6 @@ const DISCOVERY = new Set([
   "session.execution.succeeded",
   "session.execution.failed",
   "session.execution.interrupted",
-  "session.retry.scheduled",
   "permission.asked",
   "permission.replied",
   "form.created",
@@ -101,7 +100,6 @@ const DISCOVERY = new Set([
   "project.updated",
   "worktree.updated",
   "worktree.resolved",
-  "installation.updated",
 ]);
 // Tier 2, the selected folders' catalogs. Invalidations only: their data is `{}` or names.
 // Without a location they go to every subscription that selected a folder.
@@ -125,10 +123,11 @@ const HOST_CATALOG = new Set(["models-dev.refreshed", "credential.updated", "cre
 // the rest reach subscriptions that selected the folder that emitted them.
 const PLUGIN_EVENT = "rpc.opencode-improved.";
 const HOST_PLUGIN_EVENTS = new Set(
-  ["ccproxy.event", "edges.changed", "config.changed", "marks.changed"].map(
-    (name) => PLUGIN_EVENT + name,
-  ),
+  ["ccproxy.event", "config.changed", "marks.changed"].map((name) => PLUGIN_EVENT + name),
 );
+// The daemon's own push reads this one; no client does, so its folder's subscribers don't get it either.
+const EDGES_CHANGED = PLUGIN_EVENT + "edges.changed";
+const pluginEvent = (type: string) => type.startsWith(PLUGIN_EVENT) && type !== EDGES_CHANGED;
 // Tier 3 also carries OpenCode's own goal plugin event, keyed by session.
 const SESSION_RPC_EVENTS = new Set(["rpc.opencode.goal.changed"]);
 const JOB_UPDATED = "experimental.job.updated";
@@ -190,7 +189,7 @@ function wanted(demand: Demand, event: OpenCodeNativeEvent): boolean {
     const atFolder = folder !== undefined && demand.folders.has(folder);
     if (CATALOG.has(type) && (folder === undefined || atFolder)) return true;
     if (HOST_CATALOG.has(type)) return true;
-    if (type.startsWith(PLUGIN_EVENT) && atFolder) return true;
+    if (atFolder && pluginEvent(type)) return true;
     if (type.startsWith("form.") && session === "global" && atFolder) return true;
   }
   if (session === undefined || !demand.sessions.has(session)) return false;
@@ -375,7 +374,7 @@ export class OpenCodeEvents {
 
   /**
    * A daemon's own host-wide event (an extension's invalidation), delivered to discovery subscriptions as OpenCode's
-   * are. Not replayed on resume: its readers refetch after a reconnect anyway.
+   * are, and replayed on resume like them: an app that resumes does not refetch what these events tell it.
    */
   publish(event: OpenCodeNativeEvent) {
     const data = JSON.stringify(event);
@@ -629,6 +628,7 @@ export class OpenCodeEvents {
         // Upstream errors can name the service URL; only the gap crosses this boundary.
         reason = streamFailureReason(error, reason);
       }
+      this.connection.forget();
       if (this.connected) {
         this.connected = false;
         this.replay.end();
@@ -702,7 +702,7 @@ export class OpenCodeEvents {
     if (event instanceof type.errors) throw new StreamFault("invalid_event");
     if (event.type === "server.connected") {
       // A new stream may come from a replaced or updated service.
-      this.connection.forgetVersion();
+      this.connection.forget();
       onConnected();
       this.connected = true;
       this.runningJobs.clear();
@@ -741,7 +741,9 @@ export class OpenCodeEvents {
     if (session === undefined) return false;
     if (event.type === "session.forked" && field(event.metadata, "sideThread") === true)
       this.sideThreads.add(session);
-    return this.sideThreads.has(session);
+    return event.type === "session.deleted"
+      ? this.sideThreads.delete(session)
+      : this.sideThreads.has(session);
   }
 
   /**

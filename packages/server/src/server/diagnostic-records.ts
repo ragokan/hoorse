@@ -70,10 +70,11 @@ export function nativeDiagnostic(record: string): DiagnosticMetadata | null {
   }
 }
 
+const CODE = "daemon.manager.output";
+
 /** Bounded multiline inspection is defense in depth. Privacy does not depend on its boundaries:
  * even a delayed/unrecognized continuation can emit only fixed metadata or an omission count. */
 export function captureDiagnosticRecords(options: {
-  code: "opencode.stderr" | "daemon.manager.output";
   secrets: readonly string[];
   budget: number;
   describe(record: string): DiagnosticMetadata | null;
@@ -90,13 +91,13 @@ export function captureDiagnosticRecords(options: {
     bytes += Buffer.byteLength(JSON.stringify(fields)) + 256;
     if (bytes > options.budget) {
       limited = true;
-      options.write({ code: `${options.code}.limit`, limitBytes: options.budget });
+      options.write({ code: `${CODE}.limit`, limitBytes: options.budget });
     } else options.write(fields);
   }
   function omit(reason: "private_record" | "unclassified" | "oversized") {
     const count = (omitted.get(reason) ?? 0) + 1;
     omitted.set(reason, count);
-    if (count === 1) emit({ code: `${options.code}.omitted`, reason, count: 1 });
+    if (count === 1) emit({ code: `${CODE}.omitted`, reason, count: 1 });
   }
   function finishRecord() {
     const original = Bun.stripANSI(record).trim();
@@ -116,7 +117,7 @@ export function captureDiagnosticRecords(options: {
       return;
     }
     const metadata = options.describe(redacted);
-    if (metadata) emit({ code: options.code, ...metadata });
+    if (metadata) emit({ code: CODE, ...metadata });
     else omit("unclassified");
   }
   function acceptLine() {
@@ -159,7 +160,7 @@ export function captureDiagnosticRecords(options: {
     end() {
       flush();
       for (const [reason, count] of omitted)
-        if (count > 1) emit({ code: `${options.code}.omitted`, reason, count: count - 1 });
+        if (count > 1) emit({ code: `${CODE}.omitted`, reason, count: count - 1 });
     },
   };
 }

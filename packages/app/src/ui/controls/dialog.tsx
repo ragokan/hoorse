@@ -8,7 +8,8 @@ import { dismissal } from "./dismiss";
 import { floorSlop } from "./hit-slop";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
 import { cx } from "./shared";
-import { isCompact, isNative } from "../../app/platform/form-factor";
+import { isAndroid, isCompact, isNative } from "../../app/platform/form-factor";
+import { createModalBack, ModalBackProvider } from "../../app/input/modal-back";
 import { useOverlayKeys, type OverlayKeyClaim } from "../../app/input/overlay-keys";
 import { BottomSheet, BottomSheetScroll, DEFAULT_SHEET_SNAP_POINTS, SHEET_BACKDROP_CLASS, SHEET_BACKDROP_OPACITY, type SnapPoint } from "../mobile/bottom-sheet";
 
@@ -172,6 +173,7 @@ function CardDialog(p: { dialog: DialogProps }) {
     () => props.open,
     () => props.onDismiss?.(),
   );
+  const contentBack = createModalBack();
   return (
     <BaseDialog
       open={props.open}
@@ -187,14 +189,20 @@ function CardDialog(p: { dialog: DialogProps }) {
         if (!e.open) props.onClose();
       }}
       onClose={dismiss.closed}
-      closeOnEscape={props.dismissible !== false}
+      closeOnEscape={props.dismissible !== false && !contentBack.step()}
       closeOnBackdropPress={props.dismissible !== false}
       closeOnSwipe={props.dismissible !== false}
+      onCancel={() => {
+        // Android's Back with a step of the content's, or a backdrop press, which closes in the same turn (PanelDialog).
+        if (isAndroid) setTimeout(() => props.open && contentBack.step()?.(), 0);
+      }}
       backdropClass={SHEET_BACKDROP_CLASS}
       class="m-auto overflow-hidden rounded-(--radius-container) border border-border-accent-over-page bg-surface1"
       style={{ width: width(), maxHeight: cardMaxHeight(), height: props.height, translate: [0, y] }}
     >
-      <DialogContent dialog={props} />
+      <ModalBackProvider value={contentBack}>
+        <DialogContent dialog={props} />
+      </ModalBackProvider>
     </BaseDialog>
   );
 }

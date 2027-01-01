@@ -1,7 +1,7 @@
 // What every agent's system prompt says about showing UI: short, the catalog and the rules stay behind read_me. The old
 // daemon gave every agent with the tools a "Generative UI" section for the same reason: without it a model answers in
 // plain text and never draws a chart.
-import { GENUI_CATALOG } from "../../../../packages/protocol/src/trustme/genui-core";
+import { GENUI_CATALOG } from "../../../../packages/protocol/src/trustme/genui";
 
 export const chartKinds = (
   GENUI_CATALOG.components.Chart.props.properties.variant as { enum: readonly string[] }

@@ -1,14 +1,9 @@
 // What removing a worktree would lose. OpenCode creates worktrees on a detached HEAD and removes them
 // without refusing, so a commit made there and on no branch, tag or remote is gone with the folder.
 import type { GitWorktreeUnreachablePayload } from "@hoorse/protocol/git";
-import { gitErrorText, resolveRepository, runGit } from "./run.js";
+import { gitErrorText, runGit } from "./run.js";
 
-export async function unreachableCommits(
-  directory: string,
-): Promise<GitWorktreeUnreachablePayload> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { error: found.error };
-  const root = found.root;
+export async function unreachableCommits(root: string): Promise<GitWorktreeUnreachablePayload> {
   const counted = await runGit(root, [
     "rev-list",
     "HEAD",

@@ -17,7 +17,7 @@ interface Relay {
   target: string;
 }
 
-// Every Location evaluates its own copy of this module; the relay serves the process.
+// Every Location starts the relay; one serves the process.
 const key = Symbol.for("opencode-improved.cc-proxy.relay.v1");
 const globals = globalThis as typeof globalThis & {
   [key]?: { relay?: Relay; warned?: boolean };

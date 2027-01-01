@@ -1,15 +1,15 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
+import { waitFor } from "../../../../test-utils/bun";
+import { isProcessRunning } from "../../../../test-utils/process-liveness";
 import {
-  cleanUpProcessTrees,
-  expectAllStopped,
-  isProcessRunning,
-  signalOwnedPid,
-  startProcessTree,
-} from "../server/test-utils/process-tree-fixture.js";
+  cleanUpAfterTest,
+  spawnTestProcess,
+  testDirectory,
+} from "../../../cli/tests/helpers/cleanup.js";
 import {
   collectProcessTree,
   groupChildrenByParent,
@@ -18,7 +18,68 @@ import {
   type ProcessTree,
 } from "./process-tree.js";
 
-afterEach(cleanUpProcessTrees);
+// Kills what a test started and everything below it.
+afterEach(cleanUpAfterTest);
+
+// One node of a process tree. Level 0 is the owner the test spawns; each level writes its pid to
+// `level-<n>.pid` and starts the next level, until `depth`. Levels in `detachedLevels` start in
+// their own session, which a process-group kill cannot reach. Each ends by itself after a minute, so
+// a level that a failed kill cut off from the test does not stay behind.
+const treeNodeSource = `
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const config = JSON.parse(process.env.TREE_FIXTURE);
+if (config.ignoreSigterm) process.on("SIGTERM", () => {});
+fs.writeFileSync(path.join(config.dir, "level-" + config.level + ".pid"), String(process.pid));
+if (config.level < config.depth) {
+  const level = config.level + 1;
+  spawn(process.execPath, [__filename], {
+    stdio: "ignore",
+    detached: config.detachedLevels.includes(level),
+    env: { ...process.env, TREE_FIXTURE: JSON.stringify({ ...config, level }) },
+  });
+}
+setTimeout(() => process.exit(), 60_000);
+`;
+
+interface ProcessTreeOptions {
+  /** Number of levels below the owner. */
+  depth: number;
+  detachedLevels: number[];
+  ignoreSigterm: boolean;
+}
+
+/** Starts a real process tree and returns its pids by level, owner first. */
+async function startProcessTree(options: ProcessTreeOptions): Promise<number[]> {
+  const dir = await testDirectory("hoorse-server-process-tree-");
+  const script = join(dir, "tree-node.cjs");
+  await writeFile(script, treeNodeSource);
+  spawnTestProcess(process.execPath, [script], {
+    stdio: "ignore",
+    env: { ...process.env, TREE_FIXTURE: JSON.stringify({ ...options, dir, level: 0 }) },
+  });
+  const pids: number[] = [];
+  await waitFor(
+    async () => {
+      pids.length = 0;
+      for (let level = 0; level <= options.depth; level += 1)
+        pids.push(Number(await readFile(join(dir, `level-${level}.pid`), "utf8")));
+      expect(running(pids)).toEqual(pids);
+    },
+    { timeout: 5_000, interval: 50 },
+  );
+  return pids;
+}
+
+const running = (pids: number[]) => pids.filter((pid) => pid > 1 && isProcessRunning(pid));
+
+/** Signals only the tree's own pids: a wrong one never reaches a process the test did not start. */
+const signalOnly = (pids: number[]) => (pid: number, signal: NodeJS.Signals | number) => {
+  if (!pids.includes(pid))
+    throw new Error(`refused to signal pid ${pid}: the test did not start it`);
+  process.kill(pid, signal);
+};
 
 type Signalled = Array<{ pid: number; signal: NodeJS.Signals | number }>;
 
@@ -28,7 +89,7 @@ function errnoError(code: string): NodeJS.ErrnoException {
 
 describe("collectProcessTree", () => {
   test("maps each level to its direct children, including a setsid grandchild", async () => {
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 2,
       detachedLevels: [2],
       ignoreSigterm: false,
@@ -54,7 +115,7 @@ describe("collectProcessTree", () => {
   });
 
   test("does not list the parent of the root", async () => {
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 2,
       detachedLevels: [],
       ignoreSigterm: false,
@@ -118,7 +179,7 @@ describe("groupChildrenByParent", () => {
 
 describe("killProcessTree", () => {
   test("signals every member of a real tree, each before the processes it started", async () => {
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 2,
       detachedLevels: [2],
       ignoreSigterm: false,
@@ -136,7 +197,7 @@ describe("killProcessTree", () => {
   });
 
   test("keeps going past a member that already exited", async () => {
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 2,
       detachedLevels: [],
       ignoreSigterm: false,
@@ -156,7 +217,7 @@ describe("killProcessTree", () => {
   // A cleanup must reach every process it captured: one that refuses its signal (EPERM) must not
   // spare the processes after it, which may be the ones a group kill cannot reach.
   test("signals every member even when each one refuses, then rejects with the first refusal", async () => {
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 2,
       detachedLevels: [],
       ignoreSigterm: false,
@@ -177,7 +238,7 @@ describe("killProcessTree", () => {
   });
 
   test("rejects an unknown signal and leaves the process running", async () => {
-    const { owner } = await startProcessTree({
+    const [owner] = await startProcessTree({
       depth: 0,
       detachedLevels: [],
       ignoreSigterm: false,
@@ -185,15 +246,15 @@ describe("killProcessTree", () => {
 
     await expect(
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test passes a signal name the type excludes on purpose; killProcessTree must reject it
-      killProcessTree(owner.pid, "SIGNOPE" as NodeJS.Signals, { signalPid: signalOwnedPid }),
+      killProcessTree(owner, "SIGNOPE" as NodeJS.Signals, { signalPid: signalOnly([owner]) }),
     ).rejects.toThrow();
 
-    expect(isProcessRunning(owner.pid)).toBe(true);
+    expect(isProcessRunning(owner)).toBe(true);
   });
 
   test("still signals the root when the process list cannot be read", async () => {
     // A child exists, so a readable `ps` would signal it as well as the root.
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 1,
       detachedLevels: [],
       ignoreSigterm: false,
@@ -215,7 +276,7 @@ describe("killProcessTree", () => {
   });
 
   test("does not use the output of a ps that failed", async () => {
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 1,
       detachedLevels: [],
       ignoreSigterm: false,
@@ -242,15 +303,17 @@ describe("killProcessTree", () => {
   });
 
   test("kills a tree whose levels ignore SIGTERM when given SIGKILL", async () => {
-    const { pids } = await startProcessTree({
+    const pids = await startProcessTree({
       depth: 2,
       detachedLevels: [1],
       ignoreSigterm: true,
     });
 
-    await killProcessTree(pids[0], "SIGKILL", { signalPid: signalOwnedPid });
+    await killProcessTree(pids[0], "SIGKILL", { signalPid: signalOnly(pids) });
 
-    await expectAllStopped(pids, "a descendant survived killProcessTree");
+    await waitFor(() => expect(running(pids)).toEqual([]), {
+      timeout: 5_000,
+    });
   });
 
   for (const pid of [0, -1, 1, Number.NaN]) {

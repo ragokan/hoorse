@@ -103,6 +103,23 @@ test("polling pauses while the app isn't actively visible and resumes at once on
   await app.waitUntil(() => reads() > paused, { timeout: 1_000 });
 });
 
+// A phone: there, closing Settings goes back to Machine (on the Mac it goes to the workspace).
+test("Settings over Machine stops its reads; closing Settings reads at once", async () => {
+  using app = await open(ENTRY, { platform: "android", width: 390, height: 844, clock: {} });
+  await app.waitFor("id:machine-metadata");
+  const reads = () => Number(app.storage()["@hoorse:dev/machine-reads"] ?? 0);
+  await app.waitUntil(() => reads() >= 1);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:route-settings");
+  await app.wait(100);
+  const covered = reads();
+  await app.wait(6_500);
+  expect(reads()).toBe(covered);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:route-machine");
+  await app.waitUntil(() => reads() > covered, { timeout: 1_000 });
+});
+
 test("every return reads at once, as polling restarts on focus: within the 3 s, and after polling stopped", async () => {
   let app = await open(ENTRY, at());
   await app.waitFor("id:machine-metadata");

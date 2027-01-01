@@ -1014,60 +1014,24 @@ export function createProblemLog(input: {
  * Groups an occurrence into its entry. A new problem that would take the log past its ceiling is
  * refused and counted; existing entries keep counting, and nothing old is ever dropped.
  */
-export function addProblem(
-  log: ProblemLog,
-  occurrence: ProblemOccurrence,
-  options: { maxBytes?: number } = {},
-): AddProblemResult {
-  return mergeProblem(
-    log,
-    {
-      id: "",
-      level: occurrence.level,
-      source: occurrence.source,
-      message: occurrence.message,
-      stack: occurrence.stack,
-      count: 1,
-      firstSeenAt: occurrence.at,
-      lastSeenAt: occurrence.at,
-      contexts: [{ at: occurrence.at, fields: occurrence.fields }],
-    },
-    options,
-  );
-}
-
-/**
- * Merges a group of occurrences into the log: its count adds up, its contexts join the latest
- * ones. The id is always recomputed, so a delta from another process can't pick its own.
- * Context messages are relative to the delta's own message.
- */
-export function mergeProblem(
-  log: ProblemLog,
-  delta: ProblemEntry,
-  /** A lower ceiling for this merge, when the log shares space with others. */
-  options: { maxBytes?: number } = {},
-): AddProblemResult {
-  const id = problemFingerprint(delta);
-  const contexts = delta.contexts.map((context) =>
-    toContext({ context, contextMessage: context.message ?? delta.message }),
-  );
+export function addProblem(log: ProblemLog, occurrence: ProblemOccurrence): AddProblemResult {
+  const { at, level, source, message, stack, fields } = occurrence;
+  const id = problemFingerprint(occurrence);
   const existing = log.entries.get(id);
   if (existing) {
+    // The entry's own message is its first occurrence's; another wording stays with its context.
+    const context = { at, ...(message === existing.message ? {} : { message }), fields };
     const entry: ProblemEntry = {
       ...existing,
-      count: existing.count + delta.count,
-      firstSeenAt:
-        delta.firstSeenAt < existing.firstSeenAt ? delta.firstSeenAt : existing.firstSeenAt,
-      lastSeenAt: delta.lastSeenAt > existing.lastSeenAt ? delta.lastSeenAt : existing.lastSeenAt,
-      contexts: [
-        ...existing.contexts,
-        ...contexts.map((context) => relativeContext(context, existing.message)),
-      ]
+      count: existing.count + 1,
+      firstSeenAt: at < existing.firstSeenAt ? at : existing.firstSeenAt,
+      lastSeenAt: at > existing.lastSeenAt ? at : existing.lastSeenAt,
+      contexts: [...existing.contexts, context]
         .sort((a, b) => a.at.localeCompare(b.at))
         .slice(-PROBLEM_CONTEXTS_KEPT),
     };
     const before = log.entryBytes.get(id) ?? 0;
-    const room = Math.min(log.maxBytes, options.maxBytes ?? log.maxBytes) - log.bytes + before;
+    const room = log.maxBytes - log.bytes + before;
     let size = problemBytes(entry);
     if (size > room) {
       // Keep counting when there is no room for larger recent contexts.
@@ -1075,7 +1039,7 @@ export function mergeProblem(
       size = problemBytes(entry);
     }
     if (size > room) {
-      log.refused += delta.count;
+      log.refused += 1;
       return "refused";
     }
     log.entries.set(id, entry);
@@ -1084,39 +1048,25 @@ export function mergeProblem(
     return "merged";
   }
   const entry: ProblemEntry = {
-    ...delta,
     id,
-    contexts: contexts
-      .map((context) => relativeContext(context, delta.message))
-      .slice(-PROBLEM_CONTEXTS_KEPT),
+    level,
+    source,
+    message,
+    stack,
+    count: 1,
+    firstSeenAt: at,
+    lastSeenAt: at,
+    contexts: [{ at, fields }],
   };
   const size = problemBytes(entry);
-  if (log.bytes + size > Math.min(log.maxBytes, options.maxBytes ?? log.maxBytes)) {
-    log.refused += delta.count;
+  if (log.bytes + size > log.maxBytes) {
+    log.refused += 1;
     return "refused";
   }
   log.entries.set(id, entry);
   log.entryBytes.set(id, size);
   log.bytes += size;
   return "added";
-}
-
-interface AbsoluteContext {
-  at: string;
-  message: string;
-  fields: Record<string, string>;
-}
-
-function toContext(input: { context: ProblemContext; contextMessage: string }): AbsoluteContext {
-  return { at: input.context.at, message: input.contextMessage, fields: input.context.fields };
-}
-
-function relativeContext(context: AbsoluteContext, entryMessage: string): ProblemContext {
-  return {
-    at: context.at,
-    ...(context.message === entryMessage ? {} : { message: context.message }),
-    fields: context.fields,
-  };
 }
 
 function problemBytes(entry: ProblemEntry): number {

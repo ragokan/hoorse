@@ -1,4 +1,4 @@
-import { Image, type StyleProp, type ViewStyle } from "nsh";
+import { Image } from "nsh";
 import { EXTENSION_TO_FILE_ICON, FILE_ICON_ASSETS } from "./file-icon-registry";
 
 function extensionOf(name: string): string | null {
@@ -15,14 +15,13 @@ export function fileIconName(fileName: string): string {
 }
 
 /** A file's Material icon in its own (toned) colors (`MaterialFileIcon`). */
-export function FileIcon(props: { fileName: string; size?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
+export function FileIcon(props: { fileName: string; size?: number }) {
   const size = () => props.size ?? 16;
   return (
     <Image
       src={FILE_ICON_ASSETS[fileIconName(props.fileName)]}
-      style={[{ width: size(), height: size() }, props.style]}
+      style={{ width: size(), height: size() }}
       accessibilityElementsHidden
-      testID={props.testID}
     />
   );
 }

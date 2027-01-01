@@ -1,5 +1,5 @@
-// Reads <instance config dir>/trustme-agents.json at setup and turns each valid entry into an OpenCode Agent
-// (INTERFACES.md §9). Invalid entries are skipped with a logged reason; the base trustme Agent stays.
+// Reads <instance config dir>/trustme-agents.json at setup and turns each valid entry into an OpenCode Agent.
+// Invalid entries are skipped with a logged reason; the base trustme Agent stays.
 import { existsSync, readFileSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isRecord } from "../record";
@@ -41,6 +41,7 @@ export interface TrustmeAgentDraft {
 }
 
 export interface TrustmeAgentEditor {
+  list(): readonly { readonly id: string }[];
   update(id: string, update: (agent: TrustmeAgentDraft) => void): void;
 }
 
@@ -211,30 +212,36 @@ const storedShellDeny = (rule: TrustmePermission) =>
 
 /**
  * Register every valid entry in trustme-agents.json into the OpenCode Agent editor. `computers`: the sandbox is on, so
- * the stored "shell denied" rule is lifted.
+ * the stored "shell denied" rule is lifted. `folderAgent`: the agent whose folder this is. What its rules deny holds for
+ * every other Agent there too (`trustme`, a `general` subagent), or a subagent would get what the settings turned off.
  */
 export function registerTrustmeAgents(
   editor: TrustmeAgentEditor,
-  options: ReaderOptions & { computers?: boolean } = {},
+  options: ReaderOptions & { computers?: boolean; folderAgent?: string | undefined } = {},
 ): void {
   const log = options.log ?? ((message: string) => console.warn(message));
   const file = options.file ?? trustmeAgentsPath(options.env);
   if (!file) return;
+  let denied: TrustmePermission[] = [];
   for (const entry of readTrustmeAgents(file, log)) {
+    const permissions = entry.permissions.filter(
+      (rule) => !(options.computers && storedShellDeny(rule)),
+    );
+    if (entry.id === options.folderAgent)
+      denied = permissions.filter((rule) => rule.effect === "deny");
     editor.update(entry.id, (agent) => {
       agent.name = entry.name;
       agent.mode = "primary";
       agent.model = entry.model;
       agent.instructions = `${TRUSTME_AGENT.instructions}\n\n${entry.instructions}`;
-      agent.permissions = entry.permissions
-        .filter((rule) => !(options.computers && storedShellDeny(rule)))
-        .map((rule) => ({
-          action: rule.action,
-          resource: rule.resource,
-          effect: rule.effect,
-        }));
+      agent.permissions = permissions;
     });
   }
+  for (const { id } of editor.list())
+    if (id !== options.folderAgent)
+      editor.update(id, (agent) => {
+        agent.permissions.push(...structuredClone(denied));
+      });
 }
 
 /**

@@ -9,12 +9,10 @@
  *   bytes, `SYNC_FLUSH_TAIL`.
  *
  * The blocks may refer back into the last 32 KiB of text the socket sent before, so a socket's
- * frames, each followed by `SYNC_FLUSH_TAIL`, read as one continuous DEFLATE stream. Web and desktop
- * feed them to one `DecompressionStream` (`compressed-text-stream.ts`); native apps inflate each
- * against a `TextFrameWindow` (`compressed-text-codec.ts`) with their native inflater. A frame the
- * client cannot read leaves its window
- * behind for good, so the client drops the socket and reconnects; a new socket starts a new stream.
- * The readers live apart from these constants so that each bundle carries only its own.
+ * frames, each followed by `SYNC_FLUSH_TAIL`, read as one continuous DEFLATE stream. The app inflates
+ * each against a `TextFrameWindow` (`compressed-text-codec.ts`) with its native inflater; the web build
+ * has none and never asks for them. A frame the client cannot read leaves its window behind for good,
+ * so the client drops the socket and reconnects; a new socket starts a new stream.
  */
 export const COMPRESSED_TEXT_OPCODE = 0x20;
 export const TEXT_COMPRESSION_ENCODING = "deflate";

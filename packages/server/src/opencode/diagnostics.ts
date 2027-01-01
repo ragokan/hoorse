@@ -6,7 +6,6 @@ import type { OpenCodeConnection, OpenCodeLogger } from "./connection.js";
 import {
   handlesMissingOpenCodeFolder,
   isOpenCodeAutomationsDisabled,
-  isOpenCodeVcsReviewBaseRefusal,
   type OpenCodeCallResponse,
 } from "@hoorse/protocol/opencode";
 import {
@@ -162,7 +161,6 @@ function expectedRefusalMessage(operation: string) {
   if (operation === "experimental.blob.content")
     return "OpenCode's generated blob is no longer available";
   if (operation === "vcs.diff") return "OpenCode VCS diff exceeds the response size limit";
-  if (operation === "vcs.base") return "OpenCode VCS needs a review base";
   if (operation === "session.message.list")
     return "OpenCode message page exceeds the response size limit";
   if (operation === "session.message.get")
@@ -177,8 +175,6 @@ function expectedReadRefusal(
   refusalReason: string | undefined,
 ): boolean {
   switch (operation) {
-    case "vcs.base":
-      return isOpenCodeVcsReviewBaseRefusal(payload);
     // Changes explains the cap; timeline reads fall back to a smaller page or a held row.
     case "vcs.diff":
     case "session.message.list":

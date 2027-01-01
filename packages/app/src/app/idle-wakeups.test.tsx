@@ -110,6 +110,8 @@ test("idle wakeups: visible and idle for five simulated minutes", async () => {
   logMeasure("visible-idle", current);
   // Two: History's age clock and the Board row's read (BOARD.navPollMs); the hidden app has neither.
   expect(timerFires(current, { delay: 300_000 })).toBe(2);
+  // The fixture's app owns no daemon, so no crash check runs (local-daemon.ts).
+  expect(timerFires(current, { delay: 5_000 })).toBe(0);
   // Visible: same branch-read cadence and the row still shows its branch.
   expect(vcsCalls(current)).toBe(20);
   expect(app.layout("id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-branch >> text:main")).not.toBeNull();

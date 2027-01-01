@@ -2,7 +2,7 @@
 // iPad portrait and landscape (wide, touch), and an iPad in Split View (compact). Device rendering is in
 // mobile.screens.test.tsx.
 //   nsh test src/features/session/dev/mobile.test.tsx
-import { type App, expect, open, test } from "nsh/test";
+import { type App, expect, type LayoutTreeNode, open, test } from "nsh/test";
 import { COMPACT_PHONE_HEADER_HEIGHT } from "../../../app/constants";
 import { warmUp } from "../../../testing/warm-up";
 import { FOLDERS, fixtureIds } from "../../../core/fixtures";
@@ -44,37 +44,31 @@ const box = (app: App, selector: string) => app.layout(selector)!;
 const last = (app: App, selector: string) => `${selector} >> nth=${app.count(selector) - 1}`;
 
 /** How many views run 8 pt wide down the whole right edge of the transcript's list: nsh's own scroll bar
- * (`scrollbar={SCROLLBAR_THEME}`), which no selector names, so this walks the view ids, a few hundred per call. */
-async function overlayBars(app: App): Promise<number> {
+ * (`scrollbar={SCROLLBAR_THEME}`), which no selector names, so this walks the layout tree (one read of every view). */
+function overlayBars(app: App): number {
   const list = box(app, "id:agent-stream-list");
   let bars = 0;
-  for (let id = 1, misses = 0; misses < 1500; id++) {
-    if (id % 300 === 0) await app.wait(1);
-    const view = app.layout(`view:${id}`);
-    if (!view) {
-      misses++;
-      continue;
-    }
-    misses = 0;
-    if (view.width === 8 && Math.abs(view.x + 8 - list.x - list.width) < 1 && Math.abs(view.height - list.height) < 1) bars++;
-  }
+  const walk = ({ frame, children }: LayoutTreeNode) => {
+    if (frame.width === 8 && Math.abs(frame.x + 8 - list.x - list.width) < 1 && Math.abs(frame.height - list.height) < 1) bars++;
+    children.forEach(walk);
+  };
+  app.layoutTree().forEach(walk);
   return bars;
 }
 
 // nsh's bar is a sticky cell of the list; Android forgets a removed list's sticky cells and effects (nsh #6028,
-// fixed in #6031). One app per test, with 90 s: the walk reads about 3,200 views and every read places the whole tree
-// where its transforms draw it, 10 s per app on a quiet host and over 30 s on a loaded one.
+// fixed in #6031). One app per test.
 test("android draws the overlay bar in the transcript", async () => {
   using phone = await openSession(ANDROID);
   await phone.waitFor(LAST_PROMPT);
-  expect(await overlayBars(phone)).toBe(1);
-}, 90_000);
+  expect(overlayBars(phone)).toBe(1);
+});
 
 test("the Mac draws the overlay bar in the transcript", async () => {
   using mac = await open(ENTRY, { clock: {}, platform: "macos", width: 1100, height: 800, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
   await mac.waitFor(LAST_PROMPT);
-  expect(await overlayBars(mac)).toBe(1);
-}, 90_000);
+  expect(overlayBars(mac)).toBe(1);
+});
 
 for (const size of [ANDROID, IPAD_SPLIT]) {
   test(`${size.platform} ${size.width}×${size.height}: the compact header floats over the transcript behind its fade`, async () => {

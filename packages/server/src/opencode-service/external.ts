@@ -88,6 +88,8 @@ async function nativeEndpoint(environment: NodeJS.ProcessEnv): Promise<NativeSer
     url.hash
   )
     throw new Error("Native OpenCode registration must name a loopback HTTP endpoint");
+  // The probe carries the password: a registration whose process is gone names whatever listens there now.
+  process.kill(registration.pid, 0);
   const { endpoint, version } = await discoverNative(file);
   if (!endpoint || !endpoint.auth || !version)
     throw new Error("Native OpenCode registration is unavailable");

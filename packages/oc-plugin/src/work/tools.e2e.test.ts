@@ -12,36 +12,13 @@ import { installFakeGh, type FakeGhReply } from "./fake-gh.js";
 import { runGit, githubRemote } from "./git.js";
 import { readWork, type WorkRecord } from "./shared.js";
 import { workMetadata } from "./writer.js";
+import { graphql, LOGGED_IN, output, refusal } from "./tool-fixtures.js";
 
 const shared = sharedServices();
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
 });
-
-const LOGGED_IN = { "auth status": { stdout: "Logged in to github.com\n" } } as const;
-
-function graphql(reply: { title?: string; typename?: string; draft?: boolean } = {}) {
-  return {
-    "api graphql": {
-      stdout: JSON.stringify({
-        data: {
-          repository: {
-            nameWithOwner: "Acme/Widget",
-            issueOrPullRequest: {
-              __typename: reply.typename ?? "PullRequest",
-              title: reply.title ?? "Add the card",
-              url: "https://github.com/Acme/Widget/pull/12",
-              state: "OPEN",
-              isDraft: reply.draft ?? false,
-              merged: false,
-            },
-          },
-        },
-      }),
-    },
-  };
-}
 
 // One folder on the PATH of the cases that share a service: each case rewrites the script the
 // folder's `gh` runs, and the next call reads it. The plugin remembers gh's sign-in for a minute
@@ -80,18 +57,6 @@ async function invoke(
   args: Record<string, unknown>,
 ) {
   return callTool(service.client, sessionID, name, args);
-}
-
-function output(state: Awaited<ReturnType<typeof callTool>>): Record<string, unknown> {
-  expect(state.status).toBe("completed");
-  if (state.status !== "completed" || state.content[0]?.type !== "text")
-    throw new Error("Missing result");
-  return JSON.parse(state.content[0].text);
-}
-
-function refusal(state: Awaited<ReturnType<typeof callTool>>, text: string) {
-  expect(state.status).toBe("error");
-  expect(JSON.stringify(state)).toContain(text);
 }
 
 async function stored(client: OpenCodeClient, sessionID: string): Promise<WorkRecord | null> {

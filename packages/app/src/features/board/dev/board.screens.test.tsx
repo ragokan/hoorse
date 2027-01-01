@@ -1,26 +1,18 @@
 // Frames of the Board over the fake Board source, drawn headless in Chrome:
 //   nsh test --target web src/features/board/dev/board.screens.test.tsx
 // Saved to artifacts/board/.
-import { type App, open, test } from "nsh/test";
+import { open, test } from "nsh/test";
+import { createShot } from "../../../testing/screenshot";
 
 const ENTRY = "./Entry.tsx";
 const BOARD = JSON.stringify({ kind: "board" });
 const HISTORY = JSON.stringify({ kind: "history" });
-let drawn = true;
 
 function storage(route: string, options: object = {}, extra: Record<string, string> = {}) {
   return { "@hoorse:app/last-route": route, "@hoorse:dev/board": JSON.stringify(options), ...extra };
 }
 
-async function shot(app: App, name: string) {
-  if (!drawn) return;
-  try {
-    await app.screenshot("artifacts/board/" + name + ".png");
-  } catch (error) {
-    if (!/real platform/.test(String(error))) throw error;
-    drawn = false;
-  }
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/board/" + name + ".png");
 
 const MAC = { platform: "macos" as const, width: 1440, height: 900, colorScheme: "dark" as const };
 // No `platform` on the web target: the compact layout follows the width.

@@ -81,7 +81,7 @@ export function GeneralTab(props: {
         <TextField
           size={isCompact() ? "md" : "sm"}
           testID="trustme-settings-name"
-          accessibilityLabel="Agent name"
+          accessibilityLabel="Helper name"
           value={props.name()}
           onChange={props.onName}
           maxLength={60}
@@ -100,7 +100,7 @@ export function GeneralTab(props: {
         testID="trustme-settings"
       />
       <UiText size="sm" color="foreground-muted">
-        The model and thinking level apply from the agent's next turn.
+        The model and thinking level apply from the helper's next reply.
       </UiText>
     </View>
   );

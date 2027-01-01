@@ -5,6 +5,7 @@ import type { UsageSource } from "../usage-sidebar/rpc";
 import { isRecord } from "../shared/record";
 import { dom, type Node } from "./fake-dom";
 import { registerUsageSidebar } from "./sidebar";
+import { fakeSlots, theme } from "./fake-context";
 
 /**
  * A section as lines of text; a figure in a color other than muted shows as `[color:text]`, and a bold
@@ -61,26 +62,11 @@ function fakeContext(
 ) {
   const store = { sources: [] as UsageSource[], opencode: null as unknown };
   const limitsCalls: unknown[] = [];
-  const claims: {
-    placement: string;
-    render: (input: { sessionID: string }) => (() => Node[]) | null;
-  }[] = [];
+  const { claims, slot } = fakeSlots();
   const calls: unknown[] = [];
   const context = {
     location: { directory: "/work" },
-    theme: {
-      text: {
-        base: "base",
-        muted: "muted",
-        feedback: {
-          warning: { base: "warning" },
-          error: { base: "error" },
-          success: { base: "success" },
-        },
-      },
-      border: { base: "border" },
-      background: { action: { primary: { hovered: "hovered" } } },
-    },
+    theme,
     storage: {
       memory: (name: string, options: { initial: object }) => {
         if (name === "usage-sidebar")
@@ -120,11 +106,7 @@ function fakeContext(
     attention: { notify: async () => ({ ok: true, notification: false, sound: false }) },
     ui: {
       router: { navigate: () => {} },
-      slot(claim: Pick<(typeof claims)[number], "render">) {
-        const placement = "prepend" in claim ? "prepend" : "append";
-        claims.push({ placement, render: claim.render });
-        return () => {};
-      },
+      slot,
     },
   };
   return {

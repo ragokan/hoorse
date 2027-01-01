@@ -4,6 +4,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { DeviceView } from "@hoorse/protocol/trustme/views";
 import { isRecord } from "../opencode-plugin/src/record";
 import { writeJson } from "./agent-settings-files";
 
@@ -11,6 +12,12 @@ const NAME_MAX = 60;
 const PLATFORMS = new Set(["macos", "ios", "android", "web", "windows", "linux"]);
 /** How often a device's last-seen time is written back (it is read on every connect). */
 const SEEN_WRITE_MS = 60 * 60_000;
+
+/**
+ * The encrypted WebSocket a native Trustme app reaches without the tunnel's Access login, on every hostname. It admits a
+ * device token and nothing else (extension.ts).
+ */
+export const DEVICE_WS_PATH = "/trustme/device/ws";
 
 export interface DeviceRecord {
   id: string;
@@ -21,16 +28,6 @@ export interface DeviceRecord {
   tokenHash: string;
   createdAt: number;
   lastSeenAt?: number;
-}
-
-export interface DeviceView {
-  id: string;
-  name: string;
-  platform: string;
-  createdAt: number;
-  lastSeenAt?: number;
-  /** The device asking. */
-  current: boolean;
 }
 
 /** A device's connections act as this principal; its person comes from devices.json. */

@@ -38,6 +38,7 @@ function RouteRecorder() {
   return null;
 }
 
+export const MODELS_KEY = "@hoorse:dev/trustme-models";
 export const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
 
 // On the Dashboard only, where the tests press it: in a chat it would sit over the header's Files and Settings, and the web
@@ -89,6 +90,15 @@ function start(scenario: string, probe: boolean): void {
   retitle(fixtureIds.notes, "Notes Keeper");
   installHouseholdApproval(transport);
 
+  // The models chats were given, by chat.
+  const models: Record<string, unknown> = {};
+  const setModel = core.host("local")!.api.setModel.bind(core.host("local")!.api);
+  core.host("local")!.api.setModel = async (sessionID, model) => {
+    models[sessionID] = model;
+    await Storage.setItem(MODELS_KEY, JSON.stringify(models));
+    return setModel(sessionID, model);
+  };
+
   const people: PersonView[] = [
     { id: "alex", name: "Alex" },
     { id: "sam", name: "Sam", avatar: avatar("#0f766e", "S") },
@@ -117,7 +127,7 @@ function start(scenario: string, probe: boolean): void {
     {
       directory: FOLDERS.lab,
       name: "Signal Lab",
-      icon: { color: "violet", image: signalIcon() },
+      icon: { color: "violet", override: signalIcon() },
       owner: "alex",
       sharedWith: ["sam", "robin"],
       mainSessionId: fixtureIds.working,

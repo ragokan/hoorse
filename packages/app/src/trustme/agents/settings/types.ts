@@ -1,47 +1,9 @@
 // What `trustme.agent.{settings,update,create,archive,archived,delete}` carry (trustme/daemon/agent-settings.ts).
 import { isRecord } from "@hoorse/protocol/guards";
-
-export interface Appearance {
-  glyph: string;
-  color: string;
-}
-
-export interface AgentGoogle {
-  gmail: boolean;
-  calendar: boolean;
-  /** Whose Google account automation turns use. */
-  person?: string;
-}
-
-export interface AgentSettings {
-  directory: string;
-  name: string;
-  owner: string;
-  sharedWith: string[];
-  archived: boolean;
-  appearance?: Appearance;
-  /** `provider/model` or `provider/model#variant`. */
-  model: string;
-  instructions: string;
-  /** Where the daemon keeps the instructions; the app edits them wherever they are. */
-  instructionsSource: "entry" | "file";
-  browser: boolean;
-  /** Web search and reading pages; image generation. */
-  web: boolean;
-  images: boolean;
-  google: AgentGoogle;
-  /** Folders of the agents this one may message. */
-  messageAgents: string[];
-  /** Only the owner edits; people it is shared with read. */
-  canEdit: boolean;
-  canShare: boolean;
-  canArchive: boolean;
-  /** The owner, for an agent the daemon can delete. */
-  canDelete: boolean;
-}
+import type { AgentReach, AgentSettingsView, Appearance } from "@hoorse/protocol/trustme/views";
 
 /** A partial update: only the fields that changed. A picture is a glyph + colour, or an uploaded image. */
-export interface UpdateAgentInput {
+export interface UpdateAgentInput extends Partial<Omit<AgentReach, "google">> {
   directory: string;
   name?: string;
   icon?: string;
@@ -49,14 +11,10 @@ export interface UpdateAgentInput {
   image?: string;
   model?: string;
   instructions?: string;
-  browser?: boolean;
-  web?: boolean;
-  images?: boolean;
   google?: { gmail?: boolean; calendar?: boolean; person?: string | null };
-  messageAgents?: string[];
 }
 
-export type CreateAgentInput = Omit<UpdateAgentInput, "directory" | "browser" | "web" | "images" | "google" | "messageAgents">;
+export type CreateAgentInput = Omit<UpdateAgentInput, "directory" | keyof AgentReach>;
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 
@@ -66,7 +24,7 @@ function parseAppearance(value: unknown): Appearance | undefined {
 }
 
 /** The settings from a reply, or undefined when it is malformed. */
-export function parseAgentSettings(value: unknown): AgentSettings | undefined {
+export function parseAgentSettings(value: unknown): AgentSettingsView | undefined {
   if (!isRecord(value) || typeof value.directory !== "string" || typeof value.name !== "string") return undefined;
   if (typeof value.model !== "string" || typeof value.instructions !== "string") return undefined;
   const google = isRecord(value.google) ? value.google : {};

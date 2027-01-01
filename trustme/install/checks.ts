@@ -4,8 +4,7 @@
 //
 //   bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR]
 //        [--oc-plugin DIR] [--daemon-port 3739] [--daemon-password-file FILE]
-//        [--expected-coding-pid N] [--coding-registration FILE] [--model claude-haiku-5-5]
-//        [--jwt TOKEN | --jwt-file FILE | --tunnel-url URL (with CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET)]
+//        [--model claude-haiku-5-5] [--jwt TOKEN | --jwt-file FILE]
 //        [--turn-timeout-ms N] [--keep-session] [--dry-run] [--json]
 //
 // Exit codes: 0 all checks pass, 1 a check failed, 2 usage.
@@ -23,7 +22,6 @@ import {
   EXIT_FAIL,
   EXIT_OK,
   EXIT_USAGE,
-  INSTANCE_LABEL,
   UsageError,
   errorMessage,
   expandHome,
@@ -32,7 +30,6 @@ import {
   isRecord,
   log,
   readJsonFile,
-  run,
 } from "./lib";
 
 export interface CheckResult {
@@ -50,14 +47,10 @@ export interface ChecksOptions {
   daemonPort: number;
   instancePort: number;
   daemonPasswordFile: string;
-  expectedCodingPid?: number;
-  codingRegistration: string;
-  webRoot: string;
   /** The folder the scratch Claude session is created in (default <root>/home, the instance's home). */
   acceptDir: string;
   model: string;
   jwt?: string;
-  tunnelUrl?: string;
   turnTimeoutMs: number;
   keepSession: boolean;
   dryRun: boolean;
@@ -66,7 +59,7 @@ export interface ChecksOptions {
 }
 
 const USAGE =
-  "usage: bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--daemon-port 3739] [--expected-coding-pid N] [--jwt TOKEN | --jwt-file FILE | --tunnel-url URL] [--keep-session] [--dry-run] [--json]";
+  "usage: bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--daemon-port 3739] [--jwt TOKEN | --jwt-file FILE] [--keep-session] [--dry-run] [--json]";
 
 function readDaemonPort(root: string, fallback: number): number {
   const config = readJsonFile(join(root, "daemon/config.json"));
@@ -92,11 +85,7 @@ function readJwtArg(args: Args): string | undefined {
   return jwt;
 }
 
-export function parseChecksArgs(
-  argv: string[],
-  home: string,
-  env: NodeJS.ProcessEnv,
-): ChecksOptions {
+export function parseChecksArgs(argv: string[], home: string): ChecksOptions {
   const args = new Args(argv, {
     values: [
       "hostname",
@@ -105,13 +94,9 @@ export function parseChecksArgs(
       "oc-plugin",
       "daemon-port",
       "daemon-password-file",
-      "expected-coding-pid",
-      "coding-registration",
-      "web-root",
       "model",
       "jwt",
       "jwt-file",
-      "tunnel-url",
       "turn-timeout-ms",
     ],
     switches: ["keep-session", "dry-run", "json"],
@@ -126,10 +111,6 @@ export function parseChecksArgs(
   const daemonPort = daemonPortText ? Number(daemonPortText) : readDaemonPort(root, DAEMON_PORT);
   if (!Number.isInteger(daemonPort) || daemonPort < 1 || daemonPort > 65535) {
     throw new UsageError(`--daemon-port must be a TCP port`);
-  }
-  const expectedText = args.get("expected-coding-pid");
-  if (expectedText !== undefined && !/^\d+$/.test(expectedText)) {
-    throw new UsageError("--expected-coding-pid must be a PID");
   }
   const jwt = readJwtArg(args);
   const timeout = Number(args.get("turn-timeout-ms", "180000"));
@@ -147,20 +128,9 @@ export function parseChecksArgs(
     daemonPasswordFile: resolve(
       expandHome(args.get("daemon-password-file", join(root, "daemon/password"))!),
     ),
-    expectedCodingPid: expectedText ? Number(expectedText) : undefined,
-    codingRegistration: resolve(
-      expandHome(
-        args.get("coding-registration", join(home, ".local/state/opencode/service.json"))!,
-      ),
-    ),
-    webRoot: resolve(expandHome(args.get("web-root", join(root, "web"))!)),
     acceptDir: join(root, "home"),
     model: args.get("model", "claude-haiku-5-5")!,
     jwt,
-    tunnelUrl:
-      args.get("tunnel-url")?.replace(/\/$/, "") ||
-      env.TRUSTME_TUNNEL_URL?.replace(/\/$/, "") ||
-      undefined,
     turnTimeoutMs: timeout,
     keepSession: args.has("keep-session"),
     dryRun: args.has("dry-run"),
@@ -512,116 +482,6 @@ async function checkPluginsActive(options: ChecksOptions): Promise<CheckResult> 
   }
 }
 
-interface Listener {
-  host: string;
-  port: number;
-}
-
-function parseListeners(text: string): Listener[] {
-  const listeners: Listener[] = [];
-  for (const line of text.split("\n")) {
-    if (!line.startsWith("n")) continue;
-    const addr = line.slice(1).trim();
-    const match = /^(.*):(\d+)$/.exec(addr);
-    if (!match) continue;
-    listeners.push({ host: match[1].replace(/^\[|\]$/g, ""), port: Number(match[2]) });
-  }
-  return listeners;
-}
-
-async function checkNoOwnCcProxyListener(options: ChecksOptions): Promise<CheckResult> {
-  const name = "no-own-cc-proxy-listener";
-  const { reg } = instanceAuth(options);
-  if (typeof reg?.pid !== "number")
-    return { name, ok: false, detail: "instance registration has no pid" };
-  const problems: string[] = [];
-  const lsof = run([
-    "/usr/sbin/lsof",
-    "-nP",
-    "-Fpn",
-    "-a",
-    "-p",
-    String(reg.pid),
-    "-iTCP",
-    "-sTCP:LISTEN",
-  ]);
-  if (lsof.code !== 0)
-    return {
-      name,
-      ok: false,
-      detail: `lsof for pid ${reg.pid} failed: ${excerpt(lsof.stderr || lsof.stdout)}`,
-    };
-  const listeners = parseListeners(lsof.stdout);
-  if (!listeners.some((entry) => entry.port === options.instancePort)) {
-    problems.push(
-      `pid ${reg.pid} is not listening on ${options.instancePort} (listeners: ${listeners.map((l) => `${l.host}:${l.port}`).join(", ") || "none"})`,
-    );
-  }
-  for (const listener of listeners) {
-    if (listener.port === 7474 || listener.port === 7476)
-      problems.push(`instance listens on cc-proxy's pool port ${listener.port}`);
-    if (!["127.0.0.1", "::1", "localhost"].includes(listener.host))
-      problems.push(`listener ${listener.host}:${listener.port} is not loopback`);
-  }
-  // opencode-improved starts one in-process loopback relay (ephemeral port, cc-proxy auth errors) for its
-  // own Claude children when the pool is remote; any other extra listener is a cc-proxy (pool) of its own.
-  const extras = listeners.filter((entry) => entry.port !== options.instancePort);
-  const classified = await classifyExtraListeners(extras);
-  const relayPorts = classified.relayPorts;
-  problems.push(...classified.problems);
-  problems.push(...ownCcProxyConfigProblems(options));
-  const ports = listeners.map((l) => `${l.host}:${l.port}`).join(", ") || "none";
-  if (problems.length) return { name, ok: false, detail: problems.join("; ") };
-  const relay = relayPorts.length ? ` (in-process relay ${relayPorts.join(", ")})` : "";
-  return {
-    name,
-    ok: true,
-    detail: `instance pid ${reg.pid} listeners [${ports}]${relay}; remotePool ${remotePoolUrl(options)}; owner 0`,
-  };
-}
-
-function ownCcProxyConfigProblems(options: ChecksOptions): string[] {
-  const problems: string[] = [];
-  const plist = join(options.root, "launchd", `${INSTANCE_LABEL}.plist`);
-  const marker = "<key>OPENCODE_IMPROVED_CC_PROXY_OWNER</key><string>0</string>";
-  if (!existsSync(plist)) problems.push(`missing ${plist}`);
-  else if (!readFileSync(plist, "utf8").includes(marker))
-    problems.push("instance plist does not set OPENCODE_IMPROVED_CC_PROXY_OWNER=0");
-  if (remotePoolUrl(options) === undefined)
-    problems.push("cc-proxy/config.json has no remotePool.url");
-  return problems;
-}
-
-function remotePoolUrl(options: ChecksOptions): string | undefined {
-  const ccConfig = readJsonFile(join(options.root, "cc-proxy/config.json"));
-  const url =
-    isRecord(ccConfig) && isRecord(ccConfig.remotePool) ? ccConfig.remotePool.url : undefined;
-  return typeof url === "string" ? url : undefined;
-}
-
-async function classifyExtraListeners(
-  extras: Listener[],
-): Promise<{ relayPorts: number[]; problems: string[] }> {
-  const relayPorts: number[] = [];
-  const problems: string[] = [];
-  for (const extra of extras) {
-    let isRelay = false;
-    try {
-      const probe = await request({ port: extra.port, path: "/", timeoutMs: 2000 });
-      isRelay = probe.status === 401 && /cc-proxy/.test(probe.body);
-    } catch {
-      // An unresponsive extra listener is not proven to be the in-process relay.
-      isRelay = false;
-    }
-    if (isRelay) relayPorts.push(extra.port);
-    else
-      problems.push(
-        `extra listener ${extra.host}:${extra.port} is not opencode-improved's in-process relay (a cc-proxy of its own?)`,
-      );
-  }
-  return { relayPorts, problems };
-}
-
 function messageId(): string {
   const time = Date.now().toString(16).padStart(12, "0");
   const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -882,60 +742,6 @@ export function checkClaudeLauncher(options: ChecksOptions): CheckResult {
   return { name, ok: choice.startsWith("binary "), detail: choice };
 }
 
-interface CodingProbe {
-  pid?: number;
-  registration?: Registration;
-}
-
-function readCoding(options: ChecksOptions): CodingProbe {
-  const registration = readRegistration(options.codingRegistration);
-  return {
-    pid: typeof registration?.pid === "number" ? registration.pid : undefined,
-    registration,
-  };
-}
-
-async function checkCodingPidUnchanged(
-  options: ChecksOptions,
-  baseline: CodingProbe,
-): Promise<CheckResult> {
-  const name = "coding-pid-unchanged";
-  const before = baseline.pid;
-  if (before === undefined)
-    return { name, ok: false, detail: `no coding registration at ${options.codingRegistration}` };
-  const after = readCoding(options);
-  const problems: string[] = [];
-  if (after.pid !== before)
-    problems.push(`coding registration PID changed: ${before} -> ${String(after.pid)}`);
-  if (options.expectedCodingPid !== undefined && before !== options.expectedCodingPid) {
-    problems.push(`coding PID is ${before}, expected ${options.expectedCodingPid}`);
-  }
-  if (!isPidAlive(before)) problems.push(`coding PID ${before} is not running`);
-  const reg = after.registration;
-  if (reg?.url && reg.password) {
-    try {
-      const url = new URL(reg.url);
-      const info = await request({
-        port: Number(url.port || 80),
-        path: "/api/info",
-        headers: basic(reg.password),
-      });
-      const body = parseJson(info.body);
-      if (info.status === 200 && isRecord(body) && body.pid !== before)
-        problems.push(`coding /api/info answers as pid ${String(body.pid)}, not ${before}`);
-    } catch (error) {
-      problems.push(`coding service unreachable: ${errorMessage(error)}`);
-    }
-  }
-  return {
-    name,
-    ok: problems.length === 0,
-    detail: problems.length
-      ? problems.join("; ")
-      : `coding service PID ${before} unchanged through the checks`,
-  };
-}
-
 async function checkDaemonLocally(options: ChecksOptions): Promise<CheckResult> {
   const name = "daemon-answers-locally";
   const problems: string[] = [];
@@ -1098,193 +904,28 @@ async function checkTunnelPlainRoutesRefused(options: ChecksOptions): Promise<Ch
   };
 }
 
-/**
- * How the bootstrap-and-shell check reaches the daemon as a household member: on loopback with the tunnel
- * `Host` and a JWT, or through Access itself with a service token (Access adds the JWT on the way in; it sets
- * no cookie for service tokens, so there is none to read back).
- */
-type MemberRoute =
-  | { kind: "jwt"; jwt: string }
-  | { kind: "service-token"; url: string; headers: Record<string, string> };
-
-function memberRoute(options: ChecksOptions, env: NodeJS.ProcessEnv): MemberRoute | undefined {
-  if (options.jwt) return { kind: "jwt", jwt: options.jwt };
-  const clientId = env.CF_ACCESS_CLIENT_ID?.trim();
-  const clientSecret = env.CF_ACCESS_CLIENT_SECRET?.trim();
-  if (!options.tunnelUrl || !clientId || !clientSecret) return undefined;
-  return {
-    kind: "service-token",
-    url: options.tunnelUrl,
-    headers: { "CF-Access-Client-Id": clientId, "CF-Access-Client-Secret": clientSecret },
-  };
-}
-
-type MemberGet = (path: string) => Promise<HttpReply>;
-
-function memberGet(options: ChecksOptions, route: MemberRoute): MemberGet {
-  if (route.kind === "jwt") {
-    const headers = { "cf-access-jwt-assertion": route.jwt };
-    return (path) =>
-      request({ port: options.daemonPort, path, hostHeader: options.hostname, headers });
-  }
-  return async (path) => {
-    const response = await fetch(route.url + path, {
-      headers: route.headers,
-      redirect: "manual",
-      signal: AbortSignal.timeout(15_000),
-    });
-    return {
-      status: response.status,
-      headers: Object.fromEntries(response.headers),
-      body: await response.text(),
-    };
-  };
-}
-
-interface BootstrapBody {
-  serverId: string;
-  e2eePublicKey: string;
-  daemonVersion: string;
-  me: { id: string; name: string };
-}
-
-function isBootstrapBody(body: unknown): body is BootstrapBody {
-  return (
-    isRecord(body) &&
-    typeof body.serverId === "string" &&
-    typeof body.e2eePublicKey === "string" &&
-    body.e2eePublicKey.length > 0 &&
-    typeof body.daemonVersion === "string" &&
-    isRecord(body.me) &&
-    typeof body.me.id === "string" &&
-    typeof body.me.name === "string"
-  );
-}
-
-async function probeBootstrap(get: MemberGet): Promise<{ problem?: string; summary: string }> {
-  try {
-    const reply = await get("/trustme/bootstrap.json");
-    if (reply.status !== 200)
-      return {
-        problem: `/trustme/bootstrap.json returned ${reply.status}: ${excerpt(reply.body)}`,
-        summary: "",
-      };
-    const body = parseJson(reply.body);
-    if (!isBootstrapBody(body))
-      return {
-        problem: `/trustme/bootstrap.json has an unexpected shape: ${excerpt(reply.body)}`,
-        summary: "",
-      };
-    return {
-      summary: `bootstrap serverId=${body.serverId} me=${body.me.id} key present`,
-    };
-  } catch (error) {
-    return {
-      problem: `/trustme/bootstrap.json: ${errorMessage(error)}`,
-      summary: "",
-    };
-  }
-}
-
-async function probeShell(
-  options: ChecksOptions,
-  get: MemberGet,
-): Promise<{ problem?: string; detail: string }> {
-  try {
-    const shell = await get("/");
-    if (shell.status !== 200)
-      return { problem: `/ returned ${shell.status}: ${excerpt(shell.body)}`, detail: "" };
-    const type = String(shell.headers["content-type"] ?? "");
-    if (!type.includes("text/html"))
-      return {
-        problem: `/ returned content-type ${type || "(none)"}, want text/html`,
-        detail: "",
-      };
-    if (!/<html/i.test(shell.body))
-      return {
-        problem: `/ did not return the web shell (${excerpt(shell.body, 80)})`,
-        detail: "",
-      };
-    const indexPath = join(options.webRoot, "index.html");
-    if (!existsSync(indexPath)) return { problem: `web shell missing at ${indexPath}`, detail: "" };
-    if (shell.body !== readFileSync(indexPath, "utf8"))
-      return { problem: `/ does not match ${indexPath}`, detail: "" };
-    return { detail: `, / 200 text/html ${Buffer.byteLength(shell.body)} bytes` };
-  } catch (error) {
-    return { problem: `/: ${errorMessage(error)}`, detail: "" };
-  }
-}
-
-async function checkBootstrapAndShell(
-  options: ChecksOptions,
-  route: MemberRoute | undefined,
-): Promise<CheckResult> {
-  const name = "bootstrap-and-shell-with-jwt";
-  if (!route) {
-    return {
-      name,
-      ok: false,
-      detail:
-        "no valid Access JWT or service token available: pass --jwt-file, or --tunnel-url with CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET",
-    };
-  }
-  const get = memberGet(options, route);
-  const problems: string[] = [];
-  let summary = route.kind === "service-token" ? `through ${route.url}: ` : "";
-  const bootstrap = await probeBootstrap(get);
-  if (bootstrap.problem) problems.push(bootstrap.problem);
-  else summary += bootstrap.summary;
-  const shell = await probeShell(options, get);
-  if (shell.problem) problems.push(shell.problem);
-  if (shell.detail) summary += shell.detail;
-  return {
-    name,
-    ok: problems.length === 0,
-    detail: problems.length ? problems.join("; ") : summary,
-  };
-}
-
-/** Runs every check in order; the coding PID baseline is taken before the Claude turn. */
-export async function runChecks(
-  options: ChecksOptions,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<CheckResult[]> {
-  const route = memberRoute(options, env);
-  const baseline = readCoding(options);
+/** Runs every check in order. */
+export async function runChecks(options: ChecksOptions): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
   results.push(await checkInstanceRegistered(options));
   results.push(await checkPluginsActive(options));
-  results.push(await checkNoOwnCcProxyListener(options));
   results.push(await checkClaudeTurn(options));
   results.push(checkClaudeLauncher(options));
-  results.push(await checkCodingPidUnchanged(options, baseline));
   results.push(await checkDaemonLocally(options));
   results.push(await checkTunnelHostWithoutJwt(options));
   results.push(await checkTunnelPlainRoutesRefused(options));
-  results.push(await checkBootstrapAndShell(options, route));
   return results;
 }
 
-function jwtPlan(options: ChecksOptions, hasServiceToken: boolean): string {
-  if (options.jwt) return "provided";
-  if (!options.tunnelUrl) return "not provided (bootstrap-and-shell check will fail)";
-  return `service token headers through ${options.tunnelUrl} (${hasServiceToken ? "env set" : "env missing"})`;
-}
-
 function dryRunPlan(options: ChecksOptions): string[] {
-  const hasServiceToken = Boolean(
-    process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET,
-  );
   return [
     `checks for root ${options.root} (dry run; no requests are sent)`,
     `instance: http://127.0.0.1:${options.instancePort}, registration ${instanceRegistrationPath(options)}`,
     `plugins: opencode-improved from ${options.ocPlugin}, trustme from ${join(options.checkout, "trustme/opencode-plugin")}`,
     `daemon: http://127.0.0.1:${options.daemonPort}, tunnel host ${options.hostname}, password file ${options.daemonPasswordFile}`,
-    `coding service: registration ${options.codingRegistration}${options.expectedCodingPid !== undefined ? `, expected PID ${options.expectedCodingPid}` : ""}`,
     `claude turn: claude-agent/${options.model} in ${options.acceptDir}, timeout ${options.turnTimeoutMs} ms, ${options.keepSession ? "session kept" : "scratch session deleted"}`,
-    `web shell: ${options.webRoot}`,
-    `access JWT: ${jwtPlan(options, hasServiceToken)}`,
-    "checks: instance-registered, plugins-active, no-own-cc-proxy-listener, claude-turn, claude-launcher, coding-pid-unchanged, daemon-answers-locally, tunnel-host-no-jwt-403, tunnel-plain-routes-refused, bootstrap-and-shell-with-jwt",
+    `access JWT: ${options.jwt ? "provided" : "not provided"}`,
+    "checks: instance-registered, plugins-active, claude-turn, claude-launcher, daemon-answers-locally, tunnel-host-no-jwt-403, tunnel-plain-routes-refused",
   ];
 }
 
@@ -1315,7 +956,7 @@ if (import.meta.main) {
   const home = homeDir();
   const wantJson = process.argv.includes("--json");
   try {
-    const options = parseChecksArgs(process.argv.slice(2), home, process.env);
+    const options = parseChecksArgs(process.argv.slice(2), home);
     if (options.dryRun) {
       reportDryRun(options, wantJson);
       process.exit(EXIT_OK);

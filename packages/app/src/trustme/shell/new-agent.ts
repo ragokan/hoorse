@@ -14,5 +14,5 @@ export function setNewAgentOpener(open: () => void): () => void {
 
 export function openNewAgent(): void {
   if (opener) opener();
-  else toast.show("Creating agents is not available in this version yet.", { variant: "info", testID: "trustme-new-agent-stub" });
+  else toast.show("Helpers can't be made in this version yet.", { variant: "info", testID: "trustme-new-agent-stub" });
 }

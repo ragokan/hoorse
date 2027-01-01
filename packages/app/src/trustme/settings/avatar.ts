@@ -1,9 +1,9 @@
 // Picks a person's picture (Profile): a PNG, JPEG or WebP, resized by the picker to 256 px, as a data URI of at most
-// 96 KB (the daemon's avatar limit, INTERFACES.md §2).
+// 96 KB (the daemon's limit).
 import { Picker } from "nsh";
+import { AVATAR_MAX_BYTES } from "@hoorse/protocol/trustme/views";
 import { projectIconSignatureMatches } from "../../features/project-colour/image";
 
-export const AVATAR_MAX_BYTES = 96 * 1024;
 const AVATAR_PICK = { multiple: false, maxDimension: 256, quality: 0.8, format: "compatible" } as const;
 
 /** The picked picture as a data URI, or null when the person cancels. Throws with what to change. */

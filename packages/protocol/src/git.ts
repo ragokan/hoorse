@@ -82,6 +82,8 @@ export const GitStatusResponse = type({
     "branch?": "string | null",
     "detached?": "boolean",
     "unborn?": "boolean",
+    // The commit checked out; absent from older daemons and before the first commit.
+    "head?": "string",
     "upstream?": "string | null",
     "ahead?": count,
     "behind?": count,

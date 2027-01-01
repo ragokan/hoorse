@@ -17,7 +17,7 @@ const types = nativeEventTypes.join(",");
  * Every local watcher reads this process's events through one shared native stream. A failure is
  * one `delegation.local_events` problem, not one per watched child.
  *
- * The key is process-wide on purpose. OpenCode evaluates a fresh copy of the plugin for each
+ * The key is process-wide on purpose. A development entry evaluates a copy of the plugin for each
  * Location, each with its own own-service client object, so keying on the client would open one
  * stream per folder. `ownService()` only ever accepts this process's own server, so every copy's
  * client reaches the same endpoint.

@@ -113,21 +113,6 @@ async function rereadStale(repos: readonly GitRepo[]): Promise<void> {
   }
 }
 
-/** Forgets the bounded caches (tests and daemon shutdown). */
-export function clearRepoDiscoveryCache(): void {
-  discoveryCache.clear();
-  statusCache.clear();
-}
-
-/** The JSON cache key for a folder: its real path when it exists, else the raw string. */
-async function cacheKey(directory: string): Promise<string> {
-  try {
-    return await realpath(directory);
-  } catch {
-    return directory;
-  }
-}
-
 /** True when the folder has a .git entry (a directory or a worktree/submodule file). */
 async function hasGitEntry(directory: string): Promise<boolean> {
   try {
@@ -253,9 +238,8 @@ export async function discoverRepos(directory: string, refresh = false): Promise
   if (await isRefusedRoot(resolved)) {
     return { repos: [], truncated: false, error: "Refusing to scan the home or system folder." };
   }
-  const key = await cacheKey(resolved);
   const now = Date.now();
-  const cached = discoveryCache.get(key);
+  const cached = discoveryCache.get(resolved);
   if (!refresh && cached && now - cached.at < REPO_SCAN.discoveryCacheMs) {
     await rereadStale(cached.repos);
     const repos = cached.repos.map((repo) => {
@@ -279,7 +263,11 @@ export async function discoverRepos(directory: string, refresh = false): Promise
   if (!scanStopped(state)) await addNestedRepos(state);
   if (!scanStopped(state)) await addSubmodules(state);
   if (state.repos.length >= REPO_SCAN.maxRepos) state.truncated = true;
-  discoveryCache.set(key, { at: now, repos: state.repos, truncated: state.truncated });
+  // A status is read with its list or after it, so one past the list's lifetime belongs to no live list.
+  for (const cache of [discoveryCache, statusCache])
+    for (const [known, { at }] of cache)
+      if (now - at >= REPO_SCAN.discoveryCacheMs) cache.delete(known);
+  discoveryCache.set(resolved, { at: now, repos: state.repos, truncated: state.truncated });
   for (const repo of state.repos) statusCache.set(repo.root, { at: now, repo });
   return { repos: state.repos, truncated: state.truncated, error: null };
 }

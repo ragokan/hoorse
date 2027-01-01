@@ -49,7 +49,7 @@ const INBOUND_PERMISSION = {
   register_push_token: "session.read",
   "push.unregister.request": "session.read",
 } satisfies Record<SessionInboundMessage["type"], PermissionRequirement>;
-const OUTBOUND_PERMISSION = {
+export const OUTBOUND_PERMISSION = {
   "daemon.clients.subscribe.response": "daemon.read",
   "daemon.clients.changed": "daemon.read",
   "notifications.completion": "session.read",

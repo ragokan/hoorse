@@ -98,7 +98,9 @@ export async function createIsolatedService(options: IsolatedOptions = {}) {
           error instanceof TypeError ||
           error instanceof DOMException ||
           (error instanceof ProbeError && error.status === 503) ||
-          (error instanceof Error && "code" in error && error.code === "ENOENT");
+          (error instanceof Error &&
+            "code" in error &&
+            (error.code === "ENOENT" || error.code === "ESRCH"));
         if (!transient) throw error;
         await Bun.sleep(100);
       }

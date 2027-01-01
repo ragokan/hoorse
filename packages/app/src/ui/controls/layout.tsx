@@ -1,4 +1,4 @@
-import { type JSX, type ScrollRef, Scroll } from "nsh";
+import { type JSX, Scroll } from "nsh";
 import { cursorClass } from "./cursor";
 import { isNative } from "../../app/platform/form-factor";
 
@@ -38,9 +38,6 @@ export interface ScrollAreaProps {
   class?: string;
   contentClass?: string;
   testID?: string;
-  ref?: (node: ScrollRef) => void;
-  /** The reader starts dragging it. */
-  onScrollDragStart?: () => void;
   children?: JSX.Element;
 }
 
@@ -48,13 +45,10 @@ export interface ScrollAreaProps {
 export function ScrollArea(props: ScrollAreaProps) {
   return (
     <Scroll
-      // A function, not `props.ref`: see TextField (a member-expression ref is assigned to when not a function).
-      ref={(node) => props.ref?.(node)}
       horizontal={props.horizontal}
       class={props.class}
       contentClass={props.contentClass}
       testID={props.testID}
-      onScrollDragStart={props.onScrollDragStart ? () => props.onScrollDragStart?.() : undefined}
       // The overlay bar is the web build's; iOS and Android show the system's indicator.
       scrollbar={props.scrollbar === false ? false : isNative ? true : SCROLLBAR_THEME}
     >

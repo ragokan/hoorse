@@ -59,14 +59,14 @@ function ShareDialog(props: { host: HostStore; directory: string; open: boolean;
   cleanup(agents.retain());
   const loaded = loadSettings(props.host, props.directory);
   cleanup(loaded.dispose);
-  const name = () => loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Agent";
+  const name = () => loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Helper";
   return (
     <Dialog
       open={props.open}
       onClose={props.onClose}
       onDismiss={props.onDismiss}
       title={"Sharing · " + name()}
-      subtitle="Who can see and edit this agent"
+      subtitle="Who can see and change this helper"
       testID="trustme-share-dialog"
       footerAlign="stack"
       footer={

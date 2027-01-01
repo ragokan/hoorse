@@ -5,11 +5,11 @@ import type { HostStore } from "../../../core";
 import { cx, sizingClass, Switch, UiText } from "../../../ui";
 import { PersonAvatar } from "../../people/avatar";
 import { trustmePeople } from "../../people/store";
-import { refreshAgents, shareWith } from "./rpc";
-import type { AgentSettings } from "./types";
+import { trustmeAgents } from "../store";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 
 /** Owner: a switch per person. Anyone else with access: who owns it and who it is shared with, read only. */
-export function SharingSection(props: { host: HostStore; settings: AgentSettings }) {
+export function SharingSection(props: { host: HostStore; settings: AgentSettingsView }) {
   const peopleStore = trustmePeople(props.host);
   cleanup(peopleStore.retain());
   const shared = signal<readonly string[]>(props.settings.sharedWith);
@@ -26,8 +26,7 @@ export function SharingSection(props: { host: HostStore; settings: AgentSettings
     error.set(null);
     void (async () => {
       try {
-        await shareWith(props.host.api, props.settings.directory, [...next]);
-        await refreshAgents(props.host);
+        await trustmeAgents(props.host).share({ directory: props.settings.directory, sharedWith: [...next] });
       } catch (failure) {
         shared.set(before);
         error.set(failure instanceof Error && failure.message ? failure.message : "Could not save sharing.");
@@ -53,7 +52,7 @@ export function SharingSection(props: { host: HostStore; settings: AgentSettings
         }
       >
         <UiText size="sm" color="foreground-muted">
-          Only you and the people you turn on can see this agent. Unsharing hides its chats from them; they come back when you share it again.
+          Only you and the people you turn on can see this helper. Unsharing hides its chats from them; they come back when you share it again.
         </UiText>
         <View class="gap-1">
           <If when={owner()}>

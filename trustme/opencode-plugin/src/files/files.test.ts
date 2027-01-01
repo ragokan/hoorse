@@ -20,7 +20,8 @@ import type { Plugin } from "@opencode/plugin";
 import { standIn } from "../stand-in";
 import { MANAGED, OUTSIDE_FOLDER } from "../sandbox/tools";
 import { attachmentsText, registerAttachments } from "./attachments";
-import { copyNew, dayOf, renameNew, saveUpload, uploadName, writeNew } from "./store";
+import { dayOf } from "../date";
+import { copyNew, renameNew, saveUpload, uploadName, writeNew } from "./store";
 import { createFileTools } from "./tools";
 
 const roots: string[] = [];

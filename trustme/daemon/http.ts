@@ -1,11 +1,12 @@
-// HTTP on the tunnel host (INTERFACES.md §5): GET/HEAD only and only for a household member. The web shell from
+// HTTP on the tunnel host: GET/HEAD only and only for a household member. The web shell from
 // <root>/web (index.html for app routes), its bootstrap, avatars and the sealed GenUI frame. /api/* and the plain
 // WebSocket stay the daemon's (403 on this host).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { brotliCompressSync } from "node:zlib";
+import type { WebBootstrap } from "@hoorse/protocol/trustme/views";
 import type { AccessResult } from "./access";
-import type { Agents, PersonView } from "./agents";
+import type { Agents, SignedInPerson } from "./agents";
 import { GENUI_FRAME_PATH, genuiFrameResponse } from "./genui/frame";
 import type { Person } from "./people";
 
@@ -70,13 +71,13 @@ export interface TunnelHttp {
 }
 
 /**
- * /trustme/bootstrap.json (INTERFACES.md §2): the daemon's key and who is signed in. The page needs the person before its
+ * /trustme/bootstrap.json: the daemon's key and who is signed in. The page needs the person before its
  * first frame and shows their picture from `trustme.people.list`; inline, the picture would be nearly all of this read.
  */
 export function webBootstrap(
-  host: { serverId: string; e2eePublicKey: string; daemonVersion: string },
-  me: PersonView,
-) {
+  host: Omit<WebBootstrap, "me">,
+  me: SignedInPerson,
+): WebBootstrap & { me: SignedInPerson } {
   return { ...host, me: { id: me.id, name: me.name, seesAll: me.seesAll } };
 }
 

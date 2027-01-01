@@ -12,10 +12,9 @@ describe("file observation messages", () => {
         type: "fs.file.subscribe.request",
         cwd: "/workspace",
         path: "file.ts",
-        subscriptionId: "subscription-1",
         requestId: "request-1",
-      }).subscriptionId,
-    ).toBe("subscription-1");
+      }).path,
+    ).toBe("file.ts");
     expect(
       FileSubscribeResponseSchema.assert({
         type: "fs.file.subscribe.response",

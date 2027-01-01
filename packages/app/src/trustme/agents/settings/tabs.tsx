@@ -5,14 +5,14 @@ import { cx, FormField, Select, sizingClass, Switch, TextField, UiText } from ".
 import { PersonAvatar } from "../../people/avatar";
 import { trustmePeople } from "../../people/store";
 import { trustmeAgents } from "../store";
-import type { AgentSettings } from "./types";
+import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 import type { SettingsDraft } from "./draft";
 
-export function InstructionsTab(props: { settings: AgentSettings; draft: SettingsDraft; disabled: boolean }) {
+export function InstructionsTab(props: { settings: AgentSettingsView; draft: SettingsDraft; disabled: boolean }) {
   return (
     <View class="gap-3" testID="trustme-settings-instructions">
       <UiText size="sm" color="foreground-muted">
-        {props.settings.instructionsSource === "file" ? "These are the agent's AGENTS.md." : "These are the agent's own instructions."} The agent can read them but never change them. They apply from its next turn.
+        What it always keeps in mind. The helper can read this but never change it. Changes apply from its next reply.
       </UiText>
       <TextField
         multiline
@@ -20,7 +20,7 @@ export function InstructionsTab(props: { settings: AgentSettings; draft: Setting
         accessibilityLabel="Instructions"
         value={props.draft.instructions()}
         onChange={(text) => props.draft.instructions.set(text)}
-        placeholder="What should this agent do, and how?"
+        placeholder="What should this helper do, and how?"
         style={{ minHeight: 260 }}
         disabled={props.disabled}
       />
@@ -47,7 +47,7 @@ function ToggleRow(props: { label: string; hint: string; checked: boolean; onCha
 }
 
 /** Gmail, Calendar (and whose account automations use), the web, pictures, the browser, and which agents this one may message. */
-export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draft: SettingsDraft }) {
+export function ToolsTab(props: { host: HostStore; settings: AgentSettingsView; draft: SettingsDraft }) {
   const peopleStore = trustmePeople(props.host);
   const agents = trustmeAgents(props.host);
   const people = () => peopleStore.data()?.people ?? [];
@@ -61,12 +61,12 @@ export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draf
       <ToggleRow label="Gmail" hint="Read and draft mail. Sending always asks first." checked={props.draft.gmail()} onChange={(value) => props.draft.gmail.set(value)} testID="trustme-settings-gmail" />
       <ToggleRow label="Calendar" hint="Read events and add new ones (adding asks first)." checked={props.draft.calendar()} onChange={(value) => props.draft.calendar.set(value)} testID="trustme-settings-calendar" />
       <If when={props.draft.gmail() || props.draft.calendar()}>
-        <FormField label="Google account for automations" hint="Turns an automation starts use this person's Google account; a turn someone starts uses theirs.">
+        <FormField label="Google account for schedules" hint="What a schedule starts uses this person's Google account. What a person asks for uses their own.">
           <Select
             options={[{ value: "", label: "Nobody" }, ...people().map((person) => ({ value: person.id, label: person.name, leading: <PersonAvatar name={person.name} avatar={person.avatar} size={16} /> }))]}
             value={props.draft.googlePerson()}
             onChange={(id) => props.draft.googlePerson.set(id)}
-            accessibilityLabel="Google account for automations"
+            accessibilityLabel="Google account for schedules"
             title="Google account"
             size="md"
             testID="trustme-settings-google-person"
@@ -89,7 +89,7 @@ export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draf
       />
       <ToggleRow
         label="Browser"
-        hint="Uses the signed-in browser. It only works in turns started by the person whose browser it is."
+        hint="Uses the signed-in browser. It only works when the person whose browser it is asks."
         checked={props.draft.browser()}
         onChange={(value) => props.draft.browser.set(value)}
         testID="trustme-settings-browser"
@@ -99,9 +99,9 @@ export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draf
           May message
         </UiText>
         <UiText size="sm" color="foreground-muted">
-          The other agents this one can send messages to.
+          The other helpers this one can write to.
         </UiText>
-        <If when={others().length > 0} else={<UiText size="sm" color="foreground-muted">You have no other agents.</UiText>}>
+        <If when={others().length > 0} else={<UiText size="sm" color="foreground-muted">You have no other helpers.</UiText>}>
           <Each of={others()} key={(agent) => agent.directory}>
             {(agent) => (
               <ToggleRow
@@ -119,7 +119,7 @@ export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draf
   );
 }
 /** What a person it is shared with sees: the settings as text, nothing to change. */
-export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettings }) {
+export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettingsView }) {
   const peopleStore = trustmePeople(props.host);
   const person = (id: string | undefined) => people().find((candidate) => candidate.id === id)?.name;
   const people = () => peopleStore.data()?.people ?? [];
@@ -131,7 +131,7 @@ export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettin
     ["Web", on(props.settings.web)],
     ["Images", on(props.settings.images)],
     ["Browser", on(props.settings.browser)],
-    ...(props.settings.google.person ? [["Automations use the Google account of", person(props.settings.google.person) ?? "Someone"]] : []),
+    ...(props.settings.google.person ? [["Schedules use the Google account of", person(props.settings.google.person) ?? "Someone"]] : []),
   ];
   return (
     <View class="gap-4" testID="trustme-settings-readonly">
@@ -139,7 +139,7 @@ export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettin
         {"Owned by " + (person(props.settings.owner) ?? "someone else")}
       </UiText>
       <UiText size="sm" color="foreground-muted">
-        You can chat with this agent. Only its owner can change its settings, instructions, tools and sharing.
+        You can chat with this helper. Only its owner can change its settings, instructions, tools and sharing.
       </UiText>
       <Each of={rows()} key={(row) => row[0]!}>
         {(row) => (

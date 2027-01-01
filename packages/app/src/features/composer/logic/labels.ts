@@ -25,7 +25,7 @@ export function resolveSendTooltipLabel(input: { submitButtonAccessibilityLabel:
   return "Send";
 }
 
-/** The input's placeholder, the mockup's at every width (Trustme's household chats say "Message…"). */
-export function messagePlaceholder(): string {
-  return householdChrome().composerPlaceholder;
+/** The input's placeholder, the mockup's at every width (Trustme's household chats say "Message <agent>"). */
+export function messagePlaceholder(hostId: string, directory: string | undefined): string {
+  return householdChrome().composerPlaceholder(hostId, directory);
 }

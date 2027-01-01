@@ -7,7 +7,7 @@
 //
 // Default output: packages/app/artifacts/web/trustme (replaced when it exists). Needs `nsh` (nightly
 // ec27ee3) on PATH and the app's dependencies installed; on the build hosts run it through rb.sh.
-// The daemon's static route (INTERFACES.md §5) serves index.html for app routes, so the site uses
+// The daemon's static route serves index.html for app routes, so the site uses
 // absolute / paths (web.base "/") and its manifest start_url/scope are "/".
 import { spawnSync } from "node:child_process";
 import {

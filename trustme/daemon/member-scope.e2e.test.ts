@@ -150,7 +150,7 @@ async function household() {
       extension: createTrustmeExtension({ root, certs }),
       opencodeBridge: {
         serviceFile: service.serviceFile,
-        controlFolder: join(service.root, "control"),
+        controlFolder: join(service.root, "data", "opencode-improved", "control"),
       },
       opencodeDiscovery: { environment: service.env },
       fileDelete: { platform: "win32" },
@@ -283,6 +283,12 @@ async function session(client: DaemonClient, directory: string) {
   const id = field(field(field(reply.body, "data"), "data"), "id");
   if (typeof id !== "string") throw new Error(`No session: ${JSON.stringify(reply.body)}`);
   return id;
+}
+
+/** Waits for something the daemon does on its own time. */
+async function eventually(done: () => boolean) {
+  for (const deadline = Date.now() + 15_000; !done(); await Bun.sleep(20))
+    if (Date.now() > deadline) throw new Error("It never happened");
 }
 
 const messageId = () => "msg_" + crypto.randomUUID().replaceAll("-", "");
@@ -524,6 +530,32 @@ describe("a household member", () => {
   }, 60_000);
 });
 
+describe("an agent a member makes", () => {
+  test("is listed with the name and picture its OpenCode project has", async () => {
+    const { member, service } = home;
+    const rpc = async (method: string, input: unknown) => {
+      const path = `/api/rpc/opencode-improved/trustme.${method}`;
+      const answer = await member.opencode.call({ method: "POST", path, body: { input } });
+      return field(field(answer.body, "data"), "output");
+    };
+    const made = field(
+      await rpc("agent.create", { name: "Trip Planner", icon: "bot", color: "#336699" }),
+      "agent",
+    );
+    const listed = field(await rpc("agents.list", {}), "agents");
+    expect(listed).toContainEqual(
+      expect.objectContaining({
+        directory: field(made, "directory"),
+        name: "Trip Planner",
+        icon: field(made, "icon"),
+      }),
+    );
+    // From the project itself, not from Trustme's own files.
+    const projects = await service.client.project.list();
+    const project = projects.find((row) => row.canonical === field(made, "directory"));
+    expect(project?.name).toBe("Trip Planner");
+  }, 60_000);
+});
 describe("a household member's tunnel", () => {
   const rpc = (method: string, input: unknown, directory?: string) =>
     tunnel(
@@ -658,6 +690,106 @@ describe("a household member's tunnel", () => {
     for (const reply of await Promise.all(calls)) expect(reply.status).toBeLessThan(300);
   }, 60_000);
 
+  // The app saves an edited schedule in place; an 0.1.10 phone on the same server still makes a copy and deletes the old one.
+  test("edits a schedule in place, beside a phone that replaces it", async () => {
+    const { member, phone, own, other, service } = home;
+    const base = "/api/experimental/automation";
+    const id = await session(member, own);
+    const says = (text: string) => ({ ...prompts, prompt: text, to: { session: id } });
+    const make = async (client: DaemonClient, name: string, trigger: unknown) => {
+      const body = { sessionID: id, directory: own, name, trigger, action: says("hello") };
+      const created = await tunnel(client, "POST", base, body);
+      return String(field(field(field(created.body, "data"), "data"), "id"));
+    };
+    const native = service.client.experimental.automation;
+    const get = (automationID: string) => native.get({ automationID });
+    const edit = (automationID: string, body: Record<string, unknown>) =>
+      tunnel(member, "PATCH", `${base}/${automationID}`, body);
+    const zone = { type: "cron", cron: "0 9 * * *", tz: "Pacific/Auckland" };
+
+    // Paused stays paused, with a new time too, and nothing else moves.
+    const paused = await make(member, "paused", zone);
+    await tunnel(member, "POST", `${base}/${paused}/pause`);
+    const before = await get(paused);
+    expect((await edit(paused, { name: "renamed", action: says("changed") })).status).toBe(200);
+    expect(await get(paused)).toEqual({
+      ...before,
+      name: "renamed",
+      action: { ...before.action, ...says("changed") },
+      time: { ...before.time, updated: expect.any(Number) },
+    });
+    expect((await get(paused)).tz).toBe("Pacific/Auckland");
+    await edit(paused, { trigger: { type: "cron", cron: "0 10 * * *" } });
+    const moved = await get(paused);
+    expect(moved.status).toBe("paused");
+    // A new time without a zone is on the host's clock, as in a new schedule.
+    const fresh = await get(await make(member, "fresh", { type: "cron", cron: "0 10 * * *" }));
+    expect(moved.tz).toBe(fresh.tz);
+
+    // One that runs meanwhile keeps its run.
+    const running = await make(member, "running", daily);
+    const results = await Promise.all([
+      tunnel(member, "POST", `${base}/${running}/run`),
+      edit(running, { name: "edited while running" }),
+    ]);
+    expect(results.map((result) => result.status < 300)).toEqual([true, true]);
+    expect(await get(running)).toMatchObject({
+      name: "edited while running",
+      runCount: 1,
+      status: "active",
+    });
+
+    // A one-off that has run stays done under a new name, and runs again at a new time.
+    const once = await make(member, "once", { type: "at", at: "in 1 second" });
+    for (let i = 0; i < 100 && (await get(once)).status !== "done"; i++) await Bun.sleep(100);
+    expect((await get(once)).status).toBe("done");
+    await edit(once, { name: "once more" });
+    expect((await get(once)).status).toBe("done");
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    await edit(once, { trigger: { type: "at", at: tomorrow } });
+    expect(await get(once)).toMatchObject({ status: "active", runCount: 1 });
+
+    // A new time after the end date is refused whole, with the status the app waits for before it drops the date.
+    const ending = await make(member, "ending", daily);
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    await edit(ending, { expires: soon });
+    const kept = await get(ending);
+    const after = { type: "at", at: new Date(Date.now() + 4 * 86_400_000).toISOString() };
+    expect((await edit(ending, { name: "moved", trigger: after })).status).toBe(400);
+    expect(await get(ending)).toEqual(kept);
+    expect((await edit(ending, { trigger: { type: "at", at: tomorrow } })).status).toBe(200);
+    expect((await get(ending)).expires).toEqual(kept.expires);
+    expect((await edit(ending, { trigger: after, expires: false })).status).toBe(200);
+    expect(await get(ending)).toMatchObject({ status: "active", trigger: after });
+    expect((await get(ending)).expires).toBeUndefined();
+
+    // A person can't change another's schedule, or point their own at another's chat.
+    const theirs = await service.client.session.create({ location: { directory: other } });
+    const hidden = await native.create({
+      sessionID: theirs.id,
+      directory: other,
+      name: "theirs",
+      trigger: daily,
+      action: prompts,
+    });
+    expect(await outcome(edit(hidden.id, { name: "mine" }))).toBe("permission_denied");
+    const redirected = { ...prompts, to: { session: theirs.id } };
+    expect(await outcome(edit(running, { action: redirected }))).toBe("permission_denied");
+
+    // The 0.1.10 phone's edit: a paused copy, then the old one goes. The web app's edit of the old one then fails.
+    const copy = await make(phone, "copied by the phone", zone);
+    await tunnel(phone, "POST", `${base}/${copy}/pause`);
+    expect((await tunnel(phone, "DELETE", `${base}/${paused}`)).status).toBe(204);
+    expect(await outcome(edit(paused, { name: "too late" }))).not.toBe("allowed");
+    expect((await tunnel(member, "GET", `${base}/${paused}`)).status).toBe(404);
+    expect(await get(copy)).toMatchObject({ name: "copied by the phone", status: "paused" });
+    // And the phone replaces one the web app edited.
+    expect((await tunnel(phone, "DELETE", `${base}/${running}`)).status).toBe(204);
+    const left = (await native.list({ directory: own })).map((item) => item.name);
+    expect(left).toContain("copied by the phone");
+    expect(left).not.toContain("edited while running");
+  }, 60_000);
+
   test("learns nothing about the host from a link in its folder, there or not", async () => {
     const { member, own, other, base, outside } = home;
     const links = join(own, "links");
@@ -778,5 +910,133 @@ describe("the maintainer's own connection", () => {
     expect(await outcome(tunnel(owner, "GET", "/api/location", undefined, at(own)))).toBe(
       "permission_denied",
     );
+  }, 60_000);
+});
+
+// The app's own path (packages/app/src/trustme/genui/ticks.ts): the RPC, the broadcast, and the message read that a
+// restarted app draws the checklist from.
+describe("a tick on a checklist an agent drew", () => {
+  const PART = "call_shopping";
+  const KEY = "/items/~id=milk/done";
+
+  /** Robin's chat with a drawn checklist in it. */
+  async function checklist() {
+    const { member, own, service } = home;
+    const id = await session(member, own);
+    await tunnel(member, "POST", `/api/session/${id}/prompt`, { id: messageId(), text: "list" });
+    await service.client.experimental.session.wait({ sessionID: id });
+    const chat = await service.client.experimental.session.export({ sessionID: id });
+    const answer = chat.messages.find((message) => message.type === "assistant");
+    if (!answer) throw new Error("No answer to draw in");
+    const content: [{ type: "text"; text: string }] = [{ type: "text", text: "drawn" }];
+    const drawing = {
+      type: "tool" as const,
+      id: PART,
+      name: "render_spec",
+      state: {
+        status: "completed" as const,
+        input: { title: "Shopping" },
+        content,
+      },
+      time: { created: 1, ran: 1, completed: 1 },
+    };
+    await service.client.session.remove({ sessionID: id });
+    await service.client.experimental.session.import({
+      ...chat,
+      messages: [
+        ...chat.messages.filter((message) => message !== answer),
+        { ...answer, content: [...answer.content, drawing] },
+      ],
+      location: { directory: own },
+    });
+    return id;
+  }
+  const tick = (client: DaemonClient, input: unknown) =>
+    client.opencode.call({
+      method: "POST",
+      path: "/api/rpc/opencode-improved/trustme.genui.tick",
+      body: { input },
+    });
+  const live = (client: DaemonClient) => {
+    const ready = Promise.withResolvers<void>();
+    const events: { type: string; data: unknown }[] = [];
+    const handle = client.opencode.events(
+      { discovery: true, folders: [], sessions: [] },
+      (frame) => {
+        if (frame.type === "reset") ready.resolve();
+        if (frame.type === "event" && frame.event.type.startsWith("trustme."))
+          events.push(frame.event);
+      },
+    );
+    return { events, ready: ready.promise, stop: () => handle.release() };
+  };
+  const drawn = async (client: DaemonClient, id: string) => {
+    const reply = await tunnel(client, "GET", `/api/session/${id}/message`);
+    const messages: unknown = field(field(reply.body, "data"), "data");
+    return (Array.isArray(messages) ? messages : []).map((message) => [
+      field(message, "type"),
+      field(message, "metadata"),
+    ]);
+  };
+
+  test("is saved, reaches the person's other device and comes back with the messages", async () => {
+    const { member, phone, owner, root, service } = home;
+    const id = await checklist();
+    const feeds = [live(phone), live(owner)];
+    await Promise.all(feeds.map((feed) => feed.ready));
+    const before = await drawn(phone, id);
+    const data = { sessionId: id, partId: PART, key: KEY, checked: true };
+    const saved = await tick(member, data);
+    expect([saved.status, saved.body]).toMatchObject([200, { data: { output: { ok: true } } }]);
+    await eventually(() => feeds[0].events.length > 0);
+    expect(feeds[0].events[0]).toMatchObject({ type: "trustme.genui.ticked", data });
+    // Alex can't see Robin's agent, so hears nothing: a later event of Alex's own arrives first.
+    const other = await session(owner, home.other);
+    await tick(owner, { ...data, sessionId: other });
+    await eventually(() => feeds[1].events.length > 0);
+    expect(feeds[1].events.map((event) => field(event.data, "sessionId"))).toEqual([other]);
+
+    const ticked = { trustme: { ticks: { [PART]: { [KEY]: true } } } };
+    const [user, assistant] = [before.find(([type]) => type === "user")!, ["assistant", ticked]];
+    expect(await drawn(phone, id)).toEqual(
+      before.map((row) => (row[0] === "assistant" ? assistant : row)),
+    );
+    expect(field(field(user[1], "trustme"), "author")).toBe("robin");
+    const messages = await service.client.session.context({ sessionID: id });
+    const message = messages.find((row) => row.type === "assistant")!;
+    const one = await tunnel(phone, "GET", `/api/session/${id}/message/${message.id}`);
+    expect(field(field(field(one.body, "data"), "data"), "metadata")).toEqual(ticked);
+
+    // Unticked again, and gone with its chat.
+    expect((await tick(phone, { ...data, checked: false })).status).toBe(200);
+    expect(await drawn(member, id)).toContainEqual([
+      "assistant",
+      { trustme: { ticks: { [PART]: { [KEY]: false } } } },
+    ]);
+    const file = join(root, "daemon", "ticks", `${id}.json`);
+    expect(existsSync(file)).toBe(true);
+    await service.client.session.remove({ sessionID: id });
+    await eventually(() => !existsSync(file));
+    for (const feed of feeds) feed.stop();
+  }, 60_000);
+
+  test("is refused to a person who can't see the agent, and when it isn't one", async () => {
+    const { member, owner, root } = home;
+    const id = await checklist();
+    const data = { sessionId: id, partId: PART, key: KEY, checked: true };
+    const gone = { status: 400, body: { data: { error: expect.stringContaining("checklist") } } };
+    expect(await tick(owner, data)).toMatchObject(gone);
+    // The same answer as for a chat that doesn't exist.
+    const missing = { ...data, sessionId: "ses_000000000000missing" };
+    expect(await tick(owner, missing)).toEqual({ ...(await tick(owner, data)) });
+    for (const wrong of [
+      { ...data, checked: "yes" },
+      { ...data, key: "" },
+      { ...data, partId: "x".repeat(257) },
+      { ...data, sessionId: "../people" },
+      null,
+    ])
+      expect((await tick(member, wrong)).status).toBe(400);
+    expect(existsSync(join(root, "daemon", "ticks", `${id}.json`))).toBe(false);
   }, 60_000);
 });

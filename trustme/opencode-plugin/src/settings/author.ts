@@ -1,4 +1,4 @@
-// The turn's author (INTERFACES.md §4): the metadata.trustme.author of the session's latest message that started a
+// The turn's author: the metadata.trustme.author of the session's latest message that started a
 // turn. undefined means an automation turn (or any turn no person started). OpenCode 2.6 records an automation's prompt
 // as a synthetic message (metadata.source "automation"), not a user message, so it counts as a turn's start too: a
 // schedule prompting a chat a person wrote in must not act as that person. Other synthetic messages (a background job's

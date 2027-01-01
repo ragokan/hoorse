@@ -5,23 +5,9 @@
 // OpenCode's shared read time, so nothing they had already seen turns unread.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AgentActivity, LastMessage } from "@hoorse/protocol/trustme/views";
+import { isAutomationPrompt } from "../opencode-plugin/src/settings/author";
 import { record, writeJson } from "./agent-settings-files";
-
-export interface LastMessage {
-  /** Plain text, at most 140 characters. */
-  text: string;
-  time: number;
-  role: "user" | "assistant";
-  /** The person who sent a user message, when a person did. */
-  author?: string;
-}
-
-export interface AgentActivity {
-  lastMessage?: LastMessage;
-  running: boolean;
-  needsYou: number;
-  unread: number;
-}
 
 export const NO_ACTIVITY: AgentActivity = { running: false, needsYou: 0, unread: 0 };
 
@@ -124,11 +110,6 @@ function userMessage(message: Record<string, unknown>, time: number): LastMessag
     role: "user",
     ...(typeof author === "string" && author ? { author } : {}),
   };
-}
-
-/** OpenCode 2.6 records an automation's prompt as a synthetic message (metadata.source "automation"). */
-function isAutomationPrompt(message: Record<string, unknown>): boolean {
-  return message.type === "synthetic" && record(message.metadata)?.source === "automation";
 }
 
 /** What the sidebar shows of a conversation, from its newest messages. */

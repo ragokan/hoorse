@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import path from "node:path";
 import { startOpenCode } from "./test-server";
 import { startFakeModel } from "../../test-utils/opencode-model";
-import { copyPlugin, reloadCopiedPlugin, waitForWrappedTool } from "./fixtures/plugin-copy";
+import { reactivatePlugin, waitForWrappedTool } from "./fixtures/plugin-copy";
 import { waitFor } from "../../test-utils/bun";
 
 interface FunctionTool {
@@ -31,7 +31,6 @@ test("run, TUI and API send one wrapped subagent to the model; mentions create n
     ],
     scripts: { child: [{ text: "catalog captured", responseGate: childRelease.promise }] },
   });
-  const plugin = await copyPlugin();
   const server = await startOpenCode({
     managed: true,
     config: {
@@ -39,7 +38,7 @@ test("run, TUI and API send one wrapped subagent to the model; mentions create n
       plugins: [
         "-opencode.provider.*",
         "-opencode.models.dev",
-        plugin.directory,
+        path.resolve(import.meta.dir, "../.."),
         path.resolve(import.meta.dir, "fixtures/catalog-probe"),
         "-opencode.config.command",
       ],
@@ -138,7 +137,7 @@ test("run, TUI and API send one wrapped subagent to the model; mentions create n
   try {
     await waitForWrappedTool(server, "opencode-improved:");
     await exerciseClients();
-    await reloadCopiedPlugin(server, plugin);
+    await reactivatePlugin(server);
     await exerciseClients();
     await server.request("/api/location/reload", { method: "POST" });
     await exerciseClients();
@@ -207,7 +206,6 @@ test("run, TUI and API send one wrapped subagent to the model; mentions create n
   } finally {
     childRelease.resolve();
     await server.stop();
-    await plugin.stop();
     await model.stop();
   }
 }, 80_000);

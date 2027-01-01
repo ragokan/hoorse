@@ -5,33 +5,13 @@
 //   nsh test src/features/git/dev/branch.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { alertMessage, alertShown, alertTexts, cancelAlerts, closeAlerts, confirmAlerts } from "../../../testing/alerts";
-import { CALLS_KEY, DISCARD_KEY, SWITCH_KEY } from "./TrackCEntry";
+import { DISCARD_KEY, SWITCH_KEY, callsOf, recordedCalls } from "./TrackCEntry";
 import { AU, HARBOR } from "./fixture";
 
 const ENTRY = "./TrackCEntry.tsx";
 const MAC = { platform: "macos" as const, width: 900, height: 800 };
 const PHONE = { platform: "ios" as const, width: 390, height: 844 };
 
-interface RecordedCall {
-  method: string;
-  directory: string;
-  args: unknown[];
-  state: {
-    branch: string | null;
-    upstream: string | null;
-    ahead: number;
-    staged: string[];
-    working: string[];
-    branches: string[];
-    commitMessages: string[];
-    stashes: string[];
-  };
-  refused?: string;
-  threw?: string;
-}
-
-const calls = (app: App) => JSON.parse(app.storage()[CALLS_KEY] ?? "[]") as RecordedCall[];
-const callsOf = (app: App, method: string) => calls(app).filter((call) => call.method === method);
 /** The stash calls that change something (the commit box also reads for one to restore). */
 const stashChanges = (app: App) =>
   callsOf(app, "stash").filter((call) => (call.args[0] as { action: string }).action !== "find");
@@ -75,7 +55,7 @@ test("the branch button shows the selected repository's current branch; the wind
   expect(app.count("id:git-branch-row-feature/retry")).toBe(1);
   expect(app.count("id:git-branch-row-fix/timeout")).toBe(1);
   // Every call in the sheet (including the button's own read) used the selected root.
-  for (const call of calls(app)) expect(call.directory).toBe(AU);
+  for (const call of recordedCalls(app)) expect(call.directory).toBe(AU);
 });
 
 test("search filters the other branches while the current branch stays pinned; a query with no match says so", async () => {
@@ -117,7 +97,7 @@ test("switching to a clean branch switches and closes; the dirty branch instead 
   expect(app.texts()).toContain("Switched to feature/retry");
   expect(app.shows("id:git-branch-toast")).toBe(true);
   // Every call used the selected root, never the session folder.
-  for (const call of calls(app)) expect(call.directory).toBe(AU);
+  for (const call of recordedCalls(app)) expect(call.directory).toBe(AU);
 });
 
 test("keys: the sheet opens with the search focused, Down moves the highlight past the current branch, Return switches", async () => {
@@ -172,7 +152,7 @@ test("a dirty switch opens the dirty-branch dialog naming the repository and bra
   expect(stashChanges(app)).toHaveLength(0);
   expect(callsOf(app, "commit")).toHaveLength(0);
   expect(callsOf(app, "checkoutBranch")).toHaveLength(1);
-  expect(calls(app).every((call) => call.state.branch === "main")).toBe(true);
+  expect(recordedCalls(app).every((call) => call.state.branch === "main")).toBe(true);
   // The row is usable again: the pending flag was cleared.
   expect(app.enabled("id:git-branch-row-feature/retry")).toBe(true);
   expect(app.enabled("id:git-branch-row-fix/timeout")).toBe(true);
@@ -250,7 +230,7 @@ test("Commit & switch asks for a message, validates it, commits every change, th
   await app.waitUntil(() => text(app, "git-branch-button-label") === "feature/retry");
   expect(app.texts()).toContain("Committed and switched to feature/retry");
   // Every call carried the selected repo root.
-  for (const call of calls(app)) expect(call.directory).toBe(AU);
+  for (const call of recordedCalls(app)) expect(call.directory).toBe(AU);
 });
 
 test("a stash, stage or commit refusal in the dirty dialog is shown inline and keeps the sheet open", async () => {
@@ -425,7 +405,7 @@ test("switching the selected repository re-reads the sheet's repository: harbor-
   await openSheet(app);
   expect(app.texts()).toContain("Branches in aurora");
   // Track B changing the selection (the dev page's switcher) while the sheet stays mounted.
-  const before = calls(app).length;
+  const before = recordedCalls(app).length;
   await app.host.send("git.select", { root: HARBOR });
   await app.waitUntil(() => app.texts().includes("Branches in harbor-api"));
   await app.waitUntil(() => app.shows("id:git-branch-row-main"));
@@ -447,7 +427,7 @@ test("switching the selected repository re-reads the sheet's repository: harbor-
   expect(stashed[0]!.directory).toBe(HARBOR);
   expect(stashed[0]!.args).toEqual([{ action: "push", message: "hoorse: switch to main" }]);
   // Every call since the selection changed acted on harbor-api, never aurora or the session folder.
-  expect(calls(app).slice(before).every((call) => call.directory === HARBOR)).toBe(true);
+  expect(recordedCalls(app).slice(before).every((call) => call.directory === HARBOR)).toBe(true);
   await app.waitUntil(() => text(app, "git-branch-button-label") === "main");
 });
 

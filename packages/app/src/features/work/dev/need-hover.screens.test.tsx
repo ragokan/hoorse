@@ -3,6 +3,7 @@
 //   nsh test --target web src/features/work/dev/need-hover.screens.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { readPng } from "../../timeline/dev/png";
+import { createShot } from "../../../testing/screenshot";
 
 const KEY = "@hoorse:dev/work-card";
 const NEED = "id:work-need-needs_user:ses_fx_work_card:need_fx_slug";
@@ -21,9 +22,7 @@ async function frame(variant: string, width: number, height: number, cardWidth?:
   return app;
 }
 
-async function shot(app: App, name: string) {
-  await app.screenshot("artifacts/need-hover/" + name + ".png");
-}
+const shot = createShot(0, (_app, name: string) => "artifacts/need-hover/" + name + ".png");
 
 test("column Standard: rest and hovered", async () => {
   using app = await frame("column", 1280, 720);

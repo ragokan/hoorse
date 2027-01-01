@@ -4,7 +4,6 @@ import { locked } from "../../runtime/locks";
 import { takeMissedLaunch } from "./wrapper";
 
 const INTEGRATION_MS = 60_000;
-const INTEGRATION_POLL_MS = 250;
 
 function connect(ctx: Plugin.Context) {
   return ctx.integration.connect.external({
@@ -17,10 +16,12 @@ export async function connectClaudeWhenReady(ctx: Plugin.Context, signal: AbortS
   if (await ctx.integration.connection.active("claude-agent")) return;
   // Plugin setup runs before OpenCode publishes the complete catalog. Wait outside
   // setup and the connection lock so neither can block the catalog's publication.
-  const end = Date.now() + INTEGRATION_MS;
+  const start = Date.now();
   while (!(await ctx.integration.list()).data.some((item) => item.id === "claude-agent")) {
-    if (Date.now() >= end) throw new Error("Claude Agent integration did not load");
-    await delay(INTEGRATION_POLL_MS, undefined, { signal, ref: false });
+    const waited = Date.now() - start;
+    if (waited >= INTEGRATION_MS) throw new Error("Claude Agent integration did not load");
+    // It is there within moments or, on a host without Claude, never: each read costs OpenCode about 1 ms.
+    await delay(waited < 5_000 ? 250 : 2_000, undefined, { signal, ref: false });
   }
   await locked("claude:connection", async () => {
     signal.throwIfAborted();

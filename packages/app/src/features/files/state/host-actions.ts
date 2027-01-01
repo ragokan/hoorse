@@ -1,9 +1,8 @@
 import { Clipboard } from "nsh";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
-import type { FoundEntry, HostStore } from "../../../core";
+import { escapeExplorerPath, type FoundEntry, type HostStore } from "../../../core";
 import { confirmDialog, toast } from "../../../ui";
 import type { SidePanelScope } from "../../../app";
-import { escapeExplorerPath } from "../logic/paths";
 import { dropExplorerEntry } from "./explorer";
 
 export type { FoundEntry };

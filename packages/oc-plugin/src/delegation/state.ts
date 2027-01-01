@@ -101,8 +101,10 @@ export async function recordEdge(
     await locked(observationKey(edge, localID), async () => {
       if (typeof input.group !== "string")
         edge.group = (await currentEdgeFor(ctx, edge))?.group ?? null;
-      await ctx.storage.set(`delegation/edge/${operationID}`, { ...edge });
+      // The pointer first: one that names no edge yet makes readers look at every edge, while an edge no pointer names
+      // is one `currentEdgesOf` misses.
       await ctx.storage.set(observationKey(edge, localID), operationID);
+      await ctx.storage.set(`delegation/edge/${operationID}`, { ...edge });
     });
     await publishEdgesChange(ctx).catch(() => undefined);
     return edge;
@@ -155,6 +157,49 @@ export async function currentEdges(ctx: Context, snapshot?: readonly Edge[]) {
     if (edge && observationKey(edge, localID) === key) current.set(key, edge);
   }
   return [...current.values()];
+}
+
+/**
+ * Parents with an edge no pointer names, from a build before pointers or one that wrote the edge first. Looked for
+ * once per folder: `recordEdge` writes a pointer before every edge since.
+ */
+const unindexed = new WeakMap<Context["storage"], Promise<ReadonlySet<string>>>();
+
+async function parentsWithoutPointers(ctx: Context, localID: string) {
+  const pointers = new Set<string>();
+  for await (const entry of scanEntries(ctx, CURRENT_PREFIX)) pointers.add(entry.key);
+  return new Set(
+    (await edges(ctx))
+      .filter((edge) => !pointers.has(observationKey(edge, localID)))
+      .map((edge) => edge.parentSessionID),
+  );
+}
+
+/**
+ * `currentEdges` of one parent, read through its own pointers. Edges are never pruned, so the full read grows
+ * with every subagent the host has run.
+ */
+export async function currentEdgesOf(ctx: Context, parentSessionID: string) {
+  const localID = await hostID(ctx);
+  let known = unindexed.get(ctx.storage);
+  if (!known) {
+    known = parentsWithoutPointers(ctx, localID);
+    unindexed.set(ctx.storage, known);
+    known.catch(() => unindexed.delete(ctx.storage));
+  }
+  const full = async () =>
+    (await currentEdges(ctx)).filter((edge) => edge.parentSessionID === parentSessionID);
+  if ((await known).has(parentSessionID)) return full();
+  const result: Edge[] = [];
+  for await (const { key, value } of scanEntries(ctx, `${CURRENT_PREFIX}${parentSessionID}/`)) {
+    const edge =
+      typeof value === "string"
+        ? readEdge(await ctx.storage.get(`delegation/edge/${value}`))
+        : undefined;
+    if (!edge || observationKey(edge, localID) !== key) return full();
+    result.push(edge);
+  }
+  return result.toSorted((a, b) => a.createdAt - b.createdAt);
 }
 
 /** Resolve the current pointer without scanning history unless it is absent or stale. */

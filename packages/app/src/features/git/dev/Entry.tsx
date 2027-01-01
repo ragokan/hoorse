@@ -129,6 +129,28 @@ host.on("git.branch-moved", () => {
   transport.emit("vcs.branch.updated", {}, { location: { directory: FOLDERS.aurora } });
 });
 
+// Work done outside the app, in a terminal or an editor: it sends no event.
+host.on<{ commit?: string[]; amend?: string }>("git.outside", (data) => {
+  if (data.commit) {
+    transport.git.stage(FOLDERS.aurora, { paths: data.commit });
+    transport.git.commit(FOLDERS.aurora, { message: "From a terminal" });
+  }
+  if (data.amend) {
+    const repo = transport.git.repo(FOLDERS.aurora);
+    const [last, ...earlier] = repo.commits ?? [];
+    repo.commits = [{ ...last!, sha: "amended", shortSha: "amended", subject: data.amend }, ...earlier];
+  }
+});
+
+// From `git.hold-status` until `git.release-status`, a status read waits.
+let releaseStatus = () => {};
+host.on("git.hold-status", () => {
+  const client = transport.gitClient();
+  const held = new Promise<void>((resolve) => (releaseStatus = resolve));
+  transport.gitClient = () => ({ ...client, getGitStatus: (directory) => held.then(() => client.getGitStatus(directory)) });
+});
+host.on("git.release-status", () => releaseStatus());
+
 // The reads the app made so far: counts per RPC (diffs too) and the replies' JSON bytes (Storage key
 // @hoorse:git-dev/reads), then `git.reads-reset` starts a new window.
 let readSeq = 0;

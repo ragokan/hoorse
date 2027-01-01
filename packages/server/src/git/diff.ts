@@ -1,9 +1,14 @@
 import type { Stats } from "node:fs";
 import { lstat, readlink } from "node:fs/promises";
 import path from "node:path";
-import type { GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
+import type {
+  GitDiffPayload,
+  GitDiffRequest,
+  GitFileChangeKind,
+  GitFileDiff,
+} from "@hoorse/protocol/git";
 import { COMMIT_FLAGS, fileChangeKind, parseChangedFiles } from "./history.js";
-import { resolveRepository, runGit, safeRepoPath } from "./run.js";
+import { runGit, safeRepoPath } from "./run.js";
 
 /** A patch over this size or line count is reported as tooLarge with no patch sent to the app. */
 const MAX_PATCH_BYTES = 512 * 1024;
@@ -12,11 +17,6 @@ const MAX_UNTRACKED_BYTES = 512 * 1024;
 /** A commit's patches together, with room to spare under the 8 MiB message the app's socket takes. */
 const MAX_COMMIT_PATCH_BYTES = 4 * 1024 * 1024;
 const MAX_COMMIT_FILES = 200;
-
-export interface GitDiffPayload {
-  file: GitFileDiff | null;
-  error: string | null;
-}
 
 function countPatch(patch: string): { additions: number; deletions: number; lines: number } {
   let additions = 0;
@@ -74,65 +74,30 @@ async function indexState(
 
 async function buildUntracked(root: string, filePath: string): Promise<GitFileDiff> {
   const full = path.join(root, filePath);
+  const empty = {
+    path: filePath,
+    status: "untracked" as const,
+    additions: 0,
+    deletions: 0,
+    patch: "",
+    tooLarge: false,
+  };
   let info: Stats;
   try {
     info = await lstat(full);
   } catch {
-    return {
-      path: filePath,
-      status: "untracked",
-      additions: 0,
-      deletions: 0,
-      patch: "",
-      tooLarge: false,
-    };
+    return empty;
   }
   // A link is shown as git stores it, the path it points to: never the file behind it.
   const link = info.isSymbolicLink();
-  if (!link && !info.isFile()) {
-    return {
-      path: filePath,
-      status: "untracked",
-      additions: 0,
-      deletions: 0,
-      binary: true,
-      patch: "",
-    };
-  }
-  if (info.size > MAX_UNTRACKED_BYTES) {
-    return {
-      path: filePath,
-      status: "untracked",
-      additions: 0,
-      deletions: 0,
-      patch: "",
-      tooLarge: true,
-    };
-  }
+  if (!link && !info.isFile()) return { ...empty, binary: true };
+  if (info.size > MAX_UNTRACKED_BYTES) return { ...empty, tooLarge: true };
   const bytes = new Uint8Array(
     link ? await readlink(full, "buffer") : await Bun.file(full).arrayBuffer(),
   );
-  if (bytes.includes(0)) {
-    return {
-      path: filePath,
-      status: "untracked",
-      additions: 0,
-      deletions: 0,
-      binary: true,
-      patch: "",
-    };
-  }
+  if (bytes.includes(0)) return { ...empty, binary: true };
   const text = new TextDecoder().decode(bytes);
-  if (text.length === 0) {
-    return {
-      path: filePath,
-      status: "untracked",
-      additions: 0,
-      deletions: 0,
-      patch: "",
-      tooLarge: false,
-    };
-  }
+  if (text.length === 0) return empty;
   const endsWithNewline = text.endsWith("\n");
   const body = endsWithNewline ? text.slice(0, -1) : text;
   const lines = body.split("\n");
@@ -145,41 +110,19 @@ async function buildUntracked(root: string, filePath: string): Promise<GitFileDi
     ...lines.map((line) => `+${line}`),
     ...(endsWithNewline ? [] : ["\\ No newline at end of file"]),
   ].join("\n");
-  if (patch.length > MAX_PATCH_BYTES || lines.length + 5 > MAX_PATCH_LINES) {
-    return {
-      path: filePath,
-      status: "untracked",
-      additions: lines.length,
-      deletions: 0,
-      patch: "",
-      tooLarge: true,
-    };
-  }
-  return {
-    path: filePath,
-    status: "untracked",
-    additions: lines.length,
-    deletions: 0,
-    patch,
-    tooLarge: false,
-  };
+  if (patch.length > MAX_PATCH_BYTES || lines.length + 5 > MAX_PATCH_LINES)
+    return { ...empty, additions: lines.length, tooLarge: true };
+  return { ...empty, additions: lines.length, patch };
 }
 
 /**
  * One file's patch against the index (staged) or the working tree. Untracked files get a synthetic
  * new-file patch. The patch is bounded: over the cap, `tooLarge` is set and no patch is sent.
  */
-export async function readFileDiff(input: {
-  directory: string;
-  path: string;
-  originalPath?: string;
-  staged: boolean;
-  context?: number;
-  ignoreWhitespace?: boolean;
-}): Promise<GitDiffPayload> {
-  const found = await resolveRepository(input.directory);
-  if ("error" in found) return { file: null, error: found.error };
-  const root = found.root;
+export async function readFileDiff(
+  root: string,
+  input: Pick<GitDiffRequest, "path" | "originalPath" | "staged" | "context" | "ignoreWhitespace">,
+): Promise<GitDiffPayload> {
   const filePath = safeRepoPath(root, input.path);
   if (!filePath) return { file: null, error: "Path is outside the repository." };
   const originalPath = input.originalPath ? safeRepoPath(root, input.originalPath) : null;
@@ -303,12 +246,9 @@ function splitPatches(stdout: string, truncated: boolean): Map<string, string> {
 
 /** One commit's files with their patches, `MAX_COMMIT_PATCH_BYTES` of them in all (commit viewer). */
 export async function readCommitDiff(
-  directory: string,
+  root: string,
   sha: string,
 ): Promise<{ files: GitFileDiff[]; truncated: boolean; error: string | null }> {
-  const found = await resolveRepository(directory);
-  if ("error" in found) return { files: [], truncated: false, error: found.error };
-  const root = found.root;
   if (!/^[0-9a-fA-F]{4,64}$/.test(sha))
     return { files: [], truncated: false, error: "Invalid commit." };
   const verify = await runGit(root, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);

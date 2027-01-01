@@ -4,7 +4,7 @@ Hoorse monitors and controls OpenCode sessions from your phone, tablet and deskt
 
 **Runtime:** OpenCode V2 only, extended by hoorse-oc-plugin (oc-plugin), in `packages/oc-plugin`. The installed CLI is `hoorse`, workspace packages use `@hoorse/*`, and environment variables use `HOORSE_*`. [UPDATE.md](UPDATE.md#installed-identities) owns permanent installation identities.
 
-**Picking the work up?** Read [STATUS.md](STATUS.md) for where things stand and what comes next, then [MEMORY.md](MEMORY.md) for working agreements and the gotchas earlier sessions hit. [UPDATE.md](UPDATE.md) owns building, signing and installing a release. Update all three when you finish a task, and add user-facing changes to [CHANGELOG.md](CHANGELOG.md).
+**Picking the work up?** Read [STATUS.md](STATUS.md) for where things stand and what comes next, then [MEMORY.md](MEMORY.md) for working agreements and the gotchas earlier sessions hit. Read [UPDATE.md](UPDATE.md) only when you build, sign, install or release. When you finish a task, update STATUS and MEMORY (and UPDATE.md when the release process changes), and add user-facing changes to [CHANGELOG.md](CHANGELOG.md).
 
 Research reports, plans and QA evidence do not live in this repo: keep them outside the checkout and cite them by absolute path. Machine, device and account notes that name real hosts, addresses or people stay out of the repo too; local machine notes live in `~/.config/hoorse/machines.md`.
 
@@ -25,53 +25,51 @@ This is a workspace monorepo:
 
 At the start of non-trivial work, list `docs/` and skim anything relevant to the task.
 
-| Doc                                                                  | What's in it                                                                                                  |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| [docs/product.md](docs/product.md)                                   | What Hoorse is, who it's for, where it's going                                                                |
-| [docs/architecture.md](docs/architecture.md)                         | OpenCode/plugin/daemon ownership, package boundaries and transport constraints                                |
-| [docs/agent-lifecycle.md](docs/agent-lifecycle.md)                   | Sessions, subagents, delegation, archive and automatic archive                                                |
-| [docs/history.md](docs/history.md)                                   | History filters, selection, Cmd+A ownership, and bulk delete, archive and restore                             |
-| [docs/data-model.md](docs/data-model.md)                             | OpenCode DB, plugin storage, annotations and retained daemon files                                            |
-| [docs/glossary.md](docs/glossary.md)                                 | Session, subagent, Agent, folder and host terminology                                                         |
-| [docs/coding-standards.md](docs/coding-standards.md)                 | Type hygiene, error handling, state design, NSH patterns, file organization                                   |
-| [docs/design.md](docs/design.md)                                     | Design system — tokens, buttons, hierarchy, density, alignment rails, states, what's forbidden                |
-| [docs/forms.md](docs/forms.md)                                       | Form models, editing lifetime, shared controls and Automation/Agent examples                                  |
-| [docs/hover.md](docs/hover.md)                                       | Plain-view hover boundaries, stable session-row actions, native fallback and floating gaps                    |
-| [docs/floating-panels.md](docs/floating-panels.md)                   | Anchored popovers — placement, sheet lifetime, keyboard insets and safe areas                                 |
-| [docs/composer-triggers.md](docs/composer-triggers.md)               | `@` files, `$` skills and `/` commands with `/compact`: word-start and code rules, send-time skill attachment |
-| [docs/keyboard-shortcuts.md](docs/keyboard-shortcuts.md)             | Current folder bindings, key sources and overlay/focus ownership                                              |
-| [docs/menus.md](docs/menus.md)                                       | The menu engine — popover vs sheet, submenu pages, hover intent, when a decision earns a submenu              |
-| [docs/machine.md](docs/machine.md)                                   | Machine tab: machines across hosts, SSH-read Macs, `machines` config, sessions and cost                       |
-| [docs/notifications.md](docs/notifications.md)                       | Native session push, Android taps, desktop delivery, presence and integration limits                          |
-| [docs/file-icons.md](docs/file-icons.md)                             | Material icon theme integration for the file explorer                                                         |
-| [docs/opencode.md](docs/opencode.md)                                 | Installed OpenCode, version rule, service modes, config, plugin and Agents                                    |
-| [docs/development.md](docs/development.md)                           | OpenCode/dev daemon setup, dev home, shared builds, CLI and profiling                                         |
-| [docs/diagnostics-log.md](docs/diagnostics-log.md)                   | The daemon's retained problems, app console logging, redaction and bounds                                     |
-| [docs/protocol-compatibility.md](docs/protocol-compatibility.md)     | Additive Hoorse wire, RPC names, native payloads and gap recovery                                             |
-| [docs/protocol-validation.md](docs/protocol-validation.md)           | ArkType precompiled validation, the config module, per-runtime precompiling, schema-purity rules              |
-| [docs/connected-hosts.md](docs/connected-hosts.md)                   | Direct app connections: routes and encrypted backups, identity, saved hosts, reconnect and app wake           |
-| [docs/permissions.md](docs/permissions.md)                           | Hoorse surface permissions, admission and OpenCode tool authority                                             |
-| [docs/accounts.md](docs/accounts.md)                                 | cc-proxy Claude ownership, adoption and pool reads                                                            |
-| [docs/mcp-servers.md](docs/mcp-servers.md)                           | Native MCP definitions and plugin folder toggles, control-folder policy and reconnect                         |
-| [docs/agent-stream-performance.md](docs/agent-stream-performance.md) | Native stream rendering — paced reveal, stable rows, Markdown cost and current checks                         |
-| [docs/running-indicators.md](docs/running-indicators.md)             | Loader, status ring and tool-call shimmer: motion policy and frame cost                                       |
-| [docs/agent-stream-disclosure.md](docs/agent-stream-disclosure.md)   | Timeline disclosure holds, compaction markers and native scroll ownership                                     |
-| [docs/timeline-sync.md](docs/timeline-sync.md)                       | Native message sources, bounded snapshot recovery, message identity and paging                                |
-| [docs/markdown-renderer.md](docs/markdown-renderer.md)               | Shared Markdown engine, native selection, links, images and library constraints                               |
-| [docs/file-observation.md](docs/file-observation.md)                 | Native VCS reads and retained per-file conflict observation                                                   |
-| [docs/testing.md](docs/testing.md)                                   | Runners, isolated OpenCode/fake model, browser fixture, GitHub CI and the local gate                          |
-| [docs/caching.md](docs/caching.md)                                   | Shared tool caches in `~/.cache/hoorse`, heavy slots and `bun run t`                                          |
-| [docs/qa.md](docs/qa.md)                                             | QA evidence bar for pull requests — platform matrix, version drift, performance, UI proof                     |
-| [docs/mobile-panels.md](docs/mobile-panels.md)                       | Compact sidebar gestures and Back ownership, revisions, native retained-panel constraints                     |
-| [docs/side-panel.md](docs/side-panel.md)                             | Scoped folder/session panels, typed slots, column/sheet presentation, edits and persistence                   |
-| [docs/work-card.md](docs/work-card.md)                               | The Work card: needs, links, watches and repositories, its record and state, placements, jumps and push       |
-| [docs/board.md](docs/board.md)                                       | The Board: GitHub reads in the plugin, the nav row, Project, item page, Start session, sources and phone      |
-| [docs/ad-hoc-daemon-testing.md](docs/ad-hoc-daemon-testing.md)       | Kept-service fixtures, native runtime tests, timing and cleanup                                               |
-| [docs/android.md](docs/android.md)                                   | Packaging, hardware Back, permissions and worktree daemon routing                                             |
-| [packages/app/AGENTS.md](packages/app/AGENTS.md)                     | The NSH app: commands, hard rules, native modules and packaging                                               |
-| [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)           | Issues filed on NSH, their state and the workarounds Hoorse keeps until they land                             |
-| [docs/security.md](docs/security.md)                                 | Admission, route allowlist, private native files and tickets                                                  |
-| [docs/trustme.md](docs/trustme.md)                                   | Trustme, the household build: build-time removal from Hoorse, its OpenCode instance                           |
+- [product](docs/product.md): what Hoorse is and for whom
+- [architecture](docs/architecture.md): who owns what, package boundaries, transport
+- [agent-lifecycle](docs/agent-lifecycle.md): sessions, subagents, delegation, archive
+- [history](docs/history.md): History filters, selection, bulk actions
+- [data-model](docs/data-model.md): OpenCode DB, plugin storage, daemon files
+- [glossary](docs/glossary.md): the names we use
+- [coding-standards](docs/coding-standards.md): code rules and where a new feature goes
+- [design](docs/design.md): tokens, buttons, density, what's forbidden
+- [forms](docs/forms.md): form models and shared controls
+- [hover](docs/hover.md): hover boundaries and floating gaps
+- [floating-panels](docs/floating-panels.md): popovers, sheets, keyboard and safe areas
+- [composer-triggers](docs/composer-triggers.md): `@`, `$` and `/` in the composer
+- [keyboard-shortcuts](docs/keyboard-shortcuts.md): bindings and focus ownership
+- [menus](docs/menus.md): the menu engine, popover or sheet, submenus
+- [machine](docs/machine.md): the Machine tab
+- [notifications](docs/notifications.md): push, taps, desktop delivery, presence
+- [file-icons](docs/file-icons.md): file explorer icons
+- [opencode](docs/opencode.md): installed OpenCode, version rule, service modes, config, plugin
+- [development](docs/development.md): dev daemon, dev home, shared builds, profiling
+- [diagnostics-log](docs/diagnostics-log.md): the daemon's problem log
+- [protocol-compatibility](docs/protocol-compatibility.md): additive wire, RPC names, gap recovery
+- [protocol-validation](docs/protocol-validation.md): precompiled ArkType and schema purity
+- [connected-hosts](docs/connected-hosts.md): routes, encryption, saved hosts, reconnect
+- [permissions](docs/permissions.md): surface permissions and tool authority
+- [accounts](docs/accounts.md): cc-proxy Claude accounts and pools
+- [mcp-servers](docs/mcp-servers.md): MCP definitions and folder toggles
+- [agent-stream-performance](docs/agent-stream-performance.md): stream rendering cost
+- [running-indicators](docs/running-indicators.md): loaders, rings, shimmer and frame cost
+- [agent-stream-disclosure](docs/agent-stream-disclosure.md): timeline disclosure and scroll ownership
+- [timeline-sync](docs/timeline-sync.md): message sources, snapshots, paging
+- [markdown-renderer](docs/markdown-renderer.md): the shared Markdown engine
+- [file-observation](docs/file-observation.md): VCS reads and conflicts
+- [testing](docs/testing.md): runners, OpenCode harness, fake model, CI and the gate
+- [caching](docs/caching.md): shared caches, heavy slots, `bun run t`
+- [qa](docs/qa.md): the evidence bar for pull requests
+- [mobile-panels](docs/mobile-panels.md): compact gestures, Back, retained panels
+- [side-panel](docs/side-panel.md): folder and session panels
+- [work-card](docs/work-card.md): the Work card
+- [board](docs/board.md): the Board and its GitHub reads
+- [ad-hoc-daemon-testing](docs/ad-hoc-daemon-testing.md): kept-service fixtures
+- [android](docs/android.md): packaging, Back, permissions, worktree routing
+- [packages/app/AGENTS](packages/app/AGENTS.md): the NSH app's commands, hard rules and packaging
+- [nsh-upstream-issues](docs/nsh-upstream-issues.md): NSH issues and our workarounds
+- [security](docs/security.md): admission, route allowlist, private files, tickets
+- [trustme](docs/trustme.md): Trustme, the household build
 
 ### Writing docs
 
@@ -81,7 +79,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 - **Respect the layers.** This file names things and links out. Activity docs like `docs/qa.md` and `docs/testing.md` set the bar for a kind of work. Subject docs like `docs/design.md` own one thing completely. A layer never re-explains the one below it.
 - **One subject per doc.** If the subject doesn't fit in a sentence, split the doc. A section per provider, vendor, or platform is a table plus one worked example.
 - **Delete.** Obsolete sections go. Prefer a `packages/app/src/thing.ts:120` reference over a pasted block.
-- **New doc?** Add a row to the table above and link it from the docs that should send readers there.
+- **New doc?** Add a line to the list above and link it from the docs that should send readers there.
 - Code-level facts belong in comments next to the code, not here.
 
 ### Doc voice
@@ -137,7 +135,7 @@ See [docs/development.md](docs/development.md) for full setup, build sync requir
   - Never re-run a test suite that another agent already ran and reported green — trust the result.
   - The [CI gate](docs/testing.md#ci) runs the unit suites, the daemon e2e manifest and the NSH app's headless sweep; `--full` runs every job. Run the test files your change touches.
 - **GitHub Actions run on GitHub-hosted runners only.** Never add a self-hosted runner: a public repository's pull requests would run code on it. Never add `pull_request_target` or any secret besides the read-only deploy key
-  (`CC_PROXY_DEPLOY_KEY`, created by `scripts/ci-keys.sh`) that lets the oc-plugin and app jobs
+  (`CC_PROXY_DEPLOY_KEY`) that lets the oc-plugin and app jobs
   clone the private cc-proxy dependency over SSH; never print it, and the jobs must skip cleanly
   when it is absent (forks, outside PRs). Pin every action by its full commit SHA. The `scrub-guard` job gates the rest: it flags personal infrastructure (addresses, device IDs, hostnames) and secrets before they reach the repo. The full gate still runs locally with `bun scripts/ci-local.ts`; see [CI](docs/testing.md#ci).
 - Add tests to existing suites and reuse their package scripts and CI jobs instead of creating feature-specific ones.

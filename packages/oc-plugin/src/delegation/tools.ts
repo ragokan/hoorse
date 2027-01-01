@@ -11,7 +11,9 @@ import {
   recordEdge,
   edges,
   hostID,
+  currentEdgeFor,
   currentEdges,
+  currentEdgesOf,
   digest,
   unarchiveAutomaticChild,
   type Edge,
@@ -243,17 +245,17 @@ export async function createDelegation(ctx: Context) {
           });
         let members: Edge[];
         if (group) {
-          members = (await currentEdges(ctx)).filter(
-            (edge) => edge.parentSessionID === context.sessionID && edge.group === request.group,
+          members = (await currentEdgesOf(ctx, context.sessionID)).filter(
+            (edge) => edge.group === request.group,
           );
           if (members.length === 0)
             throw new ToolError({ message: "No children in this session's group" });
         } else {
           const target = await descendant(ctx, context.sessionID, sessionID(request));
-          const edge = (await currentEdges(ctx)).find(
-            (candidate) =>
-              candidate.parentSessionID === context.sessionID && candidate.sessionID === target.id,
-          );
+          const edge = await currentEdgeFor(ctx, {
+            parentSessionID: context.sessionID,
+            sessionID: target.id,
+          });
           if (edge === undefined)
             throw new ToolError({ message: "No recorded local child edge for this caller" });
           members = [edge];
@@ -513,9 +515,7 @@ export async function createDelegation(ctx: Context) {
   await registerPoolHold(ctx);
   const changes = createDelegationChanges(ctx);
   const idle = await ctx.session.hook("experimental.idle", async ({ sessionID: parentID }) => {
-    for (const edge of (await currentEdges(ctx)).filter(
-      (entry) => entry.parentSessionID === parentID,
-    )) {
+    for (const edge of await currentEdgesOf(ctx, parentID)) {
       if (runtime.watchers.has(edge.operationID)) continue;
       try {
         const state = object(

@@ -330,6 +330,7 @@ export class FakeGit {
       branch: repo.branch.current ?? null,
       detached: !repo.branch.current,
       unborn: repo.unborn === true,
+      head: repo.commits?.[0]?.sha,
       upstream: repo.upstream ?? null,
       ahead: repo.ahead ?? (repo.committed.length > 0 ? repo.committed.length : 0),
       behind: repo.behind ?? 0,
@@ -407,7 +408,6 @@ export class FakeGit {
     if (paths.length === 0) return { error: "No paths were given." };
     repo.staged = [...new Set([...(repo.staged ?? []), ...paths])];
     repo.conflicted = repo.conflicted?.filter((path) => !paths.includes(path));
-    this.emit("filesystem.changed", directory);
     return { error: null };
   }
 
@@ -419,7 +419,6 @@ export class FakeGit {
       const drop = new Set(input.paths ?? []);
       repo.staged = (repo.staged ?? []).filter((path) => !drop.has(path));
     }
-    this.emit("filesystem.changed", directory);
     return { error: null };
   }
 
@@ -451,7 +450,6 @@ export class FakeGit {
     repo.working = repo.working.filter((file) => !drop.has(file.file));
     repo.staged = (repo.staged ?? []).filter((path) => !drop.has(path));
     repo.untracked = (repo.untracked ?? []).filter((path) => !drop.has(path));
-    this.emit("filesystem.changed", directory);
     return { error: null };
   }
 
@@ -466,7 +464,8 @@ export class FakeGit {
     const committed = repo.working.filter((file) => staged.has(file.file));
     repo.working = repo.working.filter((file) => !staged.has(file.file));
     repo.staged = [];
-    repo.untracked = (repo.untracked ?? []).filter((path) => !staged.has(path));
+    // Unset means "every added file is untracked", which stays true of the files left.
+    repo.untracked = repo.untracked?.filter((path) => !staged.has(path));
     repo.committed = [...repo.committed, ...committed];
     const sha = `${(repo.commits?.length ?? 0) + 1}`.padStart(7, "a");
     repo.commits = [
@@ -482,7 +481,6 @@ export class FakeGit {
       ...(repo.commits ?? []),
     ];
     repo.ahead = (repo.ahead ?? 0) + 1;
-    this.emit("filesystem.changed", directory);
     return { error: null, sha };
   }
 
@@ -509,7 +507,6 @@ export class FakeGit {
     repo.branch.current = name;
     repo.upstream = null;
     repo.ahead = 0;
-    this.emit("filesystem.changed", directory);
     return { error: null, branch: name, reason: null };
   }
 
@@ -531,7 +528,6 @@ export class FakeGit {
       repo.working = [];
       repo.staged = [];
       repo.untracked = [];
-      this.emit("filesystem.changed", directory);
       return { error: null };
     }
     if ((repo.stashes ?? []).length === 0) return { error: "No stash entries found." };
@@ -539,7 +535,6 @@ export class FakeGit {
     repo.stashes = repo.stashes!.filter((_, i) => i !== index);
     repo.stashedOn = repo.stashedOn?.filter((_, i) => i !== index);
     repo.working = [...defaultFakeRepo().working];
-    this.emit("filesystem.changed", directory);
     return { error: null };
   }
 

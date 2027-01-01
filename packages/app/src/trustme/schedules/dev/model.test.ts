@@ -77,7 +77,7 @@ test("a run's session: its subagent, the prompt's target, or the agent's main co
 
 test("a run reads as its outcome, with the first line of its output", () => {
   expect(runResult(schedule("a", "/a/lab", { lastOutcome: "fired", lastOutput: "Two commits\nmore" }))).toBe(
-    "Fired · Two commits",
+    "Two commits",
   );
   expect(runResult(schedule("b", "/a/lab", { lastOutcome: "failed" }))).toBe("Failed");
   expect(runResult(schedule("c", "/a/lab", {}))).toBe("Ran");
