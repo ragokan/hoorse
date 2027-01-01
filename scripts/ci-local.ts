@@ -48,10 +48,12 @@ import { privateHome } from "../packages/oc-plugin/test-utils/private-home";
 import {
   DEFAULT_NODE as NODE,
   deleteStage,
+  inputDigest,
   readStage,
   recordStage,
   stageCacheDir,
   stageKey,
+  withoutOwnVersion,
 } from "./test-cache";
 import { checkRuns, covered } from "./ci-github";
 import { reach } from "./ci-reach";
@@ -422,7 +424,8 @@ export const JOBS: Job[] = [
 /**
  * The shared Rust target key for an app checkout on this host, the same format rb.sh computes: the NSH commit
  * from `nsh --version` plus a SHA-256 of the app's relative nsh.json/nsh.lock and Cargo.toml/Cargo.lock contents
- * (up to depth 4, skipping target/, node_modules/ and .nsh/). The directory is per host and shared by mirror,
+ * (up to depth 4, skipping target/, node_modules/ and .nsh/), nsh.json without the app's version and build: with them every
+ * release compiled from scratch. The directory is per host and shared by mirror,
  * device/package and CI builds on that host; the NSH commit in the key keeps two NSH builds from mixing.
  */
 export function cargoTargetKey(tree: string, nshVersion: string | undefined) {
@@ -450,7 +453,7 @@ export function cargoTargetKey(tree: string, nshVersion: string | undefined) {
   for (const rel of files.sort()) {
     hash.update(`== ./${rel}\n`);
     try {
-      hash.update(fs.readFileSync(join(app, rel)));
+      hash.update(withoutOwnVersion(rel, fs.readFileSync(join(app, rel), "utf8")));
     } catch {}
   }
   return `${commit}-${hash.digest("hex")}`;
@@ -591,10 +594,21 @@ function runGit(cwd: string, args: string[]) {
 }
 const nul = (text: string) => text.split("\0").filter(Boolean);
 
-/** A commit's `git ls-tree -r` lines, in path order. */
+/**
+ * A commit's `git ls-tree -r` lines, in path order. Every job reads the root manifests, and a release changes only our own version
+ * in them, so they count without it. A package's own manifest counts whole, for the jobs that read that package.
+ */
 export function commitEntries(gitDir: string, sha: string) {
-  const lines = runGit(gitDir, ["--git-dir", gitDir, "ls-tree", "-r", "-z", "--full-tree", sha]);
-  return nul(lines).toSorted(byPath);
+  const git = ["--git-dir", gitDir];
+  const lines = runGit(gitDir, [...git, "ls-tree", "-r", "-z", "--full-tree", sha]);
+  return nul(lines)
+    .map((line) => {
+      const path = pathOf(line);
+      if (path !== "package.json" && path !== "bun.lock") return line;
+      const text = runGit(gitDir, [...git, "show", `${sha}:${path}`]);
+      return `${inputDigest(path, Buffer.from(text))}\t${path}`;
+    })
+    .toSorted(byPath);
 }
 
 // ---------------------------------------------------------------------------------------------
