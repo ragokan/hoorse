@@ -190,6 +190,11 @@ export function openCodeEnvironment(root: string): NodeJS.ProcessEnv {
     NODE_ENV: "test",
     HOME: root,
     TMPDIR: join(root, "tmp"),
+    // A test OpenCode lives for seconds. Compiling its hot code a third time (FTL) and marking its heap on
+    // several threads cost more CPU than they return: without them a boot and the work after it take about
+    // 22% less CPU, in the same wall time. Its children (the fake CLIs) inherit both.
+    BUN_JSC_useFTLJIT: "0",
+    BUN_JSC_numberOfGCMarkers: "1",
     OPENCODE_TEST_HOME: root,
     XDG_CONFIG_HOME: join(root, "config"),
     XDG_DATA_HOME: join(root, "data"),

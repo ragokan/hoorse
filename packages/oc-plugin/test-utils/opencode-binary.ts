@@ -94,18 +94,25 @@ export async function latestOpenCodeVersion(registryURL = REGISTRY): Promise<str
   return (await release(registryURL, "latest")).version;
 }
 
+// The binary is about 240 MB, so reading it for its digest costs half a CPU-second, and a test process asks
+// before every boot. A file that matched its receipt keeps that verdict until anything about it changes.
+const matched = new Set<string>();
+
 async function executable(
   path: string,
   algorithm: "sha256" | "sha512" = "sha512",
 ): Promise<boolean> {
   try {
-    if (!(await lstat(path)).isFile()) {
+    const file = await lstat(path);
+    if (!file.isFile()) {
       throw new OpenCodeInstallError(
         `Cached OpenCode integrity mismatch: expected a regular file at ${path}`,
       );
     }
     await access(path, constants.X_OK);
     const expected = (await Bun.file(`${path}.${algorithm}`).text()).trim();
+    const key = [path, expected, file.ino, file.size, file.mtimeMs, file.ctimeMs].join("\0");
+    if (matched.has(key)) return true;
     if (
       expected.length !== (algorithm === "sha512" ? 128 : 64) ||
       !/^[a-f0-9]+$/.test(expected) ||
@@ -113,6 +120,7 @@ async function executable(
     ) {
       throw new OpenCodeInstallError(`Cached OpenCode integrity mismatch: ${path}`);
     }
+    matched.add(key);
     return true;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
