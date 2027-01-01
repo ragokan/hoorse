@@ -373,6 +373,31 @@ describe("content-addressed test cache", () => {
     expect(ga).toBe(cb.globals);
   });
 
+  test("8b. a release's own version number leaves the globals alone; any other pin does not", async () => {
+    const root = fixture();
+    const write = (own: string, build: number, crate: string, dependency: string) => {
+      const pins = `{\n  "version": "${own}",\n  "dependencies": {\n    "@hoorse/client": "${own}",\n    "x": "${dependency}"\n  }\n}\n`;
+      writeFileSync(join(root, "packages/protocol/package.json"), pins);
+      writeFileSync(
+        join(root, "bun.lock"),
+        `{\n  "workspaces": {\n    "packages/cli": {\n      "version": "${own}",\n      "dependencies": {\n        "@hoorse/client": "${own}"\n      }\n    }\n  }\n}\n`,
+      );
+      writeFileSync(
+        join(app(root), "nsh.json"),
+        `{\n  "version": "${own}",\n  "build": ${build},\n  "crates": {\n    "a": {\n      "version": "${crate}"\n    }\n  }\n}\n`,
+      );
+    };
+    const globals = async () => (await cacheFor(root)).globals;
+    write("0.1.12", 101120999, "0.12.0", "1.0.0");
+    const before = await globals();
+    write("0.1.13", 101130999, "0.12.0", "1.0.0");
+    expect(await globals()).toBe(before);
+    write("0.1.13", 101130999, "0.12.1", "1.0.0");
+    expect(await globals()).not.toBe(before);
+    write("0.1.13", 101130999, "0.12.0", "1.0.1");
+    expect(await globals()).not.toBe(before);
+  });
+
   test("9. NSH bundle maps and bundled lines give the observation", async () => {
     const root = fixture();
     const build = join(app(root), ".nsh/test/build/4242-0");

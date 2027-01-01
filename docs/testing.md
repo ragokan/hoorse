@@ -637,19 +637,21 @@ class; use `--no-cache` when a run with no cached greens is required.
 
 ### The sweep's schedule
 
-`packages/app/scripts/test-headless.mjs` starts files longest first (the times table, the median
-for a file it does not know), so the tail is made of short files, and starts another only while the
-machine's CPU is under `HOORSE_SWEEP_CPU` (default 0.8) busy, with at least two files in flight
-and at most `HOORSE_SWEEP_JOBS` (default: the cores less two, at least four; `scripts/test-headless-schedule.mjs`).
-A sweep file mostly waits: four at a time kept a 14-core Mac at 1.1 cores, where a quiet
-12-core host ran the 353 files in 245 s at the governed width and in 450 s at four wide. Because the width
-follows the CPU, the sweep slows down beside the gate's other jobs instead of starving their
-timeouts. A cold target builds the runner once for the app and once for `native/harness` (its own NSH app
-with its own Rust workspace); the files that start first wait for it behind cargo's and NSH's locks, with a
-30-minute limit in place of the watchdog, and nothing runs alone first: a warm target builds the runner in
-seconds, and the lone warm-up file this replaced saved the batch nothing (18 files, warm: 24-25 s without it,
-25-27 s with it; cold, no mbx: all 18 passed behind a 5 m 33 s build). The files in `SERIAL` (full apps whose 30 s case limit a loaded batch can pass)
-run one at a time beside the batch.
+`packages/app/scripts/test-headless.mjs` builds the app's headless runner first, by running one short file alone. Files that
+start while the runner is missing each build it again, one after another behind cargo's lock: 13 builds of 5 s on a 14-core
+Mac, and no end to builds of 47 s on a slower one. `native/harness`, an NSH app with its own Rust workspace, builds beside it.
+
+Then three kinds of file run side by side:
+
+- Files of up to 3 s (about 300) go through a few plain lanes, one after another.
+- The rest start longest first (the times table; a file it does not know counts as a long one), one every 0.4 s at most, and
+  only while the machine's CPU is under `HOORSE_SWEEP_CPU` (default 0.8) busy, with at least two in flight and at most
+  `HOORSE_SWEEP_JOBS` (default: the cores less two, at least four). A file mostly waits, so the width follows the CPU and not
+  the core count, and the sweep slows down beside other jobs instead of starving their timeouts.
+- The files in `SERIAL` (full apps whose 30 s case limit a loaded batch can pass) run one at a time.
+
+All 447 files take 164 s on an idle 12-core Mac. The sweep is never shorter than its longest file, so split a file that passes
+45 s.
 
 The describe lock (`.nsh/rust/.describe.lock`) serializes only the cargo freshness check at the
 start of each `nsh test`: a file with a warm target costs about 0.2 s of process time, so the
@@ -678,6 +680,14 @@ turns. The copy holds the app folder's files by copy-on-write (milliseconds) and
 sits in a temporary `packages/` of links to the real siblings, because the app imports `../../../../client/src`. It
 builds the same `bundle.js`, bytecode and `app.json` as the swap did. `package-macos.sh --beta` and `--trustme`
 still swap in place (restored on exit): do not run a hand-run `nsh test` beside one in a checkout.
+
+### The app sweep on another Mac
+
+With `HOORSE_APP_SWEEP_HOST` and `RB_SH` set ([host and device settings](development.md#host-and-device-settings)), the gate runs the
+app sweep there through `rb.sh` (`scripts/app-sweep.ts`) and everything else here: the sweep and the jobs that boot OpenCode each
+fill a Mac. The other Mac mirrors a second checkout of the commit (`trees/<sha>/gate-sweep`), since jobs write in the gate's own. If
+`rb.sh` has no slot there when the job starts (asleep, loaded, full), or the copy fails, the sweep runs here. The CPU-seconds in the
+summary leave the other Mac's out.
 
 `HOORSE_SWEEP_FILES=<path>` restricts a sweep to the newline-separated files in `<path>`. GitHub cuts the sweep into
 shards with `HOORSE_SWEEP_SHARD=i/n`, balanced by the measured per-file seconds in

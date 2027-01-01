@@ -44,7 +44,9 @@ export function sweepCommand(host: string, report: string, env: NodeJS.ProcessEn
   const exports = Object.entries(settings).flatMap(([name, value]) =>
     value ? [`${name}="${value}"`] : [],
   );
-  return `export ${exports.join(" ")}; rm -f ${report}; exec sh scripts/test-headless.sh`;
+  // A Rust target of its own: rb.sh's are shared by every checkout on that Mac, and NSH builds the runner again for each path.
+  const target = 'CARGO_TARGET_DIR="${CARGO_TARGET_DIR%/*}/gate-sweep"';
+  return `export ${target} ${exports.join(" ")}; rm -f ${report}; exec sh scripts/test-headless.sh`;
 }
 
 /** rb.sh's exits when the sweep never ran: rsync could not copy (12, 23, 24, 30, 35), the Mac has no such NSH (96), setup (97), ssh (255). */

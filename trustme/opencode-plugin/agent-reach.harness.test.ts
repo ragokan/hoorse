@@ -499,12 +499,20 @@ test("a helper is refused every chat and subagent it didn't start, another helpe
     expect.stringContaining("No children in this session's group"),
   ]);
   expect(await stored()).toEqual(before);
+  const steps = async (sessionID: string) =>
+    (await client.session.context({ sessionID })).filter(({ type }) => type === "assistant").length;
+  const earlier = await Promise.all(others.map(({ id }) => steps(id)));
   finish();
   for (const { sessionID, expectedTreeRevision } of targets)
     if (expectedTreeRevision) {
       await client.experimental.session.wait({ sessionID });
       expect((await client.session.get({ sessionID })).outcome).toBe("succeeded");
     }
+  // A subagent's end wakes the chat that started it. That turn has to be over, or it takes the next test's scripted reply.
+  for (const [index, { id }] of others.entries()) {
+    await until(async () => ((await steps(id)) > earlier[index] ? true : undefined));
+    await client.experimental.session.wait({ sessionID: id });
+  }
 }, 60_000);
 // `reader` comes from the folder's .opencode/agents, which OpenCode adds after the plugin gave out the folder's denies.
 for (const [folder, agent] of [
