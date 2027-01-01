@@ -1193,8 +1193,8 @@ export class FakeTransport implements HostTransport {
     const data = event.data as Record<string, any>;
     const id = typeof data?.sessionID === "string" ? data.sessionID : undefined;
     if (id) {
-      const current = this.timelines.get(id) ?? { messages: [], pending: [], info: this.sessions.get(id) };
-      const next = applySessionEvent(current, event, id);
+      const current = this.timelines.get(id) ?? { messages: [], pending: [] };
+      const next = applySessionEvent({ ...current, info: this.sessions.get(id) }, event, id);
       this.timelines.set(id, next);
       if (next.info && this.sessions.has(id)) this.sessions.set(id, next.info);
     }

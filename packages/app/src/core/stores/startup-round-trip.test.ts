@@ -283,6 +283,22 @@ describe("first reads and the event stream", () => {
     }
   });
 
+  test("a chat archived between the catalog's two reads joins the archive with its event", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      await host.loadArchived();
+      // The archive was read before it was archived and the other chats after: neither list has it.
+      fake.archived.set("ses_between", testSession("ses_between", { time: { created: 1, updated: 2, archived: 3 } }));
+      expect(host.archivedSessions()!.some((chat) => chat.id === "ses_between")).toBe(false);
+      fake.emit("session.archived", { sessionID: "ses_between" });
+      await until(() => host.archivedSessions()!.some((chat) => chat.id === "ses_between"), "the archived chat", 1000);
+    } finally {
+      host.dispose();
+    }
+  });
+
   test("a chat whose agent, model and permissions were changed elsewhere says so once it is opened", async () => {
     const changed = { agent: "plan", model: { providerID: "anthropic", id: "claude-opus" }, permissions: [{ action: "shell", resource: "*", effect: "allow" }] };
     const { host } = await dropAndResume((fake) => {

@@ -1983,8 +1983,10 @@ export class HostStore {
       this.patchSession(id, (info) => this.preservingNewerAnnotation(applySessionEvent({ messages: [], pending: [], info }, event, id).info ?? info));
     // A committed revert with a live timeline clears the stage when that timeline's re-read
     // lands (same update as its messages); a cached session with no timeline re-reads here.
-    // A record being read is read again too: the answer can be from before this event.
-    const reread = REREAD_EVENTS.has(type) || (INFO_EVENTS.has(type) && this.recordReads.has(id!));
+    // A record being read is read again too: the answer can be from before this event. So is a chat archived between
+    // the reads of the archive and of the rest, which neither list has.
+    const unlisted = type === "session.archived" && id && !this.session(id);
+    const reread = REREAD_EVENTS.has(type) || unlisted || (INFO_EVENTS.has(type) && this.recordReads.has(id!));
     if (id && reread && !(type === "session.revert.committed" && this.timeline(id))) this.queueRefresh(id);
     if (COMMAND_CATALOG_EVENTS.has(type)) this.refreshCommandCatalogs(event.location?.directory);
     switch (type) {
