@@ -30,6 +30,7 @@ import { createLogger } from "../../packages/server/src/server/logger";
 import { BunWebSocket } from "../../packages/server/src/server/test-utils/bun-websocket";
 import { git } from "../../packages/server/src/server/test-utils/git-daemon";
 import { isolatedOpenCode } from "../../packages/server/src/opencode/test-utils/isolated";
+import { awaitActivePlugins } from "../../test-utils/opencode";
 import { AccessCerts } from "./access";
 import { Devices } from "./devices";
 import { createTrustmeExtension } from "./extension";
@@ -57,6 +58,7 @@ async function household() {
     projectConfig: true,
     plugins: [join(import.meta.dirname, "../../packages/oc-plugin")],
   });
+  await awaitActivePlugins(service, "opencode-improved");
   const base = realpathSync(mkdtempSync(join(tmpdir(), "member-scope-")));
   const root = join(base, "trustme");
   const own = join(root, "agents", "robins-agent");

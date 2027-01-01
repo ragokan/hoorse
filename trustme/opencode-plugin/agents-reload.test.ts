@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { watchTrustmeAgents } from "./src/agents/register";
 
@@ -95,10 +95,7 @@ test("a model, thinking-level and instructions change in trustme-agents.json rea
     });
     const location = { directory: agentDir };
     const session = await service.client.session.create({ location });
-    await awaitLocationActivation(
-      { client: service.client, directory: agentDir },
-      { pluginID: "trustme" },
-    );
+    await awaitActivePlugins({ client: service.client, directory: agentDir }, "trustme");
     const helper = async () =>
       (await service!.client.agent.list({ location })).data.find(
         (agent) => agent.id === "helper-alex",

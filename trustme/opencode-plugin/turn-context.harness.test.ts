@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 
 const plugin = pathToFileURL(import.meta.dir).href;
@@ -37,6 +37,7 @@ test("every message sent reaches the model with its send time, the same in every
     try {
       const { client } = service;
       const session = await client.session.create({ location: { directory: service.directory } });
+      await awaitActivePlugins(service, "trustme");
       const sessionID = session.id;
       const alex = { trustme: { author: "alex" } };
       await client.session.prompt({ sessionID, text: "Hello.", metadata: alex });

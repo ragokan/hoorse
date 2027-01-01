@@ -3,9 +3,8 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { startOpenCode } from "../../../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../../../test-utils/opencode";
 import { startFakeModel } from "../../../../test-utils/opencode-model";
-import { awaitLocationActivation } from "../../../../test-utils/opencode";
 
 const plugin = pathToFileURL(join(import.meta.dir, "..", "..")).href;
 const scopes = [
@@ -193,7 +192,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     const session = await service.client.session.create({
       location: { directory: service.directory },
     });
-    await awaitLocationActivation(service);
+    await awaitActivePlugins(service, "trustme");
 
     await service.client.session.prompt({
       sessionID: session.id,
@@ -304,7 +303,7 @@ test("in the isolated OpenCode, memories land per scope and a person's reach onl
       expect((await service.client.session.get({ sessionID: id })).outcome).toBe("succeeded");
       return id;
     };
-    await awaitLocationActivation(service);
+    await awaitActivePlugins(service, "trustme");
 
     const alexSession = await run("alex", "Remember my bus and our movie night");
     expect(await readFile(join(root, "memory", "people", "alex.md"), "utf8")).toContain(
@@ -377,7 +376,7 @@ test("in the isolated OpenCode, an automation that prompts a person's chat acts 
       JSON.stringify({ agents: { [agentDir]: {} } }),
       { mode: 0o600 },
     );
-    await awaitLocationActivation(service);
+    await awaitActivePlugins(service, "trustme");
     const session = await service.client.session.create({
       location: { directory: service.directory },
     });
@@ -461,7 +460,7 @@ test("in the isolated OpenCode, a quiet chat's new facts are saved automatically
     const session = await service.client.session.create({
       location: { directory: service.directory },
     });
-    await awaitLocationActivation(service);
+    await awaitActivePlugins(service, "trustme");
     await service.client.session.prompt({
       sessionID: session.id,
       text: "I'm vegetarian, and our family dinner is at seven",

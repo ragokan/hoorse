@@ -11,7 +11,7 @@ export type {
   OpenCodeService,
 } from "hoorse-oc-plugin/test-utils/opencode";
 export { ccProxyStandIn, openCodeEnvironment } from "hoorse-oc-plugin/test-utils/opencode";
-export { awaitLocationActivation } from "./opencode-activation.js";
+export { awaitActivePlugins, awaitLocationActivation } from "./opencode-activation.js";
 export { signalGroup } from "./opencode-process.js";
 
 /**

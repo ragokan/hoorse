@@ -39,3 +39,24 @@ export async function awaitLocationActivation(
     );
   }
 }
+
+/**
+ * Waits until every named plugin is active in the service's folder. One that failed to load is in OpenCode's list too, so
+ * without this a test can pass with the plugin it is about missing.
+ */
+export async function awaitActivePlugins(
+  service: { client: OpenCodeClient; directory: string },
+  ...pluginIDs: [string, ...string[]]
+): Promise<void> {
+  for (const pluginID of pluginIDs) await awaitLocationActivation(service, { pluginID });
+  const { data } = await service.client.plugin.list({
+    location: { directory: service.directory },
+  });
+  for (const id of pluginIDs) {
+    const state = data.find((row) => row.id === id)?.state;
+    if (state?.status !== "active")
+      throw new Error(
+        `The plugin ${id} is not active in ${service.directory}: ${JSON.stringify(state)}`,
+      );
+  }
+}

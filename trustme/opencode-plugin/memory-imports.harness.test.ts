@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { startOpenCode, type OpenCodeOptions } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode, type OpenCodeOptions } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 
 const plugin = pathToFileURL(import.meta.dir).href;
@@ -49,6 +49,7 @@ async function firstTurn(folder: string, plugins: OpenCodeOptions["plugins"]): P
     });
     try {
       const session = await service.client.session.create({ location: { directory: folder } });
+      await awaitActivePlugins({ client: service.client, directory: folder }, "trustme");
       await service.client.session.prompt({ sessionID: session.id, text: "Hello." });
       await service.client.experimental.session.wait({ sessionID: session.id });
       return JSON.stringify(

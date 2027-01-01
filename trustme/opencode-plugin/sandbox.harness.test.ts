@@ -17,7 +17,7 @@ import {
 import { createServer, type Server } from "node:http";
 import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
+import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { listMachines, pullImage } from "./src/sandbox/computer";
 import { readComputers, removeAgentComputer } from "./src/sandbox/config";
@@ -250,10 +250,7 @@ test.skipIf(!smolvm)(
       /** One chat in `directory` to its end: its tool calls in order. Each answer comes from the folder's agent. */
       const chat = async (directory: string) => {
         const session = await service.client.session.create({ location: { directory } });
-        await awaitLocationActivation(
-          { client: service.client, directory },
-          { pluginID: "trustme" },
-        );
+        await awaitActivePlugins({ client: service.client, directory }, "trustme");
         await service.client.session.prompt({ sessionID: session.id, text: "Do your work." });
         await service.client.experimental.session.wait({ sessionID: session.id });
         const context = await service.client.session.context({ sessionID: session.id });
@@ -502,10 +499,7 @@ test("an agent can't schedule anything or script its way out of its folder, comp
         JSON.stringify({ enabled: computers, smolvm: standIn }),
       );
       const session = await service.client.session.create({ location: { directory: alpha } });
-      await awaitLocationActivation(
-        { client: service.client, directory: alpha },
-        { pluginID: "trustme" },
-      );
+      await awaitActivePlugins({ client: service.client, directory: alpha }, "trustme");
       await service.client.session.prompt({ sessionID: session.id, text: "Do your work." });
       await service.client.experimental.session.wait({ sessionID: session.id });
       const states = (await service.client.session.context({ sessionID: session.id }))
