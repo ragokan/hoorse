@@ -2,20 +2,27 @@
 //   node --test packages/app/scripts/test-headless-schedule.test.mjs   (run from packages/app)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cargoTargetFor, cpuMeter, governor, longestFirst, withoutPrefixes } from "./test-headless-schedule.mjs";
+import { cargoTargetFor, cpuMeter, governor, longestFirst, splitLight, withoutPrefixes } from "./test-headless-schedule.mjs";
 
-test("files run longest first; an unmeasured file weighs the median and ties sort by name", () => {
+test("files run longest first; an unmeasured file weighs as much as the longest and ties sort by name", () => {
   const seconds = { "a.test.ts": 1, "b.test.ts": 30, "c.test.ts": 5, "d.test.ts": 9 };
-  // The median of 1, 5, 9, 30 is the third value, 9.
-  const files = ["a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts", "new.test.ts", "newer.test.ts"];
+  const files = ["a.test.ts", "newer.test.ts", "b.test.ts", "c.test.ts", "d.test.ts", "new.test.ts"];
   assert.deepEqual(longestFirst(files, seconds), [
     "b.test.ts",
-    "d.test.ts",
     "new.test.ts",
     "newer.test.ts",
+    "d.test.ts",
     "c.test.ts",
     "a.test.ts",
   ]);
+});
+
+test("the files of a moment leave the governed batch, and an unmeasured one does not", () => {
+  const seconds = { "a.test.ts": 0.1, "b.test.ts": 30, "c.test.ts": 3, "d.test.ts": 3.1 };
+  assert.deepEqual(splitLight(["a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts", "new.test.ts"], seconds), {
+    light: ["a.test.ts", "c.test.ts"],
+    heavy: ["b.test.ts", "d.test.ts", "new.test.ts"],
+  });
 });
 
 test("without any measurement every file weighs the same and the order is by name", () => {

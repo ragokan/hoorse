@@ -56,6 +56,7 @@ import {
 import { checkRuns, covered } from "./ci-github";
 import { reach } from "./ci-reach";
 import { mbxCache } from "./rust-cache";
+import { sweepHost } from "./app-sweep";
 import { loadDevicesEnv } from "./devices-env";
 import { MEMORY_FLOOR_GB, admit, availableGB, holdsSlot, output } from "./heavy-slots";
 import { junitCauses, junitFailures, junitFiles } from "./test-reports";
@@ -305,7 +306,8 @@ const SERVER_UNITS = [
   "bun run test:unit --only-failures --parallel=3",
   ...Object.keys(SERVER_UNRUN).map((file) => `--path-ignore-patterns=${file}`),
 ].join(" ");
-const HARNESS = `${UNIT} --parallel=3 ./test-utils/opencode-binary.test.ts ./test-utils/opencode-isolation.test.ts ./test-utils/opencode.test.ts ./test-utils/opencode-websearch.test.ts ./trustme`;
+// Its longest file takes 78 s of the 270 they add up to, mostly waiting.
+const HARNESS = `${UNIT} --parallel=6 ./test-utils/opencode-binary.test.ts ./test-utils/opencode-isolation.test.ts ./test-utils/opencode.test.ts ./test-utils/opencode-websearch.test.ts ./trustme`;
 // The daemon files mostly wait on real services (0.8 cores at three at a time), so eight at a time.
 const DAEMON_E2E = `${UNIT} --parallel=8 ${DAEMON_E2E_FILES.join(" ")}`;
 /** Plugin test files that start OpenCode services, beside its *.e2e.test.ts files: plugin-e2e runs them. */
@@ -326,7 +328,9 @@ const PLUGIN_UNITS = [
 ].join(" ");
 // Six workers keep about five cores busy (72 files, 354 tests: 239 s at three on an idle 12-core host,
 // 141 s at six).
-const PLUGIN_E2E = `${UNIT} --parallel=6 ${PLUGIN_E2E_FILES.map((file) => `./${file}`).join(" ")}`;
+const PLUGIN_E2E = `${UNIT} --parallel=8 ${PLUGIN_E2E_FILES.map((file) => `./${file}`).join(" ")}`;
+/** The app's sweep, which gateJob runs on another Mac when one is set. */
+const SWEEP = "sh scripts/test-headless.sh";
 export const JOBS: Job[] = [
   { name: "format", inputs: "every file", steps: [["format", "", 0, "bun fmt --check"]] },
   // The pre-push scrub guard, so a leak fails the gate and not the push: it reads the commit's history and the owner's
@@ -404,7 +408,7 @@ export const JOBS: Job[] = [
     steps: [
       ["app check", "packages/app", 1, "nsh check"],
       ["app build", "packages/app", 2, "bun scripts/check-release-bundle.mjs"],
-      ["app tests", "packages/app", 4, "sh scripts/test-headless.sh"],
+      ["app tests", "packages/app", 4, SWEEP],
       // The app's script checks: node --test on scripts/*.test.mjs and package-local-test.sh.
       ["app script tests", "packages/app", 1, "sh scripts/test-scripts.sh"],
     ],
@@ -1009,7 +1013,14 @@ export async function install(j: JobRun) {
 export async function gateJob(j: JobRun) {
   const { job } = j;
   const byLabel = new Map(job.steps.map((step) => [step[0], step]));
-  const lanes = job.lanes ?? [];
+  let lanes = job.lanes ?? [];
+  const sweep = job.steps.find((step) => step[3] === SWEEP);
+  const host = sweep && sweepHost(j.run.tree);
+  if (host) {
+    // It takes no CPU here, and the app's other steps need not stay out of its way.
+    byLabel.set(sweep[0], [sweep[0], "", 0, `bun --no-env-file scripts/app-sweep.ts ${host}`]);
+    lanes = [[sweep[0]], job.steps.map((step) => step[0]).filter((label) => label !== sweep[0])];
+  }
   await Promise.all(
     lanes.map(async (lane) => {
       for (const label of lane) await gateStep(j, byLabel.get(label)!);
@@ -1033,12 +1044,11 @@ async function gateStep(j: JobRun, step: Step) {
     else if (command === "nsh check" && step[1] === "packages/app")
       await nshCheckStep(j, label, step[1], step[2], {});
     else {
-      const sweep = command === "sh scripts/test-headless.sh";
+      const sweep = command === SWEEP || command.includes("scripts/app-sweep.ts ");
       const env = sweep
         ? {
             ...(j.tmp ? { HOORSE_SWEEP_REPORT: join(j.tmp, "sweep-report.json") } : {}),
             ...(j.run.noCache ? { HOORSE_SWEEP_NO_CACHE: "1" } : {}),
-            ...(j.run.out ? { HOORSE_CI_SWEEP_LOGS: j.run.out } : {}),
           }
         : {};
       await plainStep(j, step, env);

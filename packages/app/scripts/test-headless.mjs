@@ -2,7 +2,8 @@
 // (src/, ext/, dev/, native/harness/ and the app root), each on its own engine in its own process
 // (`nsh test -j 1 <file>`) — the isolation the serial runner gave, with several files in flight
 // at once: longest first, as many as the CPU has room for (test-headless-schedule.mjs), at most
-// HOORSE_SWEEP_JOBS (default: the cores less two, at least four). Each invocation's bundle build dir
+// HOORSE_SWEEP_JOBS (default: the cores less two, at least four), and the files that take a moment
+// each in LIGHT_LANES beside them. Each invocation's bundle build dir
 // is its own, but the Rust builds in target/ are shared: see the cold builds below.
 // Left out: *.device.test.* and *.screens.test.* (scripts/device-test.sh runs those on the
 // simulator and emulator), the live tests (network: "live", which talk to the real daemon), and
@@ -24,7 +25,7 @@
 // user's apps, and a file starved of CPU fails its 30 s case timeouts.
 //
 // Sharding (CI): HOORSE_SWEEP_SHARD=i/n runs only shard i of n, balanced by the measured
-// per-file seconds in test-headless-times.json (unknown files count as the median). Regenerate
+// per-file seconds in test-headless-times.json (an unknown file counts as a long one). Regenerate
 // that file from any sweep log with:
 //   bun packages/app/scripts/test-headless.mjs --record-times <sweep log>
 // HOORSE_SWEEP_FILES=<path> restricts the sweep to the newline-separated files in <path>.
@@ -38,7 +39,7 @@
 // green and appends to <cache>/flakes.log.
 import { classifyAttempt } from "./test-headless-classify.mjs";
 import { firstError, splitSuspects } from "./test-headless-flaky.mjs";
-import { cargoTargetFor, cpuMeter, governor, longestFirst, withoutPrefixes } from "./test-headless-schedule.mjs";
+import { cargoTargetFor, cpuMeter, governor, longestFirst, splitLight, weigher, withoutPrefixes } from "./test-headless-schedule.mjs";
 import { parseSweepTimes } from "./test-headless-times.mjs";
 import { prepareAppCache, watchBundleMaps } from "../../../scripts/test-cache.ts";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -141,10 +142,8 @@ if (process.env.HOORSE_SWEEP_FILES !== undefined) {
   files = files.filter((file) => wantedSet.has(file));
 }
 const { seconds } = JSON.parse(readFileSync(TIMES_FILE, "utf8"));
-const knownSeconds = Object.values(seconds).filter(Number.isFinite).sort((a, b) => a - b);
-const fallbackSeconds = knownSeconds[Math.floor(knownSeconds.length / 2)] ?? 5;
 if (shard) {
-  const weight = (file) => (Number.isFinite(seconds[file]) ? seconds[file] : fallbackSeconds);
+  const weight = weigher(seconds);
   const loads = Array(shard.count).fill(0);
   const assigned = Array.from({ length: shard.count }, () => []);
   for (const file of longestFirst(files, seconds)) {
@@ -351,25 +350,30 @@ async function runFile(index, file, limitMs = timeoutMs, final = false) {
 }
 
 const indexed = files.map((file, i) => [i, file]).filter(([, file]) => lookups.get(file)?.kind !== "cached");
-// Cold builds: the first files of each Rust workspace wait for the shared builds (the describe
-// program and the headless runner) behind cargo's and NSH's locks, and their limit is generous (at
-// least 30 min): on a cold, loaded machine without a build cache the builds alone can pass the
-// per-file watchdog, which is meant for hung tests. They start with everything else: a warm target
-// builds the runner in seconds (mbx, and a manifest per app that agrees on the macOS minimum), so a
-// file that runs alone first would only delay the batch. native/harness is an NSH app of its own with
-// its own workspace, so its lane builds beside the app's.
+// The app's headless runner is built once, by WARM_UP alone, before any other file of the app starts (the light ones use it
+// too). Files that start while it is missing or being built each build it again, one after another behind cargo's lock, and
+// so does every file that starts meanwhile: 13 builds of 5 s on a 14-core Mac, and no end to builds of 47 s on a slower one.
+// native/harness is an NSH app of its own with its own workspace, so its lane doesn't wait. The limit is generous (at least 30 min): on a cold, loaded machine without a build
+// cache the builds alone can pass the per-file watchdog, which is meant for hung tests.
 const COLD_MS = Math.max(timeoutMs, 30 * 60 * 1000);
+/** A file of under a second whose app imports every native crate. Its result here does not count: it runs again in its turn. */
+const WARM_UP = "src/app/back.test.tsx";
 const harness = indexed.filter(([, file]) => file.startsWith("native/harness/"));
 const serial = indexed.filter(([, file]) => SERIAL.has(file) && !file.startsWith("native/harness/"));
 const entryOf = new Map(indexed.map((entry) => [entry[1], entry]));
-const batch = longestFirst(
+const { light, heavy } = splitLight(
   indexed.filter(([, file]) => !SERIAL.has(file) && !file.startsWith("native/harness/")).map(([, file]) => file),
   seconds,
-).map((file) => entryOf.get(file));
+);
+const batch = longestFirst(heavy, seconds).map((file) => entryOf.get(file));
+const LIGHT_LANES = Math.max(1, Math.floor(jobs / 3));
 
-/** One file after another. */
+/** One file after another, taken off `entries`: lanes that share a list share its work. */
 async function lane(entries, firstLimitMs = timeoutMs) {
-  for (const [n, [index, file]] of entries.entries()) await runFile(index, file, n === 0 ? firstLimitMs : timeoutMs);
+  for (let n = 0; entries.length; n++) {
+    const [index, file] = entries.shift();
+    await runFile(index, file, n === 0 ? firstLimitMs : timeoutMs);
+  }
 }
 
 /** The batch: as many files at once as the CPU has room for, longest first, at most `jobs`. */
@@ -386,8 +390,7 @@ async function governed(entries) {
       while (!failure && next < entries.length && gate.mayStart(inFlight)) {
         const [index, file] = entries[next++];
         inFlight++;
-        // The first wave may be waiting on a cold build.
-        runFile(index, file, next <= jobs ? COLD_MS : timeoutMs).then(
+        runFile(index, file).then(
           () => {
             inFlight--;
             pump();
@@ -408,7 +411,12 @@ async function governed(entries) {
   }).finally(() => clearInterval(tick));
 }
 
-await Promise.all([lane(harness, COLD_MS), lane(serial, COLD_MS), governed(batch)]);
+const lights = light.map((file) => entryOf.get(file));
+async function appFiles() {
+  if (serial.length + batch.length + lights.length > 1) await attempt(WARM_UP, COLD_MS);
+  await Promise.all([lane(serial), governed(batch), ...Array.from({ length: LIGHT_LANES }, () => lane(lights))]);
+}
+await Promise.all([lane(harness, COLD_MS), appFiles()]);
 
 // The failures run again one at a time, with the machine to themselves.
 {

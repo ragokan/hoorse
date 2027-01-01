@@ -1,5 +1,5 @@
-// How the headless sweep (test-headless.mjs) schedules its files: longest first, and as many at a
-// time as the machine's CPU has room for, never more than the cap.
+// How the headless sweep (test-headless.mjs) schedules its files: the light ones in lanes of their own, the others
+// longest first, and as many at a time as the machine's CPU has room for, never more than the cap.
 //
 // A sweep file is mostly waiting: on a quiet 14-core Mac four files at a time used 1.1 cores
 // (ba5306a5 gate: 540 CPU-seconds in 491 s). The width therefore follows the CPU, not a constant:
@@ -9,16 +9,30 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 
 /**
- * `files` longest first (LPT): the order that leaves the shortest files for the end, so no long
- * file starts after the others have finished. A file with no measurement weighs the median one.
+ * The seconds each file is expected to take. One with no measurement weighs as much as the longest tenth: a new file may
+ * be a long one, and a long file that starts last is the whole sweep's tail.
  */
-export function longestFirst(files, seconds) {
+export function weigher(seconds) {
   const known = Object.values(seconds)
     .filter(Number.isFinite)
     .sort((a, b) => a - b);
-  const median = known.length ? known[Math.floor(known.length / 2)] : 5;
-  const weight = (file) => (Number.isFinite(seconds[file]) ? seconds[file] : median);
+  const unmeasured = known.length ? known[Math.floor(known.length * 0.9)] : 5;
+  return (file) => (Number.isFinite(seconds[file]) ? seconds[file] : unmeasured);
+}
+
+/** `files` longest first (LPT): the shortest are left for the end, so no long file starts after the others have finished. */
+export function longestFirst(files, seconds) {
+  const weight = weigher(seconds);
   return [...files].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/**
+ * The files of at most `limit` seconds, and the rest. The governor starts one file per `rampMs`, which is right for a file
+ * that runs for half a minute and ruinous for 300 that take a tenth of a second: those go through a few plain lanes.
+ */
+export function splitLight(files, seconds, limit = 3) {
+  const weight = weigher(seconds);
+  return { light: files.filter((file) => weight(file) <= limit), heavy: files.filter((file) => weight(file) > limit) };
 }
 
 /**
