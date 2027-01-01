@@ -164,6 +164,81 @@ test("on a phone a long request has one scroll, and its buttons come into view a
   }
 });
 
+const unread = (route: object) => {
+  const options = at(route);
+  return { ...options, storage: { ...options.storage, "@hoorse:dev/trustme-unread": "1" } };
+};
+/** How often the email's message was read. */
+const reads = (app: App) => (JSON.parse(app.storage()["@hoorse:dev/trustme-reads"] ?? "{}") as Record<string, number>)["msg_post_4"] ?? 0;
+const FAILED = "id:trustme-request-failed";
+
+/** Post's chat, whose email could not be read, with its host away. */
+async function away() {
+  const app = await open(ENTRY, unread(chat("post")));
+  await app.waitFor(FAILED);
+  await app.host.send("link", "offline");
+  await app.waitFor("text:You can answer when your host is back.");
+  return app;
+}
+
+test("a request that could not be read is read again when the host is back: once, and without a flash", async () => {
+  using app = await away();
+  const before = reads(app);
+  await app.host.send("reads", "hold");
+  await app.host.send("link", "online");
+  await app.waitUntil(() => reads(app) === before + 1);
+  // While that read runs, nothing starts another and the card keeps its words.
+  await app.host.send("stream", "resumed");
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.wait(300);
+  expect([reads(app), app.count(FAILED), app.count("id:trustme-request-loading"), app.enabled(YES), app.enabled(NO)]).toEqual([before + 1, 1, 0, false, true]);
+  // Try again shows that it runs, and waits for the same read.
+  await app.press("id:trustme-request-retry");
+  await app.waitFor("id:trustme-request-loading");
+  expect(reads(app)).toBe(before + 1);
+  await app.host.send("reads", "answer");
+  await app.waitFor("id:trustme-request-email");
+  await app.host.send("stream", "resumed");
+  await app.wait(300);
+  expect([reads(app), app.count(FAILED), app.enabled(YES)]).toEqual([before + 1, 0, true]);
+});
+
+test("coming back to the app, or its stream resuming, reads a failed request again; while that fails, Try again stays", async () => {
+  for (const back of ["app", "stream"]) {
+    using app = await open(ENTRY, unread(chat("post")));
+    await app.waitFor(FAILED);
+    const resume = async () => {
+      if (back === "stream") return app.host.send("stream", "resumed");
+      await app.setLifecycle("background");
+      await app.setLifecycle("active");
+    };
+    const before = reads(app);
+    await resume();
+    await app.waitUntil(() => reads(app) === before + 1);
+    await app.wait(300);
+    expect([reads(app), app.count(FAILED), app.count("id:trustme-request-retry")]).toEqual([before + 1, 1, 1]);
+    await app.host.send("reads", "answer");
+    await resume();
+    await app.waitFor("id:trustme-request-email");
+    expect(reads(app)).toBe(before + 2);
+  }
+});
+
+test("a request answered while the host was away is not read again", async () => {
+  using app = await away();
+  const before = reads(app);
+  await app.host.send("reads", "answer");
+  await app.host.send("answer-unseen", EMAIL_REQUEST);
+  // This device still holds it when the host is back.
+  expect(app.count(card(EMAIL_REQUEST))).toBe(1);
+  await app.host.send("link", "online");
+  await app.waitFor(card(EMAIL_REQUEST), { state: "gone" });
+  await app.wait(500);
+  expect(reads(app)).toBe(before);
+  expect(replies(app)).toEqual([]);
+});
+
 test("a question can go without an answer, in those words", async () => {
   using app = await open(ENTRY, at(chat("trips")));
   await app.waitFor("id:trustme-question-skip");

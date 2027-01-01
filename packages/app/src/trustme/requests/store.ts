@@ -20,6 +20,7 @@ export interface RequestContent {
 }
 
 const LOADING: RequestContent = { phase: "loading" };
+const FAILED: RequestContent = { phase: "failed" };
 /** How far back a turn's first message is looked for; an older one leaves the account unknown. */
 const TURN_MESSAGES = 50;
 /** A request can arrive a moment before its call is saved: one more look after this. */
@@ -29,7 +30,11 @@ const MAX_PARENTS = 8;
 
 export class TrustmeRequests {
   private readonly contents = new Map<string, Signal<RequestContent>>();
+  /** The reads on their way, one for each content. */
+  private readonly reads = new Map<Signal<RequestContent>, Promise<void>>();
   private readonly sending = signal<Readonly<Record<string, PermissionDecision>>>({});
+  private recovering = false;
+  private recoverAgain = false;
 
   constructor(private readonly host: HostStore) {}
 
@@ -59,7 +64,50 @@ export class TrustmeRequests {
     void this.read(request, held);
   }
 
-  private async read(request: PermissionRequest, held: Signal<RequestContent>): Promise<void> {
+  /**
+   * Reads again what failed (recover.tsx says when). The card keeps its words and Try again until the answer is there. The
+   * list this device holds can be from before the host went away, so the host says first which requests still wait.
+   */
+  async recover(): Promise<void> {
+    this.recoverAgain = true;
+    if (this.recovering) return;
+    this.recovering = true;
+    try {
+      while (this.recoverAgain) {
+        this.recoverAgain = false;
+        // One that is on its way can still fail for the same reason.
+        await Promise.all(this.reads.values());
+        const sessions = new Set(this.failed().map((request) => request.sessionID));
+        await Promise.all([...sessions].map((sessionID) => this.recoverSession(sessionID)));
+      }
+    } finally {
+      this.recovering = false;
+    }
+  }
+
+  private async recoverSession(sessionID: string): Promise<void> {
+    const waiting = await this.host.api.listPermissions(sessionID).catch(() => []);
+    // One that was answered, or asked for with Try again, while the host was asked is no longer among the failed.
+    const still = this.failed().filter((request) => request.sessionID === sessionID && waiting.some((entry) => entry.id === request.id));
+    await Promise.all(still.map((request) => this.read(request, this.contents.get(request.id)!)));
+  }
+
+  /** The waiting requests whose last read failed, without those whose answer is on its way. */
+  private failed(): PermissionRequest[] {
+    return untracked(() => this.pending().filter((request) => this.contents.get(request.id)?.().phase === "failed" && !this.sending()[request.id]));
+  }
+
+  /** One read at a time for each content; it never throws. */
+  private read(request: PermissionRequest, held: Signal<RequestContent>): Promise<void> {
+    let read = this.reads.get(held);
+    if (!read) {
+      read = this.load(request, held).finally(() => this.reads.delete(held));
+      this.reads.set(held, read);
+    }
+    return read;
+  }
+
+  private async load(request: PermissionRequest, held: Signal<RequestContent>): Promise<void> {
     const source = request.source;
     if (source?.type !== "tool") return held.set({ phase: "ready" });
     try {
@@ -68,10 +116,10 @@ export class TrustmeRequests {
         this.author(request.sessionID, source.messageID),
         request.action.startsWith("gmail_") ? readGoogle(this.host.api).then((google) => google.connection?.email, () => undefined) : undefined,
       ]);
-      held.set(call ? { phase: "ready", input: call.input, ...author, ...(address ? { address } : {}) } : { phase: "failed" });
+      held.set(call ? { phase: "ready", input: call.input, ...author, ...(address ? { address } : {}) } : FAILED);
     } catch (error) {
       console.warn("[trustme] a request could not be read", error);
-      held.set({ phase: "failed" });
+      held.set(FAILED);
     }
   }
 

@@ -223,8 +223,9 @@ What OpenCode does with a plugin directory:
   only its `setup` runs per folder. All folders share the module's values: what a folder registers in one
   must go when that folder closes, without switching off another's. `src/runtime/entry.e2e.test.ts`
   closes, reloads and reconfigures one folder beside another.
-- **Edits.** A running server keeps the plugin it loaded until it restarts, whatever changes in the
-  checkout. It still imports cc-proxy's pool late, and starts the Claude launcher from the checkout. A server
+- **Edits.** A running server keeps the plugin code it loaded until it restarts, whatever changes in the
+  checkout. A change to `package.json`, `src/entry.ts` or `src/tui/index.ts` runs `setup` again with that code, and
+  while `package.json` is missing the plugin is unloaded. It still imports cc-proxy's pool late, and starts the Claude launcher from the checkout. A server
   that starts loads whatever is on disk, and the user's OpenCode Desktop and TUI servers load the same checkout
   from the same global config. **Change the plugin only in a worktree or another clone, never in
   `~/coding/hoorse-live`.** Only the bump procedure touches that checkout, with every server that loads it stopped.

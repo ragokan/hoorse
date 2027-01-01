@@ -29,44 +29,29 @@ export async function copyPlugin() {
   }
   return {
     directory,
-    async reload() {
-      const file = path.join(directory, "src/delegation-catalog/register.ts");
-      const source = await Bun.file(file).text();
-      await Bun.write(file, source.replace("opencode-improved: ", "opencode-improved: reloaded "));
-    },
     stop: () => rm(root, { recursive: true, force: true }),
   };
 }
 
 type Server = Awaited<ReturnType<typeof startOpenCode>>;
 
-/** Wait for the replacement probe registration, not inventory from the retiring instance. */
-export async function reloadCopiedPlugin(
-  server: Server,
-  plugin: Awaited<ReturnType<typeof copyPlugin>>,
-) {
-  const signal = AbortSignal.timeout(15_000);
-  const events = server.client.event.subscribe({ types: ["rpc.catalog-probe.ready"], signal });
-  let changed = false;
-  for await (const event of events) {
-    if (event.type === "server.connected" && !changed) {
-      await plugin.reload();
-      changed = true;
-    } else if (
-      changed &&
-      event.type === "rpc.catalog-probe.ready" &&
-      event.location?.directory === server.directory
-    ) {
-      const subagent = await wrappedTool(server);
-      if (!subagent.description.includes("reloaded"))
-        throw new Error("Replacement probe saw the old plugin");
-      return;
-    }
-  }
-  throw new Error("The replacement catalog probe did not register");
+/**
+ * Disable the plugin in the running server's config, then enable it again. OpenCode closes it in the folder and sets it
+ * up anew. The native subagent in between shows that it was gone.
+ */
+export async function reactivatePlugin(server: Server) {
+  const file = path.join(server.root, "config/opencode/opencode.json");
+  const config = await Bun.file(file).json();
+  await Bun.write(
+    file,
+    JSON.stringify({ ...config, plugins: [...config.plugins, "-opencode-improved"] }),
+  );
+  await waitForSubagent(server, "the native tool", (text) => !text.includes("opencode-improved:"));
+  await Bun.write(file, JSON.stringify(config));
+  await waitForWrappedTool(server, "opencode-improved:");
 }
 
-async function wrappedTool(server: Server) {
+async function subagentTool(server: Server) {
   const response = await server.request("/api/rpc/catalog-probe/catalog", {
     method: "POST",
     body: '{"input":null}',
@@ -76,15 +61,23 @@ async function wrappedTool(server: Server) {
   return tools[0];
 }
 
-export async function waitForWrappedTool(server: Server, marker: string) {
+export function waitForWrappedTool(server: Server, marker: string) {
+  return waitForSubagent(server, marker, (description) => description.includes(marker));
+}
+
+async function waitForSubagent(
+  server: Server,
+  wanted: string,
+  matches: (description: string) => boolean,
+) {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     const plugins = await server.request("/api/plugin");
     if (plugins.data.length >= 2) {
-      const tool = await wrappedTool(server);
-      if (tool.description.includes(marker)) return tool;
+      const tool = await subagentTool(server);
+      if (matches(tool.description)) return tool;
     }
     await Bun.sleep(50);
   }
-  throw new Error(`Plugin catalog did not reach ${marker}: ${await server.diagnostics()}`);
+  throw new Error(`Plugin catalog did not reach ${wanted}: ${await server.diagnostics()}`);
 }

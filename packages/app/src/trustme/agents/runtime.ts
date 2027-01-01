@@ -7,6 +7,7 @@ import { TRUSTME_CHROME } from "../chrome";
 import { registerDashboardScreen } from "../dashboard/register";
 import { registerUserMessageAuthor } from "../people/author";
 import { ChatRequests } from "../requests/dock";
+import { registerRequestRecovery } from "../requests/recover";
 import { registerAgentRead } from "../shell/read";
 import { AgentChatHeader, registerHeaderLeading } from "./header";
 import { registerResultMarks } from "./icon";
@@ -45,6 +46,7 @@ export function registerTrustme(core: Core): () => void {
     registerResultMarks(),
     registerShareOverlay(),
     registerAgentRead(),
+    registerRequestRecovery(),
     registerTrustmeSettings(),
     registerSettingsNavigation(trustmeSettingsNav),
     SessionChatHeaderSlot.register(AgentChatHeader),

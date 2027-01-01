@@ -2,17 +2,16 @@ import { expect, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { startOpenCode } from "./test-server";
-import { copyPlugin, reloadCopiedPlugin } from "./fixtures/plugin-copy";
+import { reactivatePlugin } from "./fixtures/plugin-copy";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { problemsPlugin } from "../../test-utils/fixtures";
 import { waitFor } from "../../test-utils/bun";
 
 test("native agents and authored overrides survive agent, plugin and Location reloads", async () => {
-  const plugin = await copyPlugin();
   const server = await startOpenCode({
     config: {
       plugins: [
-        plugin.directory,
+        path.resolve(import.meta.dir, "../.."),
         path.resolve(import.meta.dir, "fixtures/catalog-probe"),
         problemsPlugin,
       ],
@@ -36,7 +35,7 @@ test("native agents and authored overrides survive agent, plugin and Location re
           method: "POST",
           body: '{"input":null}',
         });
-      if (reload === "plugin") await reloadCopiedPlugin(server, plugin);
+      if (reload === "plugin") await reactivatePlugin(server);
       if (reload === "location") await server.request("/api/location/reload", { method: "POST" });
       // A Location reload boots the Location again, plugins included: past waitFor's 1 s default on a busy host.
       await waitFor(
@@ -61,7 +60,6 @@ test("native agents and authored overrides survive agent, plugin and Location re
     }
   } finally {
     await server.stop();
-    await plugin.stop();
   }
 }, 60_000);
 
