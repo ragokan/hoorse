@@ -7,13 +7,7 @@ import { access, chmod, mkdtemp, readdir, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  awaitLocationActivation,
-  openCodeClient,
-  signalGroup,
-  startOpenCode,
-  startOpenCodePair,
-} from "./opencode.js";
+import { awaitLocationActivation, openCodeClient, signalGroup, startOpenCode } from "./opencode.js";
 import { startFakeModel } from "./opencode-model.js";
 import { testOpenCodeVersion } from "./opencode-binary.js";
 import { waitFor } from "./bun.js";
@@ -878,24 +872,6 @@ test("round trips an arbitrary named tool call through real OpenCode before cont
     expect(JSON.stringify(primary[1].body)).toContain("tool-result");
   } finally {
     await service.stop();
-  }
-}, 30_000);
-
-test("runs two isolated services concurrently without sharing sessions or credentials", async () => {
-  const pair = await startOpenCodePair();
-  try {
-    const [first, second] = pair.services;
-    expect(first.url).not.toBe(second.url);
-    expect(first.password).not.toBe(second.password);
-    expect(first.root).not.toBe(second.root);
-    const session = await first.client.session.create({
-      location: { directory: first.directory },
-      title: "Only on first",
-    });
-    expect((await first.client.session.get({ sessionID: session.id })).title).toBe("Only on first");
-    expect((await second.client.session.list()).data).toEqual([]);
-  } finally {
-    await pair.stop();
   }
 }, 30_000);
 

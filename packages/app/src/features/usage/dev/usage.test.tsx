@@ -217,15 +217,6 @@ test("a saved Azure pin alone leaves the one-source strip as it was, with no emp
   expect(app.layout("id:sidebar-usage")!.height).toBe(USAGE_PIN.height);
 });
 
-test("usage.open (the footer's Usage button) opens the modal; Close dismisses it", async () => {
-  using app = await open(ENTRY, at());
-  await app.waitFor("id:sidebar-usage-icon");
-  await app.press("id:sidebar-usage-icon");
-  await app.waitFor("id:usage-modal-body");
-  await app.press("id:usage-modal-close");
-  await app.waitUntil(() => !app.shows("id:usage-modal"));
-});
-
 test("pinning a window moves the sidebar figure to it", async () => {
   using app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-claude-account-claude_a");

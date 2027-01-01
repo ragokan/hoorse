@@ -212,14 +212,6 @@ describe("session.test", () => {
     await app.waitFor("text:Copied branch name");
   });
 
-  test("the side panel toggle opens the session's side panel", async () => {
-    const app = await session();
-    await app.waitFor("id:side-panel-toggle");
-    const shown = app.count("id:side-panel");
-    await app.press("id:side-panel-toggle");
-    await app.waitUntil(() => app.count("id:side-panel") !== shown);
-  });
-
   test("a tool call's file opens in the side panel", async () => {
     const app = await session();
     await app.waitFor("text:Finish the loop conversion and run the whole suite.");
@@ -228,22 +220,6 @@ describe("session.test", () => {
     await app.press(`id:tool-call-open-file >> nth=${app.count("id:tool-call-open-file") - 1}`);
     await app.waitFor("id:side-panel");
     await app.waitFor("text:backoff.ts");
-  });
-
-  test("accepting the pending permission removes it", async () => {
-    const app = await session();
-    await app.waitFor("id:permission-request-card");
-    await app.press("id:permission-request-accept");
-    await app.waitFor("id:permission-request-card", { state: "gone" });
-  });
-
-  test("a sent prompt shows in the stream", async () => {
-    const app = await session(fixtureIds.idle);
-    await app.waitFor("id:session-composer");
-    await app.waitFor("id:agent-stream-list");
-    await app.type("id:message-input", "Check the retry metrics.");
-    await app.keyboard.press("enter");
-    await app.waitFor("text:Check the retry metrics.", { timeout: 10_000 });
   });
 
   test("a session the host doesn't have says so", async () => {

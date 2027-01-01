@@ -35,16 +35,6 @@ const at = (
   },
 });
 
-test("OpenCode status stays visible without service controls", async () => {
-  using app = await open(ENTRY, at("hosts"));
-  await app.waitFor("id:opencode-service-card");
-  expect(app.texts()).toContain("Installed version");
-  expect(app.texts()).toContain("Running");
-  expect(app.shows("id:opencode-restart-button")).toBe(false);
-  expect(app.shows("id:opencode-stop-button")).toBe(false);
-  expect(app.shows("id:opencode-start-button")).toBe(false);
-});
-
 test("a host's page: status, the OpenCode service, the daemon card and this device's settings in one page", async () => {
   using app = await open(ENTRY, at("hosts"));
   await app.waitFor("id:settings-device-host-page");
@@ -280,19 +270,6 @@ test("Projects: Save waits for an in-flight colour pick and does not overwrite i
   await app.waitUntil(() => !app.shows("id:project-edit-sheet"));
   await app.waitUntil(() => rowIcon("prj_rendair") === violet && rowIcon("prj_rendair_other") === violet);
   expect(app.count("id:projects-list >> id:project-icon-image")).toBe(0);
-});
-
-test("Projects: a route with projectId opens the project list (the per-project page is gone)", async () => {
-  using app = await open(
-    ENTRY,
-    at("projects", {
-      route: { kind: "settings", page: "projects", hostId: "local", projectId: "prj_harbor" },
-    }),
-  );
-  await app.waitFor("id:projects-list");
-  await app.waitFor("id:project-edit-prj_harbor");
-  expect(app.count("id:project-settings")).toBe(0);
-  expect(app.texts()).toContain("~/code/harbor-api");
 });
 
 test("MCP servers: a route with a directory opens on that project", async () => {

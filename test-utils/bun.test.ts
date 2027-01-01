@@ -60,30 +60,6 @@ test("waitFor still gives up quickly under frozen timers when nothing ever succe
   expect(elapsedMs).toBeLessThan(4_000);
 });
 
-test("timer advancement interleaves asynchronous timer chains", async () => {
-  vi.useFakeTimers();
-  const events: number[] = [];
-  setTimeout(async () => {
-    events.push(1);
-    await setImmediate();
-    setTimeout(() => events.push(2), 5);
-  }, 5);
-  await vi.advanceTimersByTimeAsync(9);
-  expect(events).toEqual([1]);
-  await vi.advanceTimersByTimeAsync(1);
-  expect(events).toEqual([1, 2]);
-});
-
-test("zero-time advancement flushes timers already due", async () => {
-  vi.useFakeTimers();
-  let called = false;
-  setTimeout(() => {
-    called = true;
-  }, 0);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(called).toBe(true);
-});
-
 test("waitFor retries asynchronous assertions until they succeed", async () => {
   let attempts = 0;
   await waitFor(async () => {

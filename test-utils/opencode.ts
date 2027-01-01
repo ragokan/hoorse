@@ -47,21 +47,3 @@ export function startOpenCode(options: OpenCodeOptions = {}) {
     installBinary: installTestOpenCode,
   });
 }
-
-export async function startOpenCodePair(options: [OpenCodeOptions, OpenCodeOptions] = [{}, {}]) {
-  const services = await Promise.allSettled(options.map(startOpenCode));
-  const started = services.flatMap((service) =>
-    service.status === "fulfilled" ? [service.value] : [],
-  );
-  const failure = services.find((service) => service.status === "rejected");
-  if (failure?.status === "rejected") {
-    await Promise.all(started.map((service) => service.stop()));
-    throw failure.reason;
-  }
-  return {
-    services: started,
-    async stop() {
-      await Promise.all(started.map((service) => service.stop()));
-    },
-  };
-}

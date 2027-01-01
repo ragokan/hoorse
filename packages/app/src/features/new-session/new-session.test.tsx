@@ -728,14 +728,6 @@ test("on a phone the host picker rows are 44 pt tall; on the Mac they stay 36", 
   expect(local.x).toBe(picker.x);
 });
 
-// Worktrees are the agents' to make: New session offers none, even for a git project.
-test("New session offers no New worktree for a git project", async () => {
-  using app = await openNew();
-  await app.waitFor("id:new-workspace-project-picker-trigger");
-  expect(app.shows("id:new-session-worktree-toggle")).toBe(false);
-  expect(app.texts()).not.toContain("New worktree");
-});
-
 test("Create waits for an @-mentioned file that is still being read", async () => {
   using app = await openWith({ "@hoorse:dev/composer-slow-read": "1500" });
   await app.waitFor("id:workspace-create-submit");

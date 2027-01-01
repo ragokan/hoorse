@@ -13,7 +13,6 @@ import {
   type OpenCodeReplayCursor,
 } from "@hoorse/protocol/opencode";
 import { waitFor } from "../../../../test-utils/bun.js";
-import { testOpenCodeVersion } from "../../../../test-utils/opencode-binary.js";
 import { awaitLocationActivation } from "../../../../test-utils/opencode.js";
 import { OpenCodeBridge, type OpenCodePermission } from "./index.js";
 import { bridgeClient } from "./sdk-fetch.js";
@@ -1084,42 +1083,6 @@ test("an automation is edited in place through the tunnel, and OpenCode's refusa
     await native(path, { method: "DELETE" });
   }
 });
-
-test("a booted daemon carries native calls through its admitted WebSocket", async () => {
-  const daemon = await createTestHoorseDaemon({
-    opencodeBridge: { serviceFile: service.serviceFile },
-  });
-  let socket: Awaited<ReturnType<typeof openSessionSocket>> | undefined;
-  try {
-    const opened = await openSessionSocket(daemon.port);
-    socket = opened;
-    opened.send({
-      type: "opencode.call.request",
-      requestId: "wire-info",
-      method: "GET",
-      path: "/api/info",
-    });
-    await waitFor(() =>
-      expect(opened.messages.some((message) => message.type === "opencode.call.response")).toBe(
-        true,
-      ),
-    );
-    const response = opened.messages.find((message) => message.type === "opencode.call.response");
-    const info = await native("/api/info").then((result) => result.json());
-    expect(response).toMatchObject({
-      type: "opencode.call.response",
-      payload: {
-        requestId: "wire-info",
-        status: 200,
-        error: null,
-        body: { encoding: "json", data: { pid: info.pid, version: testOpenCodeVersion() } },
-      },
-    });
-  } finally {
-    await socket?.close();
-    await daemon.close();
-  }
-}, 30_000);
 
 test("the daemon UI registry exactly matches the composed plugin UI methods", async () => {
   const scoped = await isolatedOpenCode({

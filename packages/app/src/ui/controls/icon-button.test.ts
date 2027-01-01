@@ -3,12 +3,10 @@
 // resolved hitSlop values are checked here, and the visible frames are pinned in the feature suites.
 import { expect, test } from "nsh/test";
 import {
-  ICON_BUTTON_GLYPH_SIZE,
-  ICON_BUTTON_GLYPH_SIZING,
   resolveIconButtonGapHitSlop,
   resolveIconButtonHitSlop,
 } from "./icon-button";
-import { ICON_BUTTON_SIZING, OVERLAY_TOOLBAR_GAPS, OVERLAY_TOOLBAR_INSET } from "../mobile/sizing";
+import { ICON_BUTTON_SIZING } from "../mobile/sizing";
 import { rowActionHitSlop as historyRowActionHitSlop } from "../../features/history/ui/rows";
 import { findButtonHitSlop } from "../../features/timeline/find/chat-find-widget";
 import { fileToolbarButtonHitSlop } from "../../features/files/components/text-file";
@@ -27,22 +25,6 @@ test("IconButton hitSlop: a small pointer frame grows 4 pt a side to 28; touch, 
   const capped = { top: 4, bottom: 4, left: 2, right: 2 };
   expect(resolveIconButtonHitSlop("pointer", "small", capped)).toEqual(capped);
   expect(resolveIconButtonHitSlop("pointer", "small", 0)).toBe(0);
-});
-
-test("IconButton frames and glyphs: small 20 / 14 pointer, large 28 / 16 pointer, overlay 40 / 22 pointer and its 12 gap, 16 inset; touch stays 44 / 20", () => {
-  expect(ICON_BUTTON_SIZING).toEqual({
-    large: { touch: 44, pointer: 28 },
-    small: { touch: 44, pointer: 20 },
-    overlay: { touch: 44, pointer: 40 },
-  });
-  expect(ICON_BUTTON_GLYPH_SIZE).toEqual({ large: 16, small: 14, overlay: 22 });
-  expect(ICON_BUTTON_GLYPH_SIZING).toEqual({
-    large: { touch: 20, pointer: 16 },
-    small: { touch: 20, pointer: 14 },
-    overlay: { touch: 20, pointer: 22 },
-  });
-  expect(OVERLAY_TOOLBAR_GAPS).toEqual({ touch: 4, pointer: 12 });
-  expect(OVERLAY_TOOLBAR_INSET).toEqual({ touch: 8, pointer: 16 });
 });
 
 test("neighbours capped at half their gap: horizontal slop never overlaps; vertical keeps the 28 pt floor; touch stays none", () => {

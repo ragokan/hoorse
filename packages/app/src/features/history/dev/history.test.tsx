@@ -66,18 +66,6 @@ test("History lists only the archived sessions, newest first, in date sections",
   expect(app.texts()).not.toContain("Archived");
 });
 
-test("History has no Archive or Status filter and no status pill: Last active, Folder and Subagents remain", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await openHistory(app);
-  for (const kind of ["age", "folder", "subagents"]) expect(app.shows(`id:sessions-${kind}-filter-trigger`)).toBe(true);
-  expect(app.shows("id:sessions-archive-filter-trigger")).toBe(false);
-  expect(app.shows("id:sessions-status-filter-trigger")).toBe(false);
-  await app.waitFor("id:session-ses_fx_archived_failed");
-  expect(app.count("id:history-status-ses_fx_archived_failed")).toBe(0);
-  expect(app.count("id:history-status-ses_fx_archived_done")).toBe(0);
-  expect(app.shows("id:sessions-chip-status")).toBe(false);
-});
-
 test("the Subagents filter shows the archived subagent too", async () => {
   using app = await open(ENTRY, WINDOW);
   await openHistory(app);

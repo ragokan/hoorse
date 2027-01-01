@@ -335,8 +335,7 @@ HOME alone does not isolate Keychain access. The pool fixture injects the cc-pro
 and an ephemeral endpoint. Use the [compiled binary smoke](development.md#compiled-daemon-and-cli)
 for packaging checks.
 
-`startOpenCodePair([leftOptions, rightOptions])` starts independent services and stops a successful
-sibling if the other fails to start. Always stop owned services in `finally`; managed services need explicit shutdown, and a pipe
+Always stop owned services in `finally`; managed services need explicit shutdown, and a pipe
 guardian that owns each native process group keeps runner exit, termination or SIGKILL from leaving
 one behind; the guarded process also carries a watchdog in its own group that ends the group once the
 guardian itself is gone (its SIGKILL or a crash runs none of its handlers) and after two hours whatever

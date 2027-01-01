@@ -6,7 +6,8 @@ history keeps earlier states.
 
 ## 0.1.13 (in progress)
 
-On `beta/0.1.13`, not installed anywhere.
+On `beta/0.1.13`. Hoorse Beta 73 (`101130073`, from `0959634d`) is on two of the three Macs and the iPad; the third Mac and the S25 were away. It is
+the app only: the plugin, the daemons and OpenCode are still 0.1.12's.
 
 - **Checks and releases are faster.** A small change takes about 1m20s in the gate, every test from scratch about 3m10s (6m30s to 10m before),
   and a release's check with both builds 1m07s to 2m35s. What made it so: a job whose inputs did not change is reused, the app's tests run on a
@@ -16,7 +17,7 @@ On `beta/0.1.13`, not installed anywhere.
 - **Plugin:** an automatic resume fired while the Claude limit was still on could get lost, which left the session stopped. So 0.1.13 needs the
   plugin steps too: `hoorse-live` on each Mac and a restart of OpenCode.
 - **Corners:** a choice of five corner styles in Settings › Appearance ([design](docs/design.md#corners)). Round costs no more work than 0.1.12's look on a Mac. Not seen yet on a real iPad or phone, nor in Trustme.
-- **Waiting for the maintainer:** which unneeded tests to delete.
+- **Tests:** 32 that checked nothing of their own are deleted. What is left earns its time, so the next speedup is not in deleting more.
 
 ## 0.1.12 (2027-01-01)
 

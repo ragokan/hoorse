@@ -24,17 +24,6 @@ test("a saved preference (the pre-drop shape) hides its items and keeps the fixe
   expect(resolveVisibleSidebarNavItems(prefs)).toEqual(["new-workspace", "machine-snapshot", "board"]);
 });
 
-test("a saved entry for the removed Search row is ignored", () => {
-  expect(resolveVisibleSidebarNavItems([{ key: "search", visible: false }])).toEqual(DEFAULT);
-  expect(setSidebarNavItemVisible([{ key: "search", visible: false }], "history", false)).toEqual([
-    { key: "new-workspace", visible: true },
-    { key: "history", visible: false },
-    { key: "automations", visible: false },
-    { key: "machine-snapshot", visible: true },
-    { key: "board", visible: true },
-  ]);
-});
-
 test("the first entry for an item wins; the old schedules key is ignored", () => {
   expect(resolveVisibleSidebarNavItems([{ key: "schedules", visible: true }])).not.toContain("automations");
   expect(

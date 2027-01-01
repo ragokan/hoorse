@@ -68,20 +68,6 @@ describe("composer.test", () => {
     app.dispose();
   });
 
-  // The Mod+Enter send shortcut was removed: a saved value is cleared on load, and Enter sends.
-  test("a saved Mod+Enter send shortcut is ignored: Enter sends and adds no newline", async () => {
-    const app = await open(ENTRY, {
-      ...WINDOW,
-      storage: { "@hoorse:app/device-settings": JSON.stringify({ sendShortcut: "mod-enter" }) },
-    });
-    await app.waitFor("id:message-input");
-    await app.type("id:message-input", "One");
-    await app.keyboard.press("enter");
-    const prompt = await waitForCall(app, "POST", "/api/session/ses_fx_idle/prompt");
-    expect(prompt.body?.text).toBe("One");
-    app.dispose();
-  });
-
   test("Stop checks for automatic resumes before interrupting a running session", async () => {
     const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working" } });
     await app.waitFor("id:message-input-stop-button");

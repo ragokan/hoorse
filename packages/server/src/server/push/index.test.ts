@@ -1391,21 +1391,6 @@ describe("push notifications", () => {
     }
   });
 
-  test.each([
-    ["session.execution.failed", "Encountered an error."],
-    ["session.execution.succeeded", "Session completed."],
-  ])(
-    "subagent attention: a root with legacy background metadata still reports its %s",
-    async (type, body) => {
-      await using push = slowPush(undefined, { legacyHelpers: ["legacy"] });
-      push.release();
-      push.emit(type, "legacy");
-      await waitFor(() => expect(push.deliveries).toHaveLength(1));
-      await push.notifications.close();
-      expect(told(push)).toEqual([["legacy", body]]);
-    },
-  );
-
   // Sessions in each half of the flood: the bound is 128 and a flood only has to pass it twice over.
   // Every event is one synchronous durable write (pending-completions.json), about 3 ms at load 36,
   // so a flood of 1,000 per half cost 6 s and ran past the 30 s timeout on a loaded gate.

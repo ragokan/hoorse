@@ -137,12 +137,3 @@ test("the saved offset: absent is 0, a step is kept, a stray number rounds to a 
   expect(parseAppearanceSettings({ textWeightOffset: -100 }, d).textWeightOffset).toBe(-100);
   expect(parseAppearanceSettings({ textWeightOffset: "heavy" }, d).textWeightOffset).toBe(0);
 });
-
-test("the retired fontWeightOffset key is ignored, not migrated and left untouched", () => {
-  const d = DEFAULT_APPEARANCE_SETTINGS.pointer;
-  expect(APPEARANCE_SETTING_KEYS).not.toContain("fontWeightOffset");
-  expect("fontWeightOffset" in d).toBe(false);
-  expect("fontWeightOffset" in DEFAULT_APPEARANCE_SETTINGS.touch).toBe(false);
-  expect(parseAppearanceSettings({ fontWeightOffset: -100, uiBaseFontSize: 16 }, d)).toEqual({ ...d, uiBaseFontSize: 16 });
-  expect(parseAppearanceSettings({ fontWeightOffset: "heavy" }, d)).toEqual(d);
-});

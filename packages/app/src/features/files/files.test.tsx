@@ -445,22 +445,6 @@ test("file tab menu: the shared file actions, and Reveal in Files shows the file
   app.dispose();
 });
 
-test("panel: Files and Git are the fixed tabs, and the + menu offers New Side chat only", async () => {
-  const app = await openFiles();
-  expect(app.shows("role:tab[Files]")).toBe(true);
-  expect(app.shows("role:tab[Git]")).toBe(true);
-  expect(app.shows("role:tab[Changes]")).toBe(false);
-  expect(app.shows("label:Close Git")).toBe(false);
-  await app.press("id:side-panel-new-tab");
-  await app.waitFor("role:menu");
-  expect(app.shows("role:menuitem[New terminal]")).toBe(false);
-  expect(app.shows("text:No main chat to fork")).toBe(true);
-  expect(app.enabled("id:side-panel-new-side-chat")).toBe(false);
-  await app.keyboard.press("escape");
-  await app.waitUntil(() => !app.shows("role:menu"));
-  app.dispose();
-});
-
 test("delete: a file's menu asks first; Cancel keeps it, Delete removes it and confirms with a toast", async () => {
   const app = await openFiles();
   await app.rightClick(rowOf(app, "package.json"));

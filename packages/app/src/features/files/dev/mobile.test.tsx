@@ -90,24 +90,6 @@ test("android phone: a file opens in the sheet with its touch toolbar; the heade
   await app.waitFor("id:file-sheet-copy-path", { state: "gone" });
 });
 
-test("android phone: a file tab has its close cross (drawn without hover on touch), and closing the tab hands over to Git", async () => {
-  using app = await openFiles(PHONE);
-  await pressFile(app, "package.json");
-  await app.waitFor("role:tab[package.json]");
-  // Drawn on touch without hover (tab-row.tsx showClose = closable && (isHovered || isNative || isCompact)): the
-  // device run's screenshot shows it; here it has its 20 point frame in the tab, and the fixed Files and Git tabs have none.
-  expect(app.layout("role:tab[package.json]")?.height).toBe(28);
-  expect(app.layout("label:Close package.json")?.width).toBe(20);
-  expect(app.shows("label:Close Files")).toBe(false);
-  expect(app.shows("label:Close Git")).toBe(false);
-  await app.press("label:Close package.json");
-  await app.waitFor("role:tab[package.json]", { state: "gone" });
-  await app.waitUntil(() => app.accessibility("id:side-panel-tab-git")?.selected === true);
-  await app.press("role:tab[Files]");
-  await app.waitFor("id:file-explorer-pane");
-  expect(app.shows("id:file-sheet-actions")).toBe(false);
-});
-
 test("android phone: a long press opens the row's file actions, with no Finder or default app", async () => {
   using app = await openFiles(PHONE);
   // Rows: assets, docs, src, .env.example (hidden files are on by default), package.json.

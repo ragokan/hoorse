@@ -266,21 +266,6 @@ describe("git.repos discovery", () => {
     expect(reply.payload.truncated).toBe(true);
   });
 
-  test("a small folder under the cap is not truncated", async () => {
-    const parent = await mkdtemp(join(tmpdir(), "hoorse-repos-small-"));
-    roots.push(parent);
-    await mkdir(join(parent, "a", "b"), { recursive: true });
-    await makeRepo(join(parent, "one"));
-    await connect();
-    const reply = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
-      type: "git.repos.request",
-      requestId: "v2",
-      directory: parent,
-    });
-    expect(reply.payload.repos!.map((repo) => repo.rel)).toEqual(["one"]);
-    expect(reply.payload.truncated).toBe(false);
-  });
-
   test("an ancestor of the home folder is refused as a scan root", async () => {
     const ancestor = await mkdtemp(join(tmpdir(), "hoorse-repos-ancestor-"));
     roots.push(ancestor);

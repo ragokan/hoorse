@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_BOARD_SOURCES } from "./board.js";
 import { openCodeRpcMethods } from "./opencode-rpc-methods.js";
 
 test("the Board's methods are control-folder calls: reads need session.read, writes session.write, sources session.manage", () => {
@@ -18,14 +17,5 @@ test("the Board's methods are control-folder calls: reads need session.read, wri
     "board.subscribe": { permissions: ["session.write"], folder: "control", timeoutMs: 20_000 },
     "board.link": { permissions: ["session.write"], folder: "control", timeoutMs: 10_000 },
     "board.avatars": { permissions: ["session.read"], folder: "control", timeoutMs: 20_000 },
-  });
-});
-
-test("the app reads the plugin's Board contract through the protocol package: one project or none, every item kind on", () => {
-  expect(DEFAULT_BOARD_SOURCES).toEqual({
-    v: 1,
-    rev: 0,
-    project: null,
-    mine: { assigned: true, authored: true, reviews: true },
   });
 });

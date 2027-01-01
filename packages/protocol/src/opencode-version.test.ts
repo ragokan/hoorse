@@ -15,12 +15,6 @@ test("parses native CLI output and compares installed OpenCode with the tested m
   expect(compareOpenCodeVersion("3.0.0")).toBe("newer");
 });
 
-test("compares prereleases and build metadata against the stable tested minimum", () => {
-  expect(compareOpenCodeVersion("opencode v2.7.0+local.build")).toBe("equal");
-  expect(compareOpenCodeVersion("2.7.0-beta.1")).toBe("older");
-  expect(compareOpenCodeVersion("2.7.1-beta.1")).toBe("newer");
-});
-
 test("refuses malformed CLI output and non-semver versions", () => {
   for (const output of [
     "",

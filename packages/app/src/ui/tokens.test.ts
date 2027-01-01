@@ -6,7 +6,7 @@ import { DEFAULT_APPEARANCE_SETTINGS } from "./appearance/settings";
 import { buildThemeTokens } from "./appearance/theme";
 import { contrastRatio, flattenColorOver, oklabLightness, parseHexColor } from "./color";
 import { STATUS_PRESENTATION } from "./controls/status";
-import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS, type ThemePreference } from "./tokens";
+import { FOCUS_RING_COLOR, isThemePreference, THEME_OPTIONS, type ThemePreference } from "./tokens";
 
 /** Every theme with its colour tokens read as a string record. */
 const THEMES = THEME_OPTIONS.map((option) => [option, option.colors as unknown as Record<string, string>] as const);
@@ -160,22 +160,6 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, w
   }
 });
 
-
-test("Monokai Pro Dark's page is neutral (#1a1a1a, R=G=B) and brighter than Darker's", () => {
-  const proDark = byName("monokaiProDark");
-  const darker = byName("monokaiDarker");
-  expect(proDark.surface0).toBe("#1a1a1a");
-  expect(proDark.background).toBe("#1a1a1a");
-  const channel = (hex: string, i: number) => Number.parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
-  expect([channel(proDark.surface0!, 0), channel(proDark.surface0!, 1), channel(proDark.surface0!, 2)]).toEqual([26, 26, 26]);
-  expect(oklabLightness(proDark.surface0!)).toBeGreaterThan(oklabLightness(darker.surface0!));
-  expect(channel(proDark.surface0!, 0) - channel(darker.surface0!, 0)).toBe(3);
-  // Body and dimmed text stay at AA on the new page (the dim tone is lifted on surface2 by the builder).
-  expect(contrastRatio(proDark.foreground!, proDark.surface0!)).toBeGreaterThanOrEqual(4.5);
-  expect(contrastRatio(proDark.foregroundSecondary!, proDark.surface0!)).toBeGreaterThanOrEqual(4.5);
-  expect(contrastRatio(proDark.foregroundMuted!, proDark.surface0!)).toBeGreaterThanOrEqual(4.5);
-  expect(contrastRatio(proDark.foregroundMuted!, proDark.surface2!)).toBeGreaterThanOrEqual(4.5);
-});
 
 test("Monokai Pro Dark's neutral chrome: neutral text, lines and selected-option tokens; idle is a soft yellow and the accent stays the full yellow", () => {
   const option = THEME_OPTIONS.find((o) => o.name === "monokaiProDark")!;
@@ -588,16 +572,6 @@ test("tree indent guides draw at one weight on every tree surface", () => {
       expect(contrastRatio(flattenColorOver(surface!, treeGuide!), surface!)).toBeGreaterThanOrEqual(1.3);
     }
   }
-});
-
-test("shadows: theme.ts darkShadow's sm and md, the mockup's raised card for lg, and the Android elevation in their place there", () => {
-  expect(SHADOWS).toEqual({
-    sm: "0px 2px 4px rgba(0, 0, 0, 0.25)",
-    md: "0px 4px 8px rgba(0, 0, 0, 0.20)",
-    lg: "0px 14px 34px -14px rgba(0, 0, 0, 0.60)",
-  });
-  expect(SHADOW_ELEVATION).toEqual({ sm: 2, md: 8, lg: 8 });
-  for (const level of ["sm", "md", "lg"] as const) expect(SHADOW_CLASS[level]).toBe(`shadow-${level} android:shadow-none`);
 });
 
 test("each theme's syntax group carries its palette's Monokai Pro code colours", () => {

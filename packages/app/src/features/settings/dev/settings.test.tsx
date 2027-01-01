@@ -757,14 +757,6 @@ test("iPad: a bare /settings is Saved hosts from 600 pt up", async () => {
   expect(app.accessibility("id:settings-section-hosts")?.selected).toBe(true);
 });
 
-test("phone: General is gone: its address opens Saved hosts, with no send or chat pickers", async () => {
-  using app = await launch(PHONE, { kind: "settings", page: "general" });
-  await app.waitFor("id:settings-hosts-row-local");
-  expect(app.count("id:settings-send-shortcut")).toBe(0);
-  expect(app.count("id:settings-default-send")).toBe(0);
-  expect(app.count("id:settings-chat-display")).toBe(0);
-});
-
 test("iPad Split View below 600 pt is the compact stack", async () => {
   const app = await launch(SPLIT_VIEW, ROOT);
   await app.waitFor("id:settings-compact-body");

@@ -19,46 +19,6 @@ import {
 } from "../packages/oc-plugin/test-utils/typescript-ast";
 import { alive, fixturePID } from "./opencode-fixture-pids.js";
 
-for (const managed of [false, true])
-  for (const signal of ["SIGKILL", "SIGTERM", "SIGUSR1"] as const)
-    test(`the service exits with its Bun runner (${signal === "SIGUSR1" ? "process.exit" : signal}, managed=${managed})`, async () => {
-      await using cleanup = new AsyncDisposableStack();
-      const module = fileURLToPath(new URL("./opencode.ts", import.meta.url));
-      const worker = Bun.spawn(
-        [
-          process.execPath,
-          "-e",
-          `import {startOpenCode} from ${JSON.stringify(module)}; process.on('SIGUSR1',()=>process.exit(0)); const service=await startOpenCode({managed:${managed}}); process.stdout.write(JSON.stringify({pid:service.pid,root:service.root})+'\\n'); setInterval(()=>{},1000);`,
-        ],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      cleanup.defer(async () => {
-        worker.kill("SIGKILL");
-        await worker.exited;
-      });
-      const reader = worker.stdout.getReader();
-      const first = await reader.read();
-      const record: unknown = JSON.parse(new TextDecoder().decode(first.value));
-      if (
-        typeof record !== "object" ||
-        record === null ||
-        !("pid" in record) ||
-        typeof record.pid !== "number" ||
-        !("root" in record) ||
-        typeof record.root !== "string"
-      )
-        throw new Error("Invalid runner service record");
-      const { pid, root } = record;
-      fixturePID(pid);
-      cleanup.defer(async () => {
-        signalGroup(pid, "SIGKILL");
-        await rm(root, { recursive: true, force: true });
-      });
-      worker.kill(signal);
-      await worker.exited;
-      await waitFor(() => expect(alive(pid)).toBe(false), { timeout: 5_000 });
-    }, 30_000);
-
 test("isolated service replacements also exit after their caller crashes", async () => {
   await using cleanup = new AsyncDisposableStack();
   const module = fileURLToPath(

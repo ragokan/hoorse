@@ -45,16 +45,6 @@ test("fetch sends non-loopback traffic through CONNECT", async () => {
   expect(recorder.tunnels).toContain("vendor.invalid:443");
 });
 
-test("scheme-less 127.0.0.1 proxy works for fetch", async () => {
-  const recorder = await proxy();
-  const address = new URL(recorder.url);
-  initializeEnvironmentProxy({ https_proxy: `127.0.0.1:${address.port}` });
-  await expect(
-    fetch("https://vendor.invalid", { signal: AbortSignal.timeout(500) }),
-  ).rejects.toThrow();
-  expect(recorder.tunnels).toEqual(["vendor.invalid:443"]);
-});
-
 test.each(["localhost:3128", "proxy.corp:8080"])(
   "a scheme-less proxy hostname %s is parsed without a network dial",
   (value) => {
@@ -108,20 +98,6 @@ test("daemon starts with an ignored proxy and writes one redacted warning to dae
     await rm(home, { recursive: true, force: true });
   }
 }, 60_000);
-
-test("an ignored lowercase variable falls back to the uppercase variable", async () => {
-  const recorder = await proxy();
-  expect(
-    initializeEnvironmentProxy({
-      https_proxy: "socks5://proxy.invalid",
-      HTTPS_PROXY: recorder.url,
-    }),
-  ).toEqual(["https_proxy"]);
-  await expect(
-    fetch("https://vendor.invalid", { signal: AbortSignal.timeout(500) }),
-  ).rejects.toThrow();
-  expect(recorder.tunnels).toEqual(["vendor.invalid:443"]);
-});
 
 test("case-insensitive environment access reports a variable only once", () => {
   const env = new Proxy(

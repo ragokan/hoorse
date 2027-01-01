@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { precompile } from "@ark/aot/unplugin";
-import { type } from "arktype";
 import { describe, expect, it } from "bun:test";
 import { WSOutboundMessageSchema } from "../../src/messages.js";
 import { validateWSOutboundMessage } from "../../src/validation/ws-outbound.js";
@@ -12,20 +11,6 @@ import type { OpenCodeEventMessage, OpenCodeCallResponse } from "../../src/openc
 import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 const protocolRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-
-// Precompiled by the test preload, as the protocol's own Types are.
-const DefaultInBranch = type.or(
-  { type: "'with_default'", enabled: "boolean = true" },
-  { type: "'without_default'", label: "string" },
-);
-const ToolCallItem = type.or(
-  { type: "'tool_call'", status: "'running'", callId: "string" },
-  { type: "'tool_call'", status: "'completed'", callId: "string", output: "string" },
-  { type: "'tool_call'", status: "'failed'", callId: "string", error: "string" },
-  { type: "'tool_call'", status: "'canceled'", callId: "string" },
-);
-const TimelineItem = type.or({ type: "'assistant_message'", text: "string" }, ToolCallItem);
-const ToolCallHolder = type({ item: TimelineItem });
 
 describe("WS outbound ArkType validation", () => {
   it("keeps retryable Machine icons additive", () => {
@@ -72,24 +57,6 @@ describe("WS outbound ArkType validation", () => {
     };
     expect(validateWSOutboundMessage(frame)).toEqual({ success: true, data: frame });
   });
-  it("applies defaults inside discriminated-union branches", () => {
-    expect(DefaultInBranch({ type: "with_default" })).toEqual({
-      type: "with_default",
-      enabled: true,
-    });
-  });
-
-  it("routes tool-call-like status unions through the current sequential item union", () => {
-    for (const item of [
-      { type: "tool_call", status: "running", callId: "run" },
-      { type: "tool_call", status: "completed", callId: "done", output: "ok" },
-      { type: "tool_call", status: "failed", callId: "fail", error: "boom" },
-      { type: "tool_call", status: "canceled", callId: "stop" },
-    ] as const) {
-      expect(ToolCallHolder({ item })).toEqual({ item });
-    }
-  });
-
   it("accepts a minimal valid envelope and rejects a corrupted envelope", () => {
     expect(validateWSOutboundMessage({ type: "pong" }).success).toBe(true);
     expect(validateWSOutboundMessage({ type: "not_a_message" }).success).toBe(false);

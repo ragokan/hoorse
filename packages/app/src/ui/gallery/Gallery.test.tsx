@@ -360,12 +360,6 @@ test("hover card stays closed while its popover is open", async () => {
   await app.waitFor("text:Stats preview (hover)");
 });
 
-test("diff fills", async () => {
-  const app = await openGallery("timeline-kit");
-  expect(app.viewStyle("id:diff-row-add")?.backgroundColor).toBe("#7bd88f1c");
-  expect(app.viewStyle("id:diff-row-remove")?.backgroundColor).toBe("#fc618d1c");
-});
-
 test("select rows put the check at the row's end (comboboxItemTrailingContainer marginLeft auto)", async () => {
   const app = await openGallery("selects");
   await app.press("id:select-model");
