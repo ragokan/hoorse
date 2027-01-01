@@ -1,16 +1,17 @@
+// The Font weight sweep's check, shared by weights.leaks.*.test.tsx (several files, so that the sweep runs them at the
+// same time, docs/testing.md#ci).
 // Every text on the sweep's screens follows the Font weight step: the same screen at 0 and at +100, and each text on it draws a
 // heavier weight at +100 unless it is code (a mono face never takes the step). A text that draws the same weight at both is one the
 // offset does not reach. Headless: it reads each text's resolved style (`spanStyle`), so it checks what the app asks the platform for.
-//   nsh test src/features/settings/dev/weights.leaks.test.tsx
 // (A text input's own text is not a span: the device test composer-weight.device.test.tsx draws the composer's.)
 import { type App, expect, open, test } from "nsh/test";
 import { ROUTE_KEY, SCREENS, SETTINGS_KEY, type SweepScreen } from "./weights-sweep";
 
 const FIXTURE = "../../../../dev/FixtureApp.tsx";
-const LAYOUTS = [
-  ["macos", 1280, 900],
-  ["android", 412, 915],
-] as const;
+const LAYOUTS = {
+  macos: [1280, 900],
+  android: [412, 915],
+} as const;
 const MONO = /mono|menlo|courier|consolas|code/i;
 
 async function launch(screen: SweepScreen, platform: "macos" | "android", width: number, height: number, offset: number): Promise<App> {
@@ -51,10 +52,13 @@ function weights(app: App): Map<string, number> {
   return out;
 }
 
-for (const [platform, width, height] of LAYOUTS) {
-  test(`${platform}: every text on the sweep's screens draws heavier at +100 than at 0`, async () => {
+/** The test of one platform over every `parts`th screen from `part` (from 0): the parts together are all the screens. */
+export function leakTest(platform: keyof typeof LAYOUTS, part: number, parts: number) {
+  const [width, height] = LAYOUTS[platform];
+  test(`${platform}: every text on the sweep's screens draws heavier at +100 than at 0 (part ${part + 1} of ${parts})`, async () => {
     const stuck: string[] = [];
-    for (const screen of SCREENS) {
+    for (const [index, screen] of SCREENS.entries()) {
+      if (index % parts !== part) continue;
       if (screen.compactOnly && platform === "macos") continue;
       const base = await launch(screen, platform, width, height, 0);
       const at0 = weights(base);

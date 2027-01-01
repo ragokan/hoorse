@@ -127,7 +127,7 @@ test("every track pill is 29.4 tall on the Mac and on touch, and the fade and th
   });
   await phone.waitFor("id:composer-mcp-pill");
   await phone.waitFor("id:background-work-pill");
-  // Touch pills are 29.4 tall (work-shell.test checks their slop lifts them to 44).
+  // Touch pills are 29.4 tall (work-shell.phone.test checks their slop lifts them to 44).
   expect(Math.abs(phone.layout("id:composer-mcp-pill")!.height - 29.4) < 0.6).toBe(true);
   // The fade backs the pills on touch too, ending at the bar's bottom edge.
   const phoneBar = phone.layout("id:composer-track-bar")!;

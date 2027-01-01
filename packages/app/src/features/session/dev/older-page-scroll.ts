@@ -1,4 +1,4 @@
-// The chat, the scrolls and the checks that older-page-anchor.test.tsx and older-page-fling.test.tsx share: two files, so
+// The chat, the scrolls and the checks that the older-page-anchor*.test.tsx and older-page-fling*.test.tsx files share: several files, so
 // that the sweep runs them at the same time (docs/testing.md#ci).
 import { type App, expect, open } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";

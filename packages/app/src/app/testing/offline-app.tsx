@@ -1,5 +1,5 @@
 // The whole app over a fixture host whose catalog and chat pages live in NSH Storage, as on a phone or the web: a
-// first run (online) saves them, a second run on the saved Storage is a cold launch. For src/app/offline.test.tsx.
+// first run (online) saves them, a second run on the saved Storage is a cold launch. For src/app/offline*.test.tsx.
 // Storage "@hoorse:dev/offline-start": "online" (default) or "offline" (the host is unreachable from the first frame).
 // Storage "@hoorse:dev/offline-trustme": "1" registers Trustme's runtime and a fake household daemon (people, agents).
 // Storage "@hoorse:dev/offline-person": the person the fake household daemon answers as (default "alex").

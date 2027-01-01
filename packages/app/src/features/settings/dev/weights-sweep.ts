@@ -1,4 +1,4 @@
-// The screens of the Font weight sweep (weights.leaks.test.tsx): the same screens at the Font weight steps, so a text that
+// The screens of the Font weight sweep (weights.leaks.*.test.tsx): the same screens at the Font weight steps, so a text that
 // does not change between 0 and +100 is text the offset does not reach (a 100 step moves every token on every platform:
 // macOS and Android draw the exact weight, iOS is unverified).
 import type { App } from "nsh/test";
