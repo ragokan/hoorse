@@ -3,7 +3,7 @@ import { Plugin } from "@opencode/plugin";
 export default Plugin.define({
   id: "catalog-probe",
   async setup(ctx) {
-    const rpc = await ctx.rpc.register(
+    await ctx.rpc.register(
       {
         id: "catalog-probe",
         methods: {
@@ -11,9 +11,7 @@ export default Plugin.define({
           reloadTools: { input: { type: "null" }, output: {} },
           reloadAgents: { input: { type: "null" }, output: {} },
         },
-        events: {
-          ready: { schema: { type: "object", properties: {}, additionalProperties: false } },
-        },
+        events: {},
       },
       {
         async catalog() {
@@ -39,6 +37,5 @@ export default Plugin.define({
         },
       },
     );
-    await rpc.events.emit("ready", {});
   },
 });
