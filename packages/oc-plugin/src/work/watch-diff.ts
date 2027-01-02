@@ -29,9 +29,6 @@ export interface WatchSnapshot {
   review: ReviewState | null;
   /** The item's project Status (GitHub Projects v2); null when it has none or could not be read. */
   status: string | null;
-  /** Issue comments on the item (GitHub's `comments.totalCount`) and the newest one's author: not compared, kept for an older plugin after a rollback. */
-  comments: number;
-  lastCommentBy: string | null;
   /** The comments and reviews last changed. Absent in a snapshot saved before they were kept. */
   thread?: WatchNote[];
   reviews?: WatchNote[];
@@ -53,8 +50,6 @@ export interface WatchSnapshot {
 export interface WatchReadingFields {
   kind: LinkKind;
   state: Pick<LinkState, "state" | "checks" | "review" | "project">;
-  comments: number;
-  lastCommentBy: string | null;
   thread?: WatchNote[];
   reviews?: WatchNote[];
   head?: string;
@@ -123,8 +118,6 @@ export function readingToSnapshot(reading: WatchReadingFields): WatchSnapshot {
     failed: failedNames(checks),
     review: isPr ? (reading.state.review ?? null) : null,
     status: reading.state.project?.status ?? null,
-    comments: count(reading.comments),
-    lastCommentBy: reading.lastCommentBy,
     ...(reading.thread ? { thread: reading.thread } : {}),
     ...(isPr && reading.reviews ? { reviews: reading.reviews } : {}),
     passed: count(checks?.passed ?? 0),

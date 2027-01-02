@@ -46,7 +46,7 @@ export interface RepoWatchReading {
 
 // The last changed, not the newest: a bot edits one summary comment for the life of a pull request.
 const COMMENTS =
-  "comments(last: 10, orderBy: {field: UPDATED_AT, direction: ASC}) { totalCount nodes { id author { login } createdAt updatedAt lastEditedAt } }";
+  "comments(last: 10, orderBy: {field: UPDATED_AT, direction: ASC}) { nodes { id author { login } createdAt updatedAt lastEditedAt } }";
 // Every reply to an inline comment is a review, so the viewer's own can fill a short window.
 const REVIEWS = "reviews(last: 20) { nodes { id author { login } state submittedAt } }";
 const HEAD = "headRefOid";
@@ -99,15 +99,6 @@ function notesOf(connection: unknown, reviews: boolean): WatchNote[] | undefined
       },
     ];
   });
-}
-
-function commentsOf(node: Record<string, unknown>) {
-  const comments = node.comments;
-  const thread = notesOf(comments, false);
-  const count =
-    isRecord(comments) && typeof comments.totalCount === "number" ? comments.totalCount : 0;
-  const newest = thread?.toSorted((a, b) => a.made - b.made).at(-1);
-  return { count, by: newest?.by ?? null, thread };
 }
 
 /** When the newest of a pull request's check runs started; undefined without any. */
@@ -175,7 +166,6 @@ export function parseWatchResponse(
       0,
     )?.links[0];
     if (!mapped) return;
-    const { count, by, thread } = commentsOf(node);
     readings.push({
       ref: mapped.ref,
       number,
@@ -184,9 +174,7 @@ export function parseWatchResponse(
       snapshot: readingToSnapshot({
         kind: mapped.kind,
         state: mapped.state,
-        comments: count,
-        lastCommentBy: by,
-        thread,
+        thread: notesOf(node.comments, false),
         reviews: notesOf(node.reviews, true),
         head: text(node.headRefOid) ?? undefined,
         ran: lastRun(node),

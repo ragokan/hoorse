@@ -100,7 +100,6 @@ function commentsOf(number: number, node: FixtureNode) {
       edited: undefined,
     }));
   return {
-    totalCount: made.length,
     nodes: made.map((comment) => ({
       id: comment.id,
       author: comment.by === null ? null : { login: comment.by },
@@ -196,20 +195,24 @@ export function recordedRepo(
   };
 }
 
+/** `comments` of a thread, the newest by `lastCommentBy`. */
+export type SnapInput = Partial<WatchSnapshot> & {
+  comments?: number;
+  lastCommentBy?: string | null;
+};
+
 /** An open pull request with a check still running and `over` applied; its thread follows `comments`. */
-export function snap(over: Partial<WatchSnapshot> = {}): WatchSnapshot {
+export function snap({ comments = 0, lastCommentBy, ...over }: SnapInput = {}): WatchSnapshot {
   return {
     state: "open",
     checks: "pending",
     failed: [],
     review: "required",
     status: null,
-    comments: 0,
-    lastCommentBy: null,
     passed: 3,
     total: 9,
     ...over,
-    thread: over.thread ?? thread(over.comments ?? 0, over.lastCommentBy),
+    thread: over.thread ?? thread(comments, lastCommentBy),
   };
 }
 

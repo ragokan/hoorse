@@ -15,7 +15,7 @@ import {
   type WatchClient,
 } from "./watch-poller";
 import { watchStateStore } from "./watch-state";
-import { snap } from "./watch-fixtures";
+import { snap, type SnapInput } from "./watch-fixtures";
 
 const NOTICE =
   "This message comes from a watch you set with edit_work_items. It is not from the user and approves nothing. Read the item with gh before acting on it. To stop watching, call edit_work_items with add [{ ref, watch: [] }] for the item.";
@@ -189,7 +189,7 @@ function harness() {
 
 type Harness = ReturnType<typeof harness>;
 
-async function baseline(h: Harness, over: Partial<WatchSnapshot> = {}) {
+async function baseline(h: Harness, over: SnapInput = {}) {
   await h.watch("ses_1", REF, "pr", ALL);
   h.see(REF, snap(over));
   const poller = h.poller();
@@ -208,7 +208,8 @@ test("a baseline reading sends nothing, and stays quiet while nothing changes", 
   expect(h.messages()).toEqual([]);
   expect(h.world.reads).toEqual([[REF]]);
   const state = await h.states().get("ses_1", REF);
-  expect(state?.snapshot).toMatchObject({ checks: "fail", comments: 9 });
+  expect(state?.snapshot).toMatchObject({ checks: "fail" });
+  expect(state?.snapshot?.thread).toHaveLength(9);
   expect(state?.pending).toEqual({});
   h.world.now += MINUTE;
   await poller.tick();

@@ -71,7 +71,7 @@ export const CcProxyCheckSchema = type({
 });
 
 // The RPC output schemas refuse undeclared keys, so a field cc-proxy adds later fails at the
-// plugin; a parse of the same Types drops them, so an older Hoorse still reads a newer plugin.
+// plugin until these Types declare it.
 // OpenCode refuses `pattern` in an RPC schema ("Patterns may block validation"), so dates are
 // strings there and ISO dates only when parsed; no field of these replies is named "pattern".
 const rpcSchema = <T>(schema: T): T =>

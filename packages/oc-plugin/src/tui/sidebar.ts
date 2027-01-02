@@ -25,17 +25,6 @@ interface Usage {
   sources: UsageSource[];
   opencode?: SidebarSource | null;
 }
-function isSource(value: unknown): value is UsageSource {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    (value.id === "claude" || value.id === "opendesign" || value.id === "openkodo") &&
-    "label" in value &&
-    "windows" in value
-  );
-}
-
 /**
  * The sidebar's Usage section and the Work sections. Usage is Hoorse's usage figures (Claude pool,
  * OpenDesign, OpenKodo) from `usage.sidebar.get` and OpenCode Go's from `experimental.usage.limits`, each read
@@ -55,12 +44,10 @@ export function registerUsageSidebar(
   async function pollSidebar(location: Location) {
     try {
       const rpc = context.client.rpc(UsageSidebarRpc);
-      const answer: unknown = await rpc["usage.sidebar.get"]({}, { location });
-      const sources =
-        typeof answer === "object" && answer !== null && "sources" in answer ? answer.sources : [];
-      if (!stopped && Array.isArray(sources))
+      const { sources } = await rpc["usage.sidebar.get"]({}, { location });
+      if (!stopped)
         setUsage((draft: Usage) => {
-          draft.sources = sources.filter(isSource);
+          draft.sources = sources;
         });
     } catch {}
   }

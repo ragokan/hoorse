@@ -205,7 +205,7 @@ test('a checkout that lists worktrees gets a count row, the first three and "N m
     "  43 more",
   ]);
   for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);
-  // An older plugin's answer has no worktree fields: one row, as before.
+  // A checkout without other worktrees is one row.
   expect(draw([base])).toEqual(["Repositories in coding", "hoorse"]);
 });
 

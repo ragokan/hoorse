@@ -290,7 +290,7 @@ function checkoutRow(checkout: CheckoutState, key: string): Row {
   };
 }
 
-/** Under a checkout: "3 worktrees", the first few of them, and "N more". Nothing for an older plugin's data. */
+/** Under a checkout: "3 worktrees", the first few of them, and "N more". */
 function worktreeRows(checkout: CheckoutState, key: string, other: boolean): Row[] {
   if (!checkout.worktrees) return [];
   const rows: Row[] = [
@@ -325,7 +325,7 @@ function worktreeRows(checkout: CheckoutState, key: string, other: boolean): Row
   return rows;
 }
 
-function prRow(pr: BranchPr, key: string, title: string | undefined): Row {
+function prRow(pr: BranchPr, key: string): Row {
   // "#681 title ● 9/9": the number and title muted, the checks glyph coloured, the count muted.
   const label = checksLabel(pr.checks);
   const right: Segment[] = [];
@@ -343,7 +343,7 @@ function prRow(pr: BranchPr, key: string, title: string | undefined): Row {
     (right.length ? 1 + right.reduce((n, s) => n + displayWidth(s.text), 0) : 0);
   const left: Segment[] = [
     { text: head, tone: "muted" },
-    { text: truncate(title ?? "", Math.max(1, room)), tone: "muted" },
+    { text: truncate(pr.title ?? "", Math.max(1, room)), tone: "muted" },
   ];
   return {
     key,
@@ -385,12 +385,7 @@ function repoSection(state: WorkStateResponse | null): Section | null {
       key: "repo:changes",
       segments: counts.length ? justified(changes, counts) : changes,
     });
-    if (checkout.pr) {
-      // The PR's own title; an older answer without one falls back to the linked ref's live title.
-      rows.push(
-        prRow(checkout.pr, "repo:pr", checkout.pr.title ?? state?.links[checkout.pr.ref]?.title),
-      );
-    }
+    if (checkout.pr) rows.push(prRow(checkout.pr, "repo:pr"));
     rows.push(...worktreeRows(checkout, "repo", true));
     return { id: "repo", title: "Repository", rows };
   }
