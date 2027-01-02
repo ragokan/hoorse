@@ -73,7 +73,7 @@ Keep these Bun constraints when changing the transport:
   alone does not prove delivery.
 
 The boundaries are [native requests](../packages/server/src/opencode/connection.ts) and
-[physical sends](../packages/server/src/server/websocket/physical-socket.ts). Wire recovery and version drift
+[physical sends](../packages/server/src/server/websocket/physical-socket.ts). Wire recovery and versions
 belong to [protocol compatibility](protocol-compatibility.md).
 
 Text compression is opt-in per app:

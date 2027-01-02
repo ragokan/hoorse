@@ -38,7 +38,9 @@ window.
    maintainer accepts it.
 4. Prepare and review the [execution plan](#deployment-execution). A release that stops OpenCode gets
    one stop per machine for its native runtime, plugin and cc-proxy changes. Verify native readiness
-   before refreshing Hoorse; check mixed-version compatibility before staggering the rollout.
+   before refreshing Hoorse. An app connects only to a daemon of its own release
+   ([compatibility](docs/protocol-compatibility.md)), so a staggered rollout cuts updated apps off from
+   hosts not yet updated.
 5. Check [daemon/native readiness](#deploy-a-daemon) and the packaged clients in each phase. For
    [peer-message](docs/agent-lifecycle.md#peer-messages) changes, open both sender and receiver from
    compact rows across two projects on one host with the live checkout's plugin (it owns receipts and
@@ -250,8 +252,7 @@ its rollback.
 
 For releases with Machine, verify the four rings and Mac model name on an isolated macOS daemon
 before installing. Compare a busy process with macOS top, Memory Used with Activity Monitor, and Disk
-with the Data volume on each supported architecture. A newer app may show the update notice against
-the older daemon during a staggered rollout.
+with the Data volume on each supported architecture.
 
 ### Lessons from earlier windows
 
