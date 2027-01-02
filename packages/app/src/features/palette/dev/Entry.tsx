@@ -11,7 +11,7 @@
 // (PASTED_SESSION_ID) on studio, which the fixture's own `ses_fx_*` IDs are too short to be.
 // Build box (the fixture's second host) stays offline: History's host filter retries offline hosts as it
 // opens (`retryOnOpen`), and the fixture link would connect on a retry.
-import { host, keymap, mount, Storage } from "nsh";
+import { host, keymap, mount, signal, Storage } from "nsh";
 import { HoorseApp, runAction } from "../../../app";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { createFixtureCore, fixtureLink } from "../../../core/fixtures";
@@ -23,7 +23,7 @@ import { registerSessionFeature } from "../../session";
 import { registerShortcutsFeature } from "../../shortcuts";
 import { registerSidebarFeature } from "../../sidebar/register";
 import { registerPaletteFeature, setFolderFileSearcher } from "../index";
-import { commandCenterRegistry } from "../state";
+import { useCommandCenterActions } from "../state";
 import { fixtureFileSearcher } from "./fixture-files";
 
 export const FILES_SCENARIO_KEY = "@hoorse:dev/palette-files";
@@ -60,17 +60,24 @@ registerHistoryFeature();
 registerSidebarFeature();
 registerAddProjectFeature();
 keymap.bind(FILES_SCOPE_DEV_KEY, () => runAction("command-center.files", { source: "keyboard" }), { when: "always" });
-const selectionOwner = { sourceId: "dev-selection", token: Symbol("dev-selection") };
+const selection = signal<(typeof SELECTION_STAGES)[number] | null>(null);
 let selectionStage = 0;
 keymap.bind(
   SELECTION_STAGE_DEV_KEY,
   () => {
     const stage = SELECTION_STAGES[selectionStage++];
-    if (!stage) return;
-    commandCenterRegistry.replace({
-      owner: selectionOwner,
-      loading: stage.loading,
-      contributions: stage.titles.map((title, rank) => ({
+    if (stage) selection.set(stage);
+  },
+  { when: "always", overFocused: true },
+);
+
+function SelectionSource() {
+  useCommandCenterActions({
+    sourceId: "dev-selection",
+    enabled: () => selection() !== null,
+    loading: () => selection()?.loading === true,
+    actions: () =>
+      (selection()?.titles ?? []).map((title, rank) => ({
         id: title.toLowerCase(),
         group: "Selection",
         groupRank: -1000,
@@ -80,10 +87,9 @@ keymap.bind(
         presentation: { kind: "action", title },
         run: () => void Storage.setItem(SELECTION_RAN_KEY, title),
       })),
-    });
-  },
-  { when: "always", overFocused: true },
-);
+  });
+  return null;
+}
 
 const core = createFixtureCore();
 // The daemon's ext (the OpenCode service among it), as the app has: the session screen takes writes, and so offers
@@ -156,5 +162,9 @@ void Promise.all([read(SESSION_SCENARIO_KEY), read(PASTED_SCENARIO_KEY)]).then(a
       .createSession({ id: PASTED_SESSION_ID, location: { directory }, title: "Trace the pasted session" })
       .catch(() => undefined);
   }
-  mount(() => <HoorseApp core={core} />);
+  mount(() => (
+    <HoorseApp core={core}>
+      <SelectionSource />
+    </HoorseApp>
+  ));
 });

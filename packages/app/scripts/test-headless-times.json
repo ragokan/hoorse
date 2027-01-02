@@ -232,7 +232,6 @@
     "src/features/palette/dev/integrated.test.tsx": 24.2,
     "src/features/palette/dev/palette.test.tsx": 38.5,
     "src/features/palette/logic/folder-contributions.test.ts": 0.4,
-    "src/features/palette/logic/registry.test.ts": 0.3,
     "src/features/palette/logic/session-id.test.ts": 0.1,
     "src/features/palette/mark-all-read.test.ts": 0.6,
     "src/features/palette/palette-logic.test.ts": 0.8,
