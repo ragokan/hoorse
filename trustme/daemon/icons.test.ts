@@ -16,7 +16,7 @@ test("the icon renderer makes a deterministic 256x256 PNG on macOS", () => {
   const second = renderLucideIconPng("heart-pulse", "#38bdf8");
   expect(first.equals(second)).toBe(true);
   expect(first.length).toBeLessThan(512 * 1024);
-  expect(first.readUInt32BE(16)).toBe(256);
-  expect(first.readUInt32BE(20)).toBe(256);
+  // The header the app knows a drawn tile by (DRAWN_TILE): 256×256, 8-bit RGBA.
+  expect(first.toString("base64")).toStartWith("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAY");
   expect(lucideIconSvg("heart-pulse", "#38bdf8")).toContain('fill="#38bdf8"');
 });

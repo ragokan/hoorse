@@ -4,7 +4,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deflateSync } from "node:zlib";
 
 export type LucideNode = readonly [tag: string, attrs: Readonly<Record<string, string>>];
 
@@ -100,103 +99,32 @@ export function lucideIconSvg(name: string, color: string, size = 256): string {
   );
 }
 
-/** Straight RGBA rows from a 32-bit BGRA top-down BMP, as sips writes it (channel-icons.mjs does the same). */
-function readSipsBmp(bmp: Buffer): { width: number; height: number; rgba: Buffer } {
-  const width = bmp.readInt32LE(18);
-  const height = bmp.readInt32LE(22);
-  const masks = [54, 58, 62, 66].map((at) => bmp.readUInt32LE(at));
-  if (
-    bmp.readUInt16LE(28) !== 32 ||
-    bmp.readUInt32LE(30) !== 3 ||
-    masks.join() !== [0xff0000, 0xff00, 0xff, 0xff000000].join()
-  )
-    return readSipsBmpFallback(bmp);
-  const rows = Math.abs(height);
-  const rgba = Buffer.alloc(width * rows * 4);
-  const start = bmp.readUInt32LE(10);
-  for (let y = 0; y < rows; y++) {
-    const from = start + (height < 0 ? y : rows - 1 - y) * width * 4;
-    for (let x = 0; x < width; x++) {
-      const i = from + x * 4;
-      const o = (y * width + x) * 4;
-      rgba[o] = bmp[i + 2]!;
-      rgba[o + 1] = bmp[i + 1]!;
-      rgba[o + 2] = bmp[i]!;
-      rgba[o + 3] = bmp[i + 3]!;
-    }
-  }
-  return { width, height: rows, rgba };
-}
-
-/** sips also writes 24-bit BMP when the SVG has no opaque/transparent shape; decode that shape too. */
-function readSipsBmpFallback(bmp: Buffer): { width: number; height: number; rgba: Buffer } {
-  const width = bmp.readInt32LE(18);
-  const height = bmp.readInt32LE(22);
-  const bits = bmp.readUInt16LE(28);
-  if (bits !== 24) throw new Error(`sips wrote a ${bits}-bit BMP; expected 32 or 24`);
-  const rows = Math.abs(height);
-  const start = bmp.readUInt32LE(10);
-  const stride = Math.ceil((width * 3) / 4) * 4;
-  const rgba = Buffer.alloc(width * rows * 4);
-  for (let y = 0; y < rows; y++) {
-    const from = start + (height < 0 ? y : rows - 1 - y) * stride;
-    for (let x = 0; x < width; x++) {
-      const i = from + x * 3;
-      const o = (y * width + x) * 4;
-      rgba[o] = bmp[i + 2]!;
-      rgba[o + 1] = bmp[i + 1]!;
-      rgba[o + 2] = bmp[i]!;
-      rgba[o + 3] = 255;
-    }
-  }
-  return { width, height: rows, rgba };
-}
-
-function encodeRgbaPng(width: number, height: number, rgba: Buffer): Buffer {
-  const raw = Buffer.alloc((width * 4 + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (width * 4 + 1)] = 0;
-    rgba.copy(raw, y * (width * 4 + 1) + 1, y * width * 4, (y + 1) * width * 4);
-  }
-  const chunk = (type: string, data: Buffer) => {
-    const out = Buffer.alloc(12 + data.length);
-    out.writeUInt32BE(data.length, 0);
-    out.write(type, 4, "latin1");
-    data.copy(out, 8);
-    out.writeUInt32BE(Bun.hash.crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 6, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(raw, { level: 9 })),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
 /** Render a lucide icon on its colour as a 256×256 RGBA PNG (macOS: sips rasterizes the SVG). */
 export function renderLucideIconPng(name: string, color: string, size = 256): Buffer {
   const svg = lucideIconSvg(name, color, size);
   const work = mkdtempSync(join(tmpdir(), "trustme-icon-"));
   try {
     const input = join(work, "icon.svg");
-    const output = join(work, "icon.bmp");
+    const output = join(work, "icon.png");
     writeFileSync(input, svg);
-    const rendered = Bun.spawnSync(["sips", "-s", "format", "bmp", input, "--out", output], {
+    const rendered = Bun.spawnSync(["sips", "-s", "format", "png", input, "--out", output], {
       stdout: "ignore",
       stderr: "ignore",
     });
     if (rendered.exitCode !== 0) throw new Error(`sips exited with code ${rendered.exitCode}`);
-    const image = readSipsBmp(readFileSync(output));
-    if (image.width !== size || image.height !== size)
+    const png = readFileSync(output);
+    // The app shows the face only for a PNG with this header: IHDR's size, 8 bits per channel, RGBA.
+    const [width, height, depth, type] = [
+      png.readUInt32BE(16),
+      png.readUInt32BE(20),
+      png[24],
+      png[25],
+    ];
+    if (width !== size || height !== size || depth !== 8 || type !== 6)
       throw new Error(
-        `icon ${name} rendered at ${image.width}×${image.height}, expected ${size}×${size}`,
+        `icon ${name} rendered at ${width}×${height}, depth ${depth}, colour type ${type}; expected ${size}×${size} RGBA`,
       );
-    return encodeRgbaPng(image.width, image.height, image.rgba);
+    return png;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
