@@ -142,7 +142,7 @@ const edge = testEdge({
 test.each(["queue", "steer"])(
   "local %s sends retain explicit parent provenance",
   async (delivery) => {
-    const { ctx, context, data } = fixture();
+    const { ctx, context } = fixture();
     const delegation = await createDelegation(ctx);
     try {
       await delegation.tools
@@ -155,7 +155,6 @@ test.each(["queue", "steer"])(
         delivery,
         metadata: { opencodeImprovedInput: { type: "parent-work", kind: "parent-send" } },
       });
-      expect(data.get(`delegation/send/${prompts[0].id}`)).toEqual(prompts[0]);
     } finally {
       await delegation.close();
     }

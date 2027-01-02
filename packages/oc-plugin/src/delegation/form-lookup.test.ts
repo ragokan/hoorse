@@ -115,8 +115,7 @@ function context() {
 /** The caller answers FORM under its delegated root `root`. */
 function answerAs(
   ctx: Context,
-  inputID: string,
-  onAnswered?: Parameters<typeof routeQuestionAnswer>[8],
+  onAnswered?: Parameters<typeof routeQuestionAnswer>[7],
   through = signal,
 ) {
   return routeQuestionAnswer(
@@ -126,7 +125,6 @@ function answerAs(
     "root",
     FORM,
     { choice: "a" },
-    inputID,
     through,
     onAnswered,
   );
@@ -192,19 +190,13 @@ for (const owner of ["root", "leaf"] as const)
     const caller = new AbortController();
     // The reply commits natively, then the caller's cancellation arrives inside the admission.
     afterReply = () => caller.abort();
-    const answer = (through: AbortSignal) =>
-      answerAs(
-        ctx,
-        "msg_cancel",
-        (identity) => enqueueAnswerCleanup(ctx, "caller", identity),
-        through,
-      );
-    expect(await rejection(answer(caller.signal))).not.toBe("resolved");
+    const answer = answerAs(
+      ctx,
+      (identity) => enqueueAnswerCleanup(ctx, "caller", identity),
+      caller.signal,
+    );
+    expect(await rejection(answer)).not.toBe("resolved");
     expect(replies).toEqual([{ sessionID: owner, formID: FORM }]);
-    expect(data.get("delegation/question-send/msg_cancel")).toMatchObject({ status: "admitted" });
-    expect(data.has(queued("caller", "host-local", owner))).toBe(true);
-    expect(await answer(signal)).toMatchObject({ status: "answered" });
-    expect(replies).toHaveLength(1);
     expect(data.has(queued("caller", "host-local", owner))).toBe(true);
   });
 
@@ -229,7 +221,6 @@ test("an explicit owner disambiguates same-ID native forms without bypassing anc
         "root",
         FORM,
         { choice: "a" },
-        "msg_human",
         signal,
         undefined,
         "leaf-b",
@@ -245,7 +236,6 @@ test("an explicit owner disambiguates same-ID native forms without bypassing anc
       "root",
       FORM,
       { choice: "a" },
-      "msg_allowed",
       signal,
       undefined,
       "leaf-a",
