@@ -39,7 +39,6 @@ export function parseAgentSettings(value: unknown): AgentSettingsView | undefine
     model: value.model,
     instructions: value.instructions,
     instructionsSource: value.instructionsSource === "entry" ? "entry" : "file",
-    browser: value.browser === true,
     web: value.web === true,
     images: value.images === true,
     google: {

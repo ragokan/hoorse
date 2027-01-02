@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,41 +17,8 @@ const scopes = [
 
 let root = "";
 let googleDir = "";
-let ardiaBinary = "";
-let ardiaCalls = "";
 let googleServer: ReturnType<typeof Bun.serve>;
 let googleBase = "";
-
-const fakeArdia = (logPath: string) => `#!${process.execPath}
-import { appendFileSync } from "node:fs";
-const args = process.argv.slice(2);
-if (args[0] === "windows") process.exit(0);
-if (args[0] === "browse") process.exit(0);
-if (args[0] !== "mcp") process.exit(1);
-const log = (entry) => appendFileSync(${JSON.stringify(logPath)}, JSON.stringify(entry) + "\\n");
-let buffer = "";
-const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-for await (const chunk of process.stdin) {
-  buffer += Buffer.from(chunk).toString("utf8");
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method === "initialize") {
-        send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fake-ardia", version: "1" } } });
-      } else if (message.method === "tools/call") {
-        const input = message.params.arguments;
-        log({ tool: message.params.name, command: input.command, args: input.args });
-        const text = input.command === "open" && input.args[0] === "about:blank" ? "Opened about:blank" : input.command === "read" ? "page from ardia" : "fake ardia " + input.command;
-        send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text }] } });
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
-}
-`;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "trustme-tools-harness-"));
@@ -111,11 +78,6 @@ beforeAll(async () => {
       { mode: 0o600 },
     );
   }
-  ardiaCalls = join(root, "ardia-calls.jsonl");
-  ardiaBinary = join(root, "ardia");
-  await writeFile(ardiaBinary, fakeArdia(ardiaCalls), { mode: 0o700 });
-  await chmod(ardiaBinary, 0o700);
-  await writeFile(ardiaCalls, "");
 });
 
 afterAll(async () => {
@@ -123,20 +85,17 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-test("the isolated OpenCode fake model calls every Trustme tool, and the author gate refuses non-browser turns", async () => {
+test("the isolated OpenCode fake model calls Gmail, Calendar and messaging", async () => {
   const model = startFakeModel({
     turns: [
       { toolCalls: [{ name: "gmail_search_threads", args: { query: "is:unread" } }] },
       { toolCalls: [{ name: "calendar_list_events", args: {} }] },
-      { toolCalls: [{ name: "browser_act", args: { command: "read" } }] },
       {
         toolCalls: [
           { name: "message_agent", args: { to: "Post Sorter", text: "Hello from research" } },
         ],
       },
-      { text: "All four tools answered." },
-      { toolCalls: [{ name: "browser_act", args: { command: "read" } }] },
-      { text: "The browser was refused." },
+      { text: "All three tools answered." },
     ],
     // The target agent answers on its own model, so its turn never takes one of the sender's.
     scripts: { target: [{ text: "Message received." }] },
@@ -149,12 +108,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     plugins: [
       {
         package: plugin,
-        options: {
-          root,
-          browserPerson: "alex",
-          ardiaBinary,
-          ardiaHome: root,
-        },
+        options: { root },
       },
     ],
   });
@@ -181,7 +135,6 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
       JSON.stringify({
         agents: {
           [sender]: {
-            browser: true,
             google: { gmail: true, calendar: true },
             messageAgents: [targetDir],
           },
@@ -196,7 +149,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
 
     await service.client.session.prompt({
       sessionID: session.id,
-      text: "Search mail, list events, read the browser, message Post Sorter",
+      text: "Search mail, list events, message Post Sorter",
       metadata: { trustme: { author: "alex" } },
     });
     await service.client.experimental.session.wait({ sessionID: session.id });
@@ -204,7 +157,6 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     const context = JSON.stringify(await service.client.session.context({ sessionID: session.id }));
     expect(context).toContain("gmail:search_threads:ok");
     expect(context).toContain("calendar:list_events:ok");
-    expect(context).toContain("page from ardia");
     expect(context).toContain("Sent your message to post-sorter.");
 
     const targetContext = JSON.stringify(
@@ -214,7 +166,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     expect(targetContext).toContain("Hello from research");
     expect(targetContext).not.toContain('"trustme":{"author"');
 
-    // The target's turn runs on its own script: wait for its reply before the second session below.
+    // The target's turn runs on its own script: wait for its reply.
     let targetText = "";
     for (let attempt = 0; attempt < 200 && !targetText.includes("Message received."); attempt++) {
       await Bun.sleep(25);
@@ -223,25 +175,6 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
       );
     }
     expect(targetText).toContain("Message received.");
-
-    const ardiaCallLog = await readFile(ardiaCalls, "utf8");
-    expect(ardiaCallLog).toContain('"command":"open"');
-    expect(ardiaCallLog).toContain('"args":["about:blank"]');
-
-    // The same tools in a turn by someone other than the browser person: Ardia refuses.
-    const otherSession = await service.client.session.create({
-      location: { directory: service.directory },
-    });
-    await service.client.session.prompt({
-      sessionID: otherSession.id,
-      text: "Try the browser",
-      metadata: { trustme: { author: "sam" } },
-    });
-    await service.client.experimental.session.wait({ sessionID: otherSession.id });
-    const otherContext = JSON.stringify(
-      await service.client.session.context({ sessionID: otherSession.id }),
-    );
-    expect(otherContext).toContain("only available in turns started by the browser's owner");
   } finally {
     await service.stop();
     await model.stop();

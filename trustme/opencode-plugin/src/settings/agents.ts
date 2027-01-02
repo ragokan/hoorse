@@ -6,7 +6,6 @@ import { isRecord } from "../record";
 import type { TrustmeToolsOptions } from "./options";
 
 export interface AgentSettings {
-  browser?: boolean;
   /** `person`: whose Google account a turn no person started (an automation) uses. */
   google?: { gmail?: boolean; calendar?: boolean; person?: string };
   /** Other agents' folders this agent may message. */
@@ -55,7 +54,6 @@ export async function readAgentSettings(
   const messageAgents = strings(value.messageAgents);
   const writableFolders = strings(value.writableFolders);
   return {
-    ...(typeof value.browser === "boolean" ? { browser: value.browser } : {}),
     ...(google === undefined
       ? {}
       : {

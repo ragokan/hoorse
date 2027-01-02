@@ -4,12 +4,11 @@
 // running. Last, it pulls the agents' computers' image (computers.ts --pull).
 //
 //   bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
-//        [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID]
-//        [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run]
+//        [--cc-proxy-path BIN] [--claude-path BIN] [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run]
 //
-// What the installed files name stays when a run doesn't name it: the OpenCode, cc-proxy and claude binaries, the PATH, the
-// pool's address and the browser settings. Every other value that differs is printed before it is replaced. An OpenCode
-// older than the tested version is refused.
+// What the installed files name stays when a run doesn't name it: the OpenCode, cc-proxy and claude binaries, the PATH and
+// the pool's address. Every other value that differs is printed before it is replaced. An OpenCode older than the tested
+// version is refused.
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the instance is running).
 import { existsSync, readFileSync } from "node:fs";
@@ -83,7 +82,6 @@ export interface BootstrapOptions {
   opencode?: string;
   ccProxyPath?: string;
   claudePath?: string;
-  browserPerson?: string;
   poolKeySource: string;
   restart: boolean;
   dryRun: boolean;
@@ -98,7 +96,7 @@ export interface BootstrapResult {
 }
 
 const USAGE =
-  "usage: bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN] [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run]";
+  "usage: bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN] [--cc-proxy-path BIN] [--claude-path BIN] [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run]";
 
 export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptions {
   const args = new Args(argv, {
@@ -109,7 +107,6 @@ export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptio
       "opencode",
       "cc-proxy-path",
       "claude-path",
-      "browser-person",
       "pool-key-source",
       "from",
     ],
@@ -131,7 +128,6 @@ export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptio
     opencode: named("opencode"),
     ccProxyPath: named("cc-proxy-path"),
     claudePath: named("claude-path"),
-    browserPerson: args.get("browser-person"),
     poolKeySource: resolve(
       expandHome(args.get("pool-key-source", join(home, ".cc-proxy/secrets/remote-key"))!),
     ),
@@ -201,24 +197,6 @@ function installedFiles(options: BootstrapOptions, generator: InstanceGenerator)
   return readInstalled(plist, join(paths.ccProxyRoot, "config.json"));
 }
 
-/**
- * The browser settings of the installed opencode.json's Trustme plugin. A run that doesn't name them keeps them: without
- * one, no agent could use the browser any more.
- */
-function installedBrowser(paths: InstancePaths): Record<string, string> {
-  const config = readJsonFile(join(paths.configDir, "opencode.json"));
-  const plugins = isRecord(config) && Array.isArray(config.plugins) ? config.plugins : [];
-  const kept: Record<string, string> = {};
-  for (const plugin of plugins) {
-    const options = isRecord(plugin) && isRecord(plugin.options) ? plugin.options : {};
-    for (const name of ["browserPerson", "ardiaHome", "ardiaBinary"]) {
-      const value = options[name];
-      if (typeof value === "string" && value) kept[name] = value;
-    }
-  }
-  return kept;
-}
-
 export function instanceOptionsFrom(
   options: BootstrapOptions,
   generator: InstanceGenerator,
@@ -236,8 +214,6 @@ export function instanceOptionsFrom(
     ...(installed.poolUrl ? { poolUrl: installed.poolUrl } : {}),
     ...(ccProxyPath ? { ccProxyPath } : {}),
     ...(claudePath ? { claudePath } : {}),
-    ...installedBrowser(generator.instancePaths(options.root)),
-    ...(options.browserPerson === undefined ? {} : { browserPerson: options.browserPerson }),
     ...providerOptions(generator, options.root),
   };
 }

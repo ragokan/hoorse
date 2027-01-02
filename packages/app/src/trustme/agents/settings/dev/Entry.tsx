@@ -53,7 +53,7 @@ function start(scenario: string): void {
     { id: "sam", name: "Sam", avatar: avatar("#0f766e", "S") },
     { id: "robin", name: "Robin", avatar: avatar("#b45309", "R") },
   ];
-  const base = { archived: false, model: "claude-agent/claude-sonnet-5-6#high", instructionsSource: "file" as const, browser: false, web: true, images: true, google: { gmail: false, calendar: false }, messageAgents: [] as string[] };
+  const base = { archived: false, model: "claude-agent/claude-sonnet-5-6#high", instructionsSource: "file" as const, web: true, images: true, google: { gmail: false, calendar: false }, messageAgents: [] as string[] };
   const rows: Row[] = [
     {
       directory: FOLDERS.harbor,
@@ -119,7 +119,6 @@ function start(scenario: string): void {
         if (typeof input?.name === "string") row.name = input.name;
         if (typeof input?.model === "string") row.settings.model = input.model;
         if (typeof input?.instructions === "string") row.settings.instructions = input.instructions;
-        if (typeof input?.browser === "boolean") row.settings.browser = input.browser;
         if (typeof input?.web === "boolean") row.settings.web = input.web;
         if (typeof input?.images === "boolean") row.settings.images = input.images;
         if (Array.isArray(input?.messageAgents)) row.settings.messageAgents = input.messageAgents;

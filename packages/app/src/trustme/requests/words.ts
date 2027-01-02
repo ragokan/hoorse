@@ -50,7 +50,6 @@ const STEPS: Record<string, Step> = {
   web_websearch: WEB_SEARCH,
   webfetch: WEB_PAGE,
   web_webfetch: WEB_PAGE,
-  browser_act: ["Using the browser", "Used the browser"],
   question: ["Asking you something", "Asked you something"],
   todowrite: ["Planning the steps", "Planned the steps"],
   generate_image: PICTURE,
@@ -117,7 +116,6 @@ const ASKS: Record<string, string> = {
   external_directory: "Use a folder that isn’t its own?",
   webfetch: "Open a web page?",
   websearch: "Search the web?",
-  browser_act: "Do this in the browser?",
 };
 
 /** The question for a request no design was made for: OpenCode's own tools by what they do, any other by the name it has. */

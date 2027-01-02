@@ -19,7 +19,6 @@ import { dayOf } from "./src/date";
 
 /** Every tool the plugin's settings/index.ts registers. */
 const DIRECT = [
-  "browser_act",
   "calendar_create_event",
   "calendar_list_calendars",
   "calendar_list_events",

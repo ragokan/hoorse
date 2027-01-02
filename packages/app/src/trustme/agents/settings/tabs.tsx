@@ -46,7 +46,7 @@ function ToggleRow(props: { label: string; hint: string; checked: boolean; onCha
   );
 }
 
-/** Gmail, Calendar (and whose account automations use), the web, pictures, the browser, and which agents this one may message. */
+/** Gmail, Calendar (and whose account automations use), the web, pictures, and which agents this one may message. */
 export function ToolsTab(props: { host: HostStore; settings: AgentSettingsView; draft: SettingsDraft }) {
   const peopleStore = trustmePeople(props.host);
   const agents = trustmeAgents(props.host);
@@ -87,13 +87,6 @@ export function ToolsTab(props: { host: HostStore; settings: AgentSettingsView; 
         onChange={(value) => props.draft.images.set(value)}
         testID="trustme-settings-images"
       />
-      <ToggleRow
-        label="Browser"
-        hint="Uses the signed-in browser. It only works when the person whose browser it is asks."
-        checked={props.draft.browser()}
-        onChange={(value) => props.draft.browser.set(value)}
-        testID="trustme-settings-browser"
-      />
       <View class="gap-1" testID="trustme-settings-message">
         <UiText size="base" weight="medium">
           May message
@@ -130,7 +123,6 @@ export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettin
     ["Calendar", on(props.settings.google.calendar)],
     ["Web", on(props.settings.web)],
     ["Images", on(props.settings.images)],
-    ["Browser", on(props.settings.browser)],
     ...(props.settings.google.person ? [["Schedules use the Google account of", person(props.settings.google.person) ?? "Someone"]] : []),
   ];
   return (

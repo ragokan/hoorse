@@ -82,12 +82,6 @@ export interface InstanceOptions {
   poolUrl?: string;
   ccProxyPath?: string;
   claudePath?: string;
-  /** Person id of the browser's owner; Ardia tools run only in turns by this person. */
-  browserPerson?: string;
-  /** The ardia command; the plugin defaults it to <ardiaHome>/.local/bin/ardia. */
-  ardiaBinary?: string;
-  /** The login home Ardia children use as HOME. */
-  ardiaHome?: string;
   /** Default model for OpenCode's generate_image tool (default aigateway/mai-image-2.7). */
   imageModel?: string;
   /** The image provider settings from host config; absent leaves image generation unwired. */
@@ -157,9 +151,6 @@ export function openCodeConfig(options: InstanceOptions) {
   const pluginOptions: Record<string, unknown> = { root: options.root };
   // The plugin hides every other provider's image models (Gemini AI's Google catalog has some), so edits stay on the gateway.
   if (provider) pluginOptions.imageProvider = IMAGE_PROVIDER_ID;
-  if (options.browserPerson) pluginOptions.browserPerson = options.browserPerson;
-  if (options.ardiaBinary) pluginOptions.ardiaBinary = options.ardiaBinary;
-  if (options.ardiaHome) pluginOptions.ardiaHome = options.ardiaHome;
   return {
     websearch: { provider: "exa" },
     // OpenCode adds these after every Agent's own rules, and the last match wins: only what no agent may ever use.

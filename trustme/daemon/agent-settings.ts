@@ -66,7 +66,6 @@ interface Entry {
   model: string;
   instructions: string;
   permissions: Rule[];
-  browser: boolean;
   /** Read from `permissions`, which stay the source of truth. */
   web: boolean;
   images: boolean;
@@ -148,7 +147,6 @@ export class AgentSettings {
     const permissions: Rule[] = Array.isArray(raw.permissions)
       ? raw.permissions
       : defaultPermissions({
-          browser: false,
           google: { gmail: false, calendar: false },
           messageAgents: [],
           web: true,
@@ -161,7 +159,6 @@ export class AgentSettings {
       instructions: typeof raw.instructions === "string" ? raw.instructions : "",
       permissions,
       ...webAndImages(permissions),
-      browser: raw.browser === true,
       google: {
         gmail: google.gmail === true,
         calendar: google.calendar === true,
@@ -182,7 +179,6 @@ export class AgentSettings {
         model: entry.model,
         instructions: entry.instructions,
         permissions: entry.permissions,
-        browser: entry.browser,
         google: entry.google,
         messageAgents: entry.messageAgents,
         ...(entry.appearance ? { appearance: entry.appearance } : {}),
@@ -214,7 +210,6 @@ export class AgentSettings {
       model: entry.model,
       instructions: source === "entry" ? entry.instructions : this.fileInstructions(directory),
       instructionsSource: source,
-      browser: entry.browser,
       web: entry.web,
       images: entry.images,
       google: entry.google,
@@ -304,7 +299,6 @@ export class AgentSettings {
     const ids = new Set(known.map((entry) => record(entry)?.id));
     const { id, path } = claimFolder(this.agentsDir, name, (slug) => ids.has(slug));
     const reach: AgentReach = {
-      browser: false,
       google: { gmail: false, calendar: false },
       messageAgents: [],
       web: true,
@@ -373,7 +367,6 @@ export class AgentSettings {
     const reach = parseReach(
       value,
       {
-        browser: entry.browser,
         google: entry.google,
         messageAgents: entry.messageAgents,
         web: entry.web,
@@ -502,7 +495,6 @@ export class AgentSettings {
         const entry = this.entryOf(other, agents);
         if (!entry.messageAgents.includes(directory)) continue;
         const reach: AgentReach = {
-          browser: entry.browser,
           google: entry.google,
           web: entry.web,
           images: entry.images,

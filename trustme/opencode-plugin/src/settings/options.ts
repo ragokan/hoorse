@@ -6,12 +6,6 @@ import { join } from "node:path";
 export interface TrustmeToolsOptions {
   /** The Trustme instance root, e.g. ~/.trustme. */
   root?: string;
-  /** Person id of the browser's owner; Ardia tools run only in turns by this person. */
-  browserPerson?: string;
-  /** The ardia command (default: <ardiaHome>/.local/bin/ardia). */
-  ardiaBinary?: string;
-  /** The owner's login home, passed to ardia children as HOME. */
-  ardiaHome?: string;
   /** agents.json (default: <root>/daemon/agents.json). */
   agentsFile?: string;
   /** trustme-agents.json (default: $OPENCODE_CONFIG_DIR/trustme-agents.json). */
@@ -41,10 +35,6 @@ const nonEmpty = (value: unknown): string | undefined =>
 
 export function parseOptions(raw: Readonly<Record<string, unknown>>): TrustmeToolsOptions {
   const root = nonEmpty(raw.root);
-  const ardiaHome = nonEmpty(raw.ardiaHome);
-  const ardiaBinary =
-    nonEmpty(raw.ardiaBinary) ??
-    (ardiaHome === undefined ? undefined : join(ardiaHome, ".local", "bin", "ardia"));
   const configDir = nonEmpty(process.env.OPENCODE_CONFIG_DIR);
   const settingsFile =
     nonEmpty(raw.settingsFile) ??
@@ -54,16 +44,12 @@ export function parseOptions(raw: Readonly<Record<string, unknown>>): TrustmeToo
     (root === undefined ? undefined : join(root, "daemon", "agents.json"));
   const googleDir =
     nonEmpty(raw.googleDir) ?? (root === undefined ? undefined : join(root, "google"));
-  const browserPerson = nonEmpty(raw.browserPerson);
   const imageProvider = nonEmpty(raw.imageProvider);
   const memoryQuietMs =
     typeof raw.memoryQuietMs === "number" && raw.memoryQuietMs >= 0 ? raw.memoryQuietMs : undefined;
   const sandbox = parseSandbox(raw, root);
   return {
     ...(root === undefined ? {} : { root }),
-    ...(browserPerson === undefined ? {} : { browserPerson }),
-    ...(ardiaBinary === undefined ? {} : { ardiaBinary }),
-    ...(ardiaHome === undefined ? {} : { ardiaHome }),
     ...(agentsFile === undefined ? {} : { agentsFile }),
     ...(settingsFile === undefined ? {} : { settingsFile }),
     ...(googleDir === undefined ? {} : { googleDir }),

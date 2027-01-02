@@ -79,7 +79,6 @@ export function parseImage(value: unknown): string {
 }
 
 export interface ReachInput {
-  browser?: unknown;
   web?: unknown;
   images?: unknown;
   google?: unknown;
@@ -93,11 +92,6 @@ export function parseReach(
   knownPeople: ReadonlySet<string>,
   messageable: (directory: string) => boolean,
 ): AgentReach {
-  let browser = current.browser;
-  if (input.browser !== undefined) {
-    if (typeof input.browser !== "boolean") throw new AgentError("browser must be true or false");
-    browser = input.browser;
-  }
   let web = current.web;
   if (input.web !== undefined) {
     if (typeof input.web !== "boolean") throw new AgentError("web must be true or false");
@@ -139,5 +133,5 @@ export function parseReach(
       throw new AgentError("messageAgents names an agent you can't reach");
     messageAgents = unique;
   }
-  return { browser, google, messageAgents, web, images };
+  return { google, messageAgents, web, images };
 }

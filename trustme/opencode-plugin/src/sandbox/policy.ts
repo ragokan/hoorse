@@ -2,7 +2,7 @@
 // call, so the shell hook, the tool hook and the tests share them.
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { protectedPath } from "../ardia/files";
+import { protectedPath } from "../files/paths";
 
 const AGENT_ID = /^[a-z0-9-]{1,48}$/;
 
