@@ -7,7 +7,6 @@ import { daemonRestartCommand } from "./restart.js";
 import { runSetPasswordCommand } from "./set-password.js";
 import { daemonConfigCommand } from "./config.js";
 import { withOutput } from "../../output/index.js";
-import { addJsonOption, addLocalDaemonOptions } from "../../utils/command-options.js";
 
 export function createDaemonCommand(): Command {
   const daemon = new Command("daemon").description("Manage the Hoorse daemon");
@@ -21,10 +20,9 @@ export function createDaemonCommand(): Command {
     daemonServiceCommand(),
   ])
     daemon.addCommand(command);
-  addJsonOption(
-    addLocalDaemonOptions(
-      daemon.command("set-password").description("Save a hashed daemon password (local operation)"),
-    ),
-  ).action(withOutput(runSetPasswordCommand));
+  daemon
+    .command("set-password")
+    .description("Save a hashed daemon password (local operation)")
+    .action(withOutput(runSetPasswordCommand));
   return daemon;
 }

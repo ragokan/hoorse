@@ -5,7 +5,7 @@ import { withGlobalOptions } from "../utils/command-options.js";
 
 export interface CommandOptions extends Partial<OutputOptions> {
   daemonTarget: import("../utils/daemon-target.js").DaemonTarget;
-  /** The identity the program runs as (`commandIdentity`). */
+  /** The identity the program runs as (`createCli`). */
   identity: import("@hoorse/server/daemon-control").CliIdentity;
   home?: string;
   host?: string;

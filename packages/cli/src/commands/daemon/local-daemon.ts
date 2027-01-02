@@ -4,7 +4,6 @@ import {
   startDaemonInstance,
   type CliIdentity,
 } from "@hoorse/server/daemon-control";
-import { commandIdentity } from "../../utils/command-options.js";
 import { readPersistedConfig, resolveConfigFromPersisted } from "@hoorse/server/configuration";
 import { daemonLaunchCommand } from "@hoorse/server/runtime";
 
@@ -30,7 +29,7 @@ export function describeListening(input: {
 
 export async function launchLocalDaemon(options: {
   home: string;
-  /** The identity the CLI runs as (`commandIdentity`). */
+  /** The identity the CLI runs as (`createCli`). */
   identity: CliIdentity;
   timeoutMs?: number;
   foreground?: boolean;
@@ -82,7 +81,7 @@ export function rejectRemovedLaunchFlags(command: Command): Command {
   for (const flag of Object.keys(REMOVED_LAUNCH_FLAGS))
     command.addOption(new Option(flag).hideHelp());
   command.hook("preAction", () => {
-    const cli = commandIdentity(command).name;
+    const cli: string = command.optsWithGlobals().identity.name;
     for (const [flag, configPath] of Object.entries(REMOVED_LAUNCH_FLAGS)) {
       const name = new Option(flag).attributeName();
       if (command.getOptionValueSource(name) !== "cli") continue;

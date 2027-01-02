@@ -12,13 +12,12 @@ import {
 import { readPersistedConfig, resolveConfigFromPersisted } from "@hoorse/server/configuration";
 import { connectToDaemon, buildDaemonConnectionCommandError } from "../../utils/client.js";
 import { withOutput, toCommandError, type CommandOptions } from "../../output/index.js";
-import { addJsonAndDaemonHomeOptions } from "../../utils/command-options.js";
 import type { DaemonTarget } from "../../utils/daemon-target.js";
 
 export function daemonStatusCommand(): Command {
-  return addJsonAndDaemonHomeOptions(
-    new Command("status").description("Observe the selected daemon and its published endpoint"),
-  ).action(withOutput(runStatusCommand));
+  return new Command("status")
+    .description("Observe the selected daemon and its published endpoint")
+    .action(withOutput(runStatusCommand));
 }
 
 async function runStatusCommand(options: CommandOptions, _command: Command) {

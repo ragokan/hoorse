@@ -7,7 +7,8 @@ async function parseHome(argv: string[]): Promise<string | undefined> {
   let receivedHome: string | undefined;
 
   program.commands
-    .find((command) => command.name() === "status")!
+    .find((command) => command.name() === "daemon")!
+    .commands.find((command) => command.name() === "status")!
     .action(
       withGlobalOptions((options: { home?: string }) => {
         receivedHome = options.home;
@@ -20,16 +21,20 @@ async function parseHome(argv: string[]): Promise<string | undefined> {
 
 describe("global command options", () => {
   it("passes a home declared before the command to its handler", async () => {
-    await expect(parseHome(["--home", "/tmp/global", "status"])).resolves.toBe("/tmp/global");
+    await expect(parseHome(["--home", "/tmp/global", "daemon", "status"])).resolves.toBe(
+      "/tmp/global",
+    );
   });
 
   it("preserves the command-local home position", async () => {
-    await expect(parseHome(["status", "--home", "/tmp/local"])).resolves.toBe("/tmp/local");
+    await expect(parseHome(["daemon", "status", "--json", "--home", "/tmp/local"])).resolves.toBe(
+      "/tmp/local",
+    );
   });
 
   it("rejects conflicting parent and command selectors", async () => {
     await expect(
-      parseHome(["--home", "/tmp/first", "status", "--home", "/tmp/last"]),
+      parseHome(["--home", "/tmp/first", "daemon", "status", "--home", "/tmp/last"]),
     ).rejects.toMatchObject({
       code: "TARGET_AMBIGUOUS",
       message: "Conflicting duplicate --home selectors.",

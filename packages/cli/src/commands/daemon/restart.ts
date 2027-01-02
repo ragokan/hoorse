@@ -8,7 +8,6 @@ import {
 
 import { connectToDaemon } from "../../utils/client.js";
 import { withOutput, type CommandOptions } from "../../output/index.js";
-import { addJsonAndDaemonHomeOptions } from "../../utils/command-options.js";
 import { describeDaemonTarget } from "../../utils/daemon-target.js";
 import { parseTimeoutMs, rejectRemovedLaunchFlags } from "./local-daemon.js";
 
@@ -17,9 +16,7 @@ import { parseTimeoutMs, rejectRemovedLaunchFlags } from "./local-daemon.js";
 const RELAUNCH_GRACE_MS = 15_000;
 
 export function daemonRestartCommand(): Command {
-  return rejectRemovedLaunchFlags(
-    addJsonAndDaemonHomeOptions(new Command("restart").description("Restart the selected daemon")),
-  )
+  return rejectRemovedLaunchFlags(new Command("restart").description("Restart the selected daemon"))
     .option("--timeout <seconds>", "Replacement readiness deadline (default: 600)")
     .action(withOutput(runRestartCommand));
 }

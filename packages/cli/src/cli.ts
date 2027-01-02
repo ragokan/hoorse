@@ -4,7 +4,7 @@ import { startCommand as daemonStartCommand } from "./commands/daemon/start.js";
 import { daemonStatusCommand } from "./commands/daemon/status.js";
 import { daemonRestartCommand } from "./commands/daemon/restart.js";
 import { cliIdentity, type CliIdentity } from "@hoorse/server/daemon-control";
-import { addDaemonHomeOption, setProgramIdentity } from "./utils/command-options.js";
+import { defaultHome } from "./utils/daemon-target.js";
 import { resolveCliVersion } from "./version.js";
 
 const VERSION = resolveCliVersion();
@@ -35,10 +35,23 @@ function guardBeta(program: Command, identity: CliIdentity): void {
   });
 }
 
+/** Accepts `--home` given twice only when both name the same home. */
+function sameHome(value: string, previous: string | undefined): string {
+  if (previous !== undefined && previous !== value)
+    throw { code: "TARGET_AMBIGUOUS", message: "Conflicting duplicate --home selectors." };
+  return value;
+}
+
+/** A command's help lists the global options it takes. */
+function listGlobalOptions(command: Command): void {
+  command.configureHelp({ showGlobalOptions: true });
+  command.commands.forEach(listGlobalOptions);
+}
+
 /**
  * The CLI as the binary it runs from: `cliIdentity` reads it from the executable. An in-process
- * test passes the identity it plays. Every command reads the identity from here
- * (`commandIdentity`), never from the process.
+ * test passes the identity it plays. Every command reads it with its global options, never from
+ * the process.
  */
 export function createCli(options: { identity?: CliIdentity } = {}): Command {
   const identity = options.identity ?? cliIdentity();
@@ -48,52 +61,18 @@ export function createCli(options: { identity?: CliIdentity } = {}): Command {
     .name(identity.name)
     .description("Hoorse CLI - manage the daemon")
     .version(VERSION, "-v, --version", "output the version number")
-    // Global output options
     .option("-o, --format <format>", "output format: table, json", "table")
     .option("--json", "output in JSON format (alias for --format json)")
-    .option("--no-color", "disable colored output");
-  addDaemonHomeOption(program);
+    .option("--no-color", "disable colored output")
+    .option("--home <path>", `Local daemon home (default: ${defaultHome(identity)})`, sameHome)
+    // Top-level local daemon shortcuts
+    .addCommand(daemonStartCommand())
+    .addCommand(daemonStatusCommand())
+    .addCommand(daemonRestartCommand())
+    .addCommand(createDaemonCommand());
 
-  // Top-level local daemon shortcuts
-  program.addCommand(daemonStartCommand());
-
-  program.addCommand(daemonStatusCommand());
-  program.addCommand(daemonRestartCommand());
-
-  // Daemon commands
-  program.addCommand(createDaemonCommand());
-
-  // Stop root parsing at the command. Keep global options available after a command.
-  program.enablePositionalOptions();
-  for (const command of program.commands) {
-    for (const option of program.options) {
-      if (option.long === "--version") continue;
-      if (!command.options.some((local) => local.long === option.long)) command.addOption(option);
-      if (option.long === "--home") continue;
-      command.on(`option:${option.name()}`, () => {
-        const key = option.attributeName();
-        program.setOptionValueWithSource(key, command.opts()[key], "cli");
-      });
-    }
-    command.version(VERSION, "-v, --version", "output the version number");
-  }
-
-  const enforceSelectorDuplicates = (command: Command) => {
-    for (const option of command.options) {
-      if (option.long !== "--home") continue;
-      option.argParser((value: string, previous: string | undefined) => {
-        if (previous !== undefined && previous !== value)
-          throw {
-            code: "TARGET_AMBIGUOUS",
-            message: `Conflicting duplicate ${option.long} selectors.`,
-          };
-        return value;
-      });
-    }
-    command.commands.forEach(enforceSelectorDuplicates);
-  };
-  enforceSelectorDuplicates(program);
-  setProgramIdentity(program, identity);
+  program.setOptionValue("identity", identity);
+  program.commands.forEach(listGlobalOptions);
   if (identity.channel === "beta") guardBeta(program, identity);
   return program;
 }

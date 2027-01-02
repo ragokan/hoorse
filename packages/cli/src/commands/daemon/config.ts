@@ -1,4 +1,3 @@
-import { addLocalDaemonOptions } from "../../utils/command-options.js";
 import { Command } from "commander";
 import { readDaemonInstance } from "@hoorse/server/daemon-control";
 import {
@@ -67,7 +66,7 @@ export function daemonConfigCommand(): Command {
   const config = new Command("config").description(
     "Read or edit persistent local configuration (local operation)",
   );
-  addLocalDaemonOptions(config.command("get [path]")).action(
+  config.command("get [path]").action(
     withOutput(async (field: string | undefined, options: CommandOptions, _command: Command) => {
       const persisted = readPersistedConfig(options.daemonTarget.home);
       const value = field ? getPersistedConfigValue(persisted, field) : persisted;
@@ -82,7 +81,8 @@ export function daemonConfigCommand(): Command {
       });
     }),
   );
-  addLocalDaemonOptions(config.command("set <path> <value>"))
+  config
+    .command("set <path> <value>")
     .option("--string", "Interpret value literally as a string")
     .action(
       withOutput(async (field: string, raw: string, options: CommandOptions, _command: Command) => {
@@ -98,7 +98,7 @@ export function daemonConfigCommand(): Command {
         return applySaved(options.daemonTarget.home, options);
       }),
     );
-  addLocalDaemonOptions(config.command("unset <path>")).action(
+  config.command("unset <path>").action(
     withOutput(async (field: string, options: CommandOptions, _command: Command) => {
       editPersistedConfig(options.daemonTarget.home, field, { unset: true });
       return applySaved(options.daemonTarget.home, options);

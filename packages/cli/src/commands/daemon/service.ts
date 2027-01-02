@@ -45,9 +45,8 @@ export function renderDaemonService(options: DaemonServiceOptions): string {
 
 export function daemonServiceCommand(): Command {
   return new Command("service")
-    .description("Print a launchd agent (does not install or start it)")
+    .description("Print a launchd agent for --home <path> (does not install or start it)")
     .requiredOption("--binary <path>", "Absolute installed Hoorse binary path")
-    .option("--home <path>", "Absolute daemon home (required)")
     .option("--path <path>", "PATH for daemon subprocesses", process.env.PATH ?? "/usr/bin:/bin")
     .action((_options: unknown, command: Command) => {
       const options = command.optsWithGlobals<DaemonServiceOptions>();
