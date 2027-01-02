@@ -353,32 +353,22 @@ export function automationMarker(message: UserMessage | SyntheticMessage) {
   return { label, compact: owned };
 }
 
-const PEER_SOURCE = "opencode-improved.peer";
-
-/**
- * Who sent a pending input, when it was another agent and not the user: another chat's title, or the parent
- * of a subagent (`subagent_send`). Undefined for the user's prompts and the system's notes.
- */
-export function inboxSender(item: InboxItem): string | undefined {
-  if (item.type === "synthetic")
-    return item.payload.metadata?.source === PEER_SOURCE ? item.payload.description || "another chat" : undefined;
-  if (item.type !== "user") return;
-  const input = item.payload.metadata?.opencodeImprovedInput as { type?: unknown } | undefined;
-  return input?.type === "parent-work" ? "the parent agent" : undefined;
+/** The session that sent a prompt, when OpenCode's cross-session tool did (`metadata.sessionOrigin`) and not the user. */
+export function sessionOrigin(metadata: Record<string, unknown> | undefined): string | undefined {
+  const id = (metadata?.sessionOrigin as { sessionID?: unknown } | undefined)?.sessionID;
+  return typeof id === "string" ? id : undefined;
 }
 
-function peerMarker(message: SyntheticMessage): ChatRow | undefined {
-  const { source, fromSessionID, preview } = message.metadata ?? {};
-  if (source !== PEER_SOURCE || typeof fromSessionID !== "string") return;
-  return {
-    key: message.id,
-    messageID: message.id,
-    kind: "peer_message",
-    props: {
-      sender: { id: fromSessionID, title: message.description },
-      text: typeof preview === "string" ? preview : "",
-    },
-  };
+/**
+ * Who sent a pending input, when it was another agent and not the user: another chat (its title, as `titleOf` knows it),
+ * or the parent of a subagent (`subagent_send`). Undefined for the user's prompts and the system's notes.
+ */
+export function inboxSender(item: InboxItem, titleOf?: (sessionID: string) => string | undefined): string | undefined {
+  if (item.type !== "user") return;
+  const origin = sessionOrigin(item.payload.metadata);
+  if (origin) return titleOf?.(origin) || "another chat";
+  const input = item.payload.metadata?.opencodeImprovedInput as { type?: unknown } | undefined;
+  return input?.type === "parent-work" ? "the parent agent" : undefined;
 }
 
 /** A stored file's size: of the bytes it carries, or as its ref says. */
@@ -390,7 +380,7 @@ function storedSize({ data, bytes }: MessageFile): number {
 function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
   const rows: ChatRow[] = [];
   if (message.type === "synthetic" && !isAutomationWake(message)) {
-    const marker = peerMarker(message) ?? subagentMarker(message) ?? shellMarker(message) ?? mediaMarker(message);
+    const marker = subagentMarker(message) ?? shellMarker(message) ?? mediaMarker(message);
     return marker ? [marker] : [];
   }
   if (message.type === "compaction") {
@@ -405,6 +395,9 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
     return rows;
   }
   if (message.type === "user" || message.type === "synthetic") {
+    // Another chat's message is no prompt of the user's: it reads as an agent's row.
+    const origin = sessionOrigin(message.metadata);
+    if (origin) return [{ key: message.id, messageID: message.id, kind: "peer_message", props: { sender: { id: origin }, text: message.text } }];
     const automation = automationMarker(message);
     const files = message.type === "user" ? message.files : undefined;
     if (automation?.compact) return [notice(message.id, message.id, "info", automation.label)];

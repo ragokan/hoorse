@@ -50,15 +50,16 @@ describe("agent message row model", () => {
     expect(build("permission-required", "Allow psql?", "Allow psql?").body).toBe("Allow psql?");
   });
 
-  test("a peer message is one line with no badge and nothing to open", () => {
+  test("another chat's message reads as a message: no badge, all of a short one, and a long one opens", () => {
     expect(build("peer-message", "  Ready when you are\nsecond line  ")).toEqual({
       badge: null,
-      body: "Ready when you are",
+      body: "  Ready when you are\nsecond line  ",
       preview: "Ready when you are",
-      inlineText: "Ready when you are",
-      lineCount: 1,
+      inlineText: "Ready when you are\nsecond line",
+      lineCount: 2,
       collapsible: false,
     });
+    expect(build("peer-message", "one\ntwo\nthree")).toMatchObject({ inlineText: "one", lineCount: 3, collapsible: true });
   });
 
   test("a short body shows whole in the row, a longer one shows its first line and opens; Markdown syntax is dropped from the row text only", () => {

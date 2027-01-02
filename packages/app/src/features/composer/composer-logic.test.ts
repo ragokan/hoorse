@@ -1,8 +1,9 @@
 // Merged into this file from several smaller test files; each former file keeps its tests under its own describe.
 // Run: nsh test src/features/composer/composer-logic.test.ts
 import { beforeEach, describe, expect, test } from "nsh/test";
-import type { HostStore } from "../../core";
+import type { HostStore, MessageInfo } from "../../core";
 import { createCompletions } from "./completions";
+import { sentMessageTexts } from "./logic/queue";
 import { forgetHashPicks, hashPicksOf, HASH_RESOLVE_WAIT_MS, linkHashRefs, moveHashPicks, pickHash } from "./hash-links";
 import { hashMentions, insertHashLinks } from "./logic/hash-mention";
 import { attachComposerEditor, insertComposerCommand, withInsertedCommand } from "./insert-command";
@@ -150,6 +151,13 @@ describe("completions-state.test", () => {
     expect(completions.open()).toBe(true);
     expect(completions.needsProject()).toBe(false);
     expect(completions.loading()).toBe(true);
+  });
+});
+
+describe("queue.test", () => {
+  test("recall offers the user's own prompts, never another chat's message", () => {
+    const sent = (id: string, text: string, metadata?: Record<string, unknown>) => ({ id, type: "user", text, metadata, time: { created: 1 } }) as unknown as MessageInfo;
+    expect(sentMessageTexts([sent("msg_1", "Mine"), sent("msg_2", "Theirs", { sessionOrigin: { sessionID: "ses_other" } })])).toEqual(["Mine"]);
   });
 });
 
