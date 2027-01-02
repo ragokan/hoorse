@@ -89,7 +89,6 @@
     "src/accounts/claude/catalog.test.ts": 679,
     "src/runtime/activation.test.ts": 672,
     "src/media/upstream.test.ts": 568,
-    "src/golden/golden.test.ts": 563,
     "src/work/graphql.test.ts": 508,
     "src/delegation/lifecycle.test.ts": 417,
     "src/runtime/own-service-health.test.ts": 414,

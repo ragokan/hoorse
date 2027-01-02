@@ -40,8 +40,7 @@ from config, accounts or the model catalog, where the schema also keeps secrets 
 Runtime code imports the validators from `#aot/…` and `ArkErrors` from `arktype/runtime`, so the plugin
 never loads ArkType's parser. Run `bun install` after a checkout that changes a schema, before
 OpenCode loads the checkout. `arktype.config.ts` must stay identical to
-cc-proxy's, whose pool loads in the same process. `src/golden/` holds the outcomes the
-hand-written parsers returned; a validator change that alters one fails `golden.test.ts`.
+cc-proxy's, whose pool loads in the same process.
 `.allows()` skips morphs, and with undeclared keys deleted ArkType 3.0.4 turns a narrow written
 after an object's keys into one, in that object and in every Type holding it, whatever the holder
 declares. A narrowed object read through `.allows()` declares its own `"+": "ignore"`; a narrow on

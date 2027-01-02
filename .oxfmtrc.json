@@ -15,7 +15,6 @@
     "**/*.gen.ts",
     "**/*.gen.tsx",
     "packages/app/**",
-    "packages/oc-plugin/aot/**",
-    "packages/oc-plugin/src/golden/data/*.json"
+    "packages/oc-plugin/aot/**"
   ]
 }
