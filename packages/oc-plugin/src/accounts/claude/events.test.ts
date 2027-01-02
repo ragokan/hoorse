@@ -666,7 +666,7 @@ test("an unreachable proxy's retry backoff does not keep an otherwise-idle proce
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const url = probe.url.origin;
   await probe.stop(true);
-  const child = Bun.spawn(
+  await using child = Bun.spawn(
     [
       process.execPath,
       "--eval",
@@ -683,14 +683,10 @@ test("an unreachable proxy's retry backoff does not keep an otherwise-idle proce
       stderr: "pipe",
     },
   );
-  try {
-    const outcome = await Promise.race([
-      child.exited,
-      Bun.sleep(3000).then(() => "still_alive" as const),
-    ]);
-    expect(outcome).toBe(0);
-    expect(await new Response(child.stdout).text()).toContain("subscribed\n");
-  } finally {
-    child.kill();
-  }
+  const outcome = await Promise.race([
+    child.exited,
+    Bun.sleep(3000).then(() => "still_alive" as const),
+  ]);
+  expect(outcome).toBe(0);
+  expect(await new Response(child.stdout).text()).toContain("subscribed\n");
 });
