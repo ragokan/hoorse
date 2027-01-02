@@ -246,7 +246,9 @@ The [checked-in config template](../scripts/opencode/opencode.jsonc.in) enables 
 `experimental.todo` and carries the [MCP timeouts](mcp-servers.md#applying-and-reconnecting). Released
 OpenCode otherwise omits `todowrite` for every provider. Claude uses that same native tool through
 its OpenCode MCP allowlist, not Claude Code's built-in TodoWrite. Explicit Agent restrictions still
-apply. The template does not select Agents and models; follow the
+apply. It also sets `media.image` to 1568 px, which replaces the plugin's
+[downscaler](../packages/oc-plugin/README.md#image-budget); a host without it stores images at up to
+2000 px. The template does not select Agents and models; follow the
 [nested config merge rules](../UPDATE.md#opencode-provisioning) to preserve server definitions.
 Automations and MCP event support need no experimental flags; to disable Automations, set top-level
 `automations: false`. Background compaction and timed-out-shell backgrounding are native defaults.

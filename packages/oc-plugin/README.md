@@ -176,13 +176,18 @@ that entry, or the sidebar shows no Context.
 
 ## Image budget
 
-Screenshots pile up in a session: every request carries every image it has seen. The plugin
-changes only what a model is sent; OpenCode's stored parts and blobs keep the originals.
+Screenshots pile up in a session: every request carries every image it has seen. OpenCode resizes
+each image when it stores it (tool results and attachments), to the limits of `media.image` in the
+host's config. Set both edges to 1568, the size Claude reduces larger images to; OpenCode's default
+is 2000:
 
-- Each image goes at most 1568 px on the long edge, the size Claude reduces larger ones to, and an
-  opaque PNG goes as JPEG quality 80 when that is smaller. A PNG with more than 5% of a 64x64
-  sample below alpha 250 stays PNG. An image of more than 24 megapixels is sent as it is. This uses
-  `Bun.Image`; without it images pass unchanged.
+```jsonc
+"media": { "image": { "max_width": 1568, "max_height": 1568 } }
+```
+
+For Claude (`claude-agent`) the plugin also drops old images from what is sent. OpenCode's stored
+parts and blobs keep them.
+
 - Once a request's images pass 8 MiB of base64, or 90 images (Anthropic refuses 100), the oldest
   become a one-line note until about 4 MiB and 60 images are left. The cut is replayed from the
   whole image sequence, so the next request cuts at the same place and the prompt cache breaks only
@@ -199,29 +204,23 @@ only when there are such images; within a turn the cut moves only as above.
 
 Where it runs depends on who sends the request:
 
-- Native providers: the `context`, `compaction` and `generate` hooks (`src/media/register.ts`)
-  apply the downscale and the budget before a request is sent. A request the provider refuses
-  anyway is OpenCode's to recover: core classifies Anthropic's `request_too_large` and
-  bare 413s as payload-too-large, learns a lower inline-media bound, trims older media and retries
-  (at most four attempts) before it compacts, and never calls the `retry` hook for them, so the
-  plugin has no reactive retry of its own on this path.
-- Claude (`claude-agent`): the hooks leave its messages alone. Claude Code keeps its own history,
-  and claude-agent resumes it only while each step's history hashes the same as the last one's
-  (the hash covers every byte of an image), so an image edited in a hook would restart each
-  existing session that holds one, once on the deploy and once on a rollback. The downscale and the
-  budget run in the transport instead (`src/media/upstream.ts`): the pool owner applies them to
-  each upstream Messages request in cc-proxy's transport, remote-pool clients' included, and the
-  relay below applies them on the client. The downscale is keyed by the image's SHA-256 and
-  deterministic, so an image goes out the same at every step and the prompt cache holds. Images
-  inside a `<conversation-checkpoint>` document, how claude-agent replays older history, are
-  budgeted too. A body the transport cannot read (not JSON, compressed, or one it fails on) is sent
-  exactly as it came; a failure is logged once as `media.budget_failed`. Only the bytes of the
-  replaced images change, so numbers, escapes and key order in the rest of the body are the
-  client's.
+- Native providers: the plugin changes nothing. OpenCode bounds inline media itself, and when a
+  provider refuses a request as too large or with too many images, it learns the limit, trims older
+  media and retries before it compacts.
+- Claude (`claude-agent`): Claude Code keeps its own history, and claude-agent resumes it only
+  while each step's history hashes the same as the last one's (the hash covers every byte of an
+  image), so an image edited in a hook would restart the session. The budget runs in the transport
+  instead (`src/media/upstream.ts`): the pool owner applies it to each upstream Messages request in
+  cc-proxy's transport, remote-pool clients' included, and the relay below applies it on the
+  client. Images inside a `<conversation-checkpoint>` document, how claude-agent replays older
+  history, are budgeted too. A body the transport cannot read (not JSON, compressed, or one it
+  fails on) is sent exactly as it came; a failure is logged once as `media.budget_failed`. Only the
+  bytes of the replaced images change, so numbers, escapes and key order in the rest of the body
+  are the client's.
 - A remote-pool client (`remotePool` in its cc-proxy config) runs a relay on `127.0.0.1` and an
   ephemeral port inside OpenCode (`src/accounts/claude/relay.ts`). Launches hand it to
   `cc-proxy run` as `CC_PROXY_REMOTE_RELAY`, and Claude sends every request through it. The relay
-  applies the same downscale, budget and 413 retry, so a screenshot-heavy request leaves the host at
+  applies the same budget and 413 retry, so a screenshot-heavy request leaves the host at
   most about 8 MiB, and passes everything else unchanged: method, path, headers with the pool key
   and session, and the pool host's status, headers and stream. Its connections time out after 255 s
   without traffic. When the relay cannot start, a warning (`cc-proxy.relay_unavailable`) is logged
@@ -234,8 +233,7 @@ Where it runs depends on who sends the request:
 - `src/media/real-claude.e2e.test.ts` runs the real Claude CLI through the launcher, `cc-proxy run`
   and the relay against a fake pool host, with no login: set `OI_REAL_CLAUDE` to the binary and
   `OI_CC_PROXY_SOURCE` to a cc-proxy checkout with the relay hook. CI keeps real provider CLIs
-  off its PATH, so it skips there. `src/media/claude-history.test.ts` checks the resume rule
-  against a copy of claude-agent's hashing (`fixtures/claude-history.ts`, from OpenCode 2.4.5, the same through 2.6.0).
+  off its PATH, so it skips there.
 
 ## Session alerts
 

@@ -46,7 +46,7 @@ function body(last = 3 * MB) {
 
 /** The request after the budget, parsed, with the budget's result. */
 async function trim(request: { messages: unknown[] }, hard = false) {
-  const done = await budgetBody(JSON.stringify(request), { hard });
+  const done = budgetBody(JSON.stringify(request), { hard });
   return { result: done?.result, request: done && JSON.parse(done.text) };
 }
 
@@ -125,19 +125,19 @@ test("a checkpoint's documents hold history, and their images are trimmed first"
   expect(at(trimmed.messages, 2, "content", 0, "content", 0, "type")).toBe("image");
 });
 
-test("only the replaced images change; every other byte stays as it came", async () => {
+test("only the replaced images change; every other byte stays as it came", () => {
   const text = JSON.stringify(body()).replace(
     '"model":"claude"',
     '"model":"claude","n":1234567890123456789,"f":1.0,"s":"\\u00e9\\/","z":null',
   );
-  const done = await budgetBody(text);
+  const done = budgetBody(text);
   expect(done!.text.startsWith('{"model":"claude","n":1234567890123456789,"f":1.0,')).toBe(true);
   for (const kept of ['"n":1234567890123456789,"f":1.0,"s":"\\u00e9\\/","z":null'])
     expect(done!.text).toContain(kept);
   expect(done!.text.length).toBeLessThan(text.length);
 });
 
-test("text that is not JSON is refused", async () => {
-  await expect(budgetBody('{"type":"image"} trailing')).rejects.toBeInstanceOf(NotJson);
-  expect(await budgetBody("not an image request")).toBeUndefined();
+test("text that is not JSON is refused", () => {
+  expect(() => budgetBody('{"type":"image"} trailing')).toThrow(NotJson);
+  expect(budgetBody("not an image request")).toBeUndefined();
 });

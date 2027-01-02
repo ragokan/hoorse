@@ -174,6 +174,8 @@ export function openCodeConfig(options: InstanceOptions) {
   if (options.ardiaHome) pluginOptions.ardiaHome = options.ardiaHome;
   return {
     websearch: { provider: "exa" },
+    // Claude reduces larger images to this; OpenCode resizes them as it stores them (its default is 2000).
+    media: { image: { max_width: 1568, max_height: 1568 } },
     // OpenCode adds these after every Agent's own rules, and the last match wins: only what no agent may ever use.
     permissions: REFUSED_TOOLS.map((action) => ({
       action,

@@ -11,7 +11,6 @@ import { createMarksRpc } from "./annotations/marks";
 import { registerDelegationCatalog, type DelegationCatalog } from "./delegation-catalog/register";
 import { createFolderMcp } from "./mcp/register";
 import { registerBundledSkills } from "./skills/register";
-import { registerImageBudget } from "./media/register";
 import { registerModelFallback } from "./model-fallback/register";
 import { createProjectsRpc } from "./projects/register";
 import { createUsageSidebarRpc } from "./usage-sidebar/register";
@@ -107,7 +106,6 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
       Object.assign(handlers, area.handlers);
     }
     await registerBundledSkills(ctx);
-    await registerImageBudget(ctx);
     await registerModelFallback(ctx);
     startPeerCleanup(ctx);
     cleanup.add(startWatchPoller(ctx));

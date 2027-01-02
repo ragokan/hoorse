@@ -155,7 +155,7 @@ export class PromptSelectionError extends Error {
 const CONVERTED_IMAGE_TYPES = new Set(["image/heic", "image/heif", "image/tiff", "image/avif", "image/bmp", "image/x-ms-bmp"]);
 /** An original is read whole to convert it, so it has its own limit; what is sent still counts against the 4 MiB. */
 const CONVERTED_SOURCE_MAX_BYTES = 32 * 1024 * 1024;
-/** The plugin scales images to 1568 px, so nothing the model sees is lost; a photo that does not fit goes smaller. */
+/** OpenCode scales images to 1568 px (`media.image` in the host config), so nothing the model sees is lost; a photo that does not fit goes smaller. */
 const CONVERTED_EDGES = [1568, 1024];
 
 export type ImageConverter = typeof convertImageToPng;

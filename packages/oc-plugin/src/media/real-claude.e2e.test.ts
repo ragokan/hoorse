@@ -16,7 +16,6 @@ import { shellQuote } from "../shared/shell-quote";
 import { startOpenCode } from "../../test-utils/opencode";
 import { installTestOpenCode, testOpenCodeVersion } from "../../test-utils/opencode-binary";
 import { TRIM_ABOVE } from "./budget";
-import { MAX_EDGE } from "./downscale";
 
 const claudePath = process.env.OI_REAL_CLAUDE;
 const ccProxySource =
@@ -24,6 +23,8 @@ const ccProxySource =
 const SHOTS = Number(process.env.OI_REAL_CLAUDE_SHOTS ?? 64);
 const TURN_MS = Number(process.env.OI_REAL_CLAUDE_TURN_MS ?? 600_000);
 const KEY = "fixture-pool-key";
+/** What the config template sets as OpenCode's image limits (`media.image`). */
+const MAX_EDGE = 1568;
 
 interface Block {
   type: string;
@@ -249,6 +250,7 @@ async function launch(poolUrl: string) {
   );
   const service = await startOpenCode({
     binary: wrapper,
+    config: { media: { image: { max_width: MAX_EDGE, max_height: MAX_EDGE } } },
     plugins: [
       {
         package: join(import.meta.dir, "fixtures/remote-claude"),
@@ -370,8 +372,7 @@ test.skipIf(!claudePath)(
       // One Claude process ran the whole turn, resumed step after step.
       expect(requests.filter((request) => request.checkpoint)).toEqual([]);
       expect(requests.at(-1)!.shots).toBe(SHOTS);
-      // Claude's own history holds the 1800 px originals, which the context hook leaves alone so
-      // that its hashes stay put; the relay is what downscaled every one before the pool host.
+      // OpenCode resized the 1800 px originals before Claude saw them, so the relay only cuts.
       const widths = new Set(requests.flatMap((request) => request.widths));
       expect([...widths]).toEqual([`image/jpeg:${MAX_EDGE}`]);
       for (const request of requests)

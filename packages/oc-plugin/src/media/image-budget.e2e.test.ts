@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { improvedPlugin } from "../../test-utils/fixtures";
 import { startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel, type ModelTurn } from "../../test-utils/opencode-model";
-import { TRIM_ABOVE } from "./budget";
-import { MAX_EDGE } from "./downscale";
 import { noisePng } from "./fixtures/png";
 
 const imageTool = join(import.meta.dir, "fixtures/image-tool");
 const IMAGE = /data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g;
+/** What the config template sets as OpenCode's image limits (`media.image`). */
+const MAX_EDGE = 1568;
 
 function shot(input: Record<string, unknown>): ModelTurn {
   return { toolCalls: [{ name: "shot", args: input }] };
@@ -29,7 +29,10 @@ function carried(body: unknown) {
 
 async function run(turns: ModelTurn[], attach?: Uint8Array) {
   const model = startFakeModel({ turns });
-  const config = structuredClone(model.config);
+  const config = {
+    ...structuredClone(model.config),
+    media: { image: { max_width: MAX_EDGE, max_height: MAX_EDGE } },
+  };
   const scripted = config.providers!["hoorse-test"].models!.scripted;
   scripted.capabilities = { ...scripted.capabilities, input: ["text", "image"] };
   const server = await startOpenCode({ config, plugins: [improvedPlugin, imageTool] });
@@ -58,26 +61,6 @@ async function run(turns: ModelTurn[], attach?: Uint8Array) {
   }
 }
 
-test("a native request replaces the oldest images once they pass the budget, at a stable cut", async () => {
-  // Noise PNGs stay about 1.4 MB of base64 through every resizer; the sixth passes TRIM_ABOVE.
-  const turns = Array.from({ length: 7 }, () => shot({ width: 600, height: 450, noise: true }));
-  const { requests, history } = await run([...turns, { text: "done" }]);
-  expect(requests).toHaveLength(8);
-  const sent = requests.map((request) => carried(request.body));
-  // Under the budget every image goes, so the cached prefix holds.
-  for (const request of sent.slice(0, 6)) expect(request.removed).toEqual([]);
-  expect(sent[5].count).toBe(5);
-  // The sixth image passes TRIM_ABOVE: the oldest go until about TRIM_TO is left, and the next
-  // request cuts at the same place instead of moving the prefix again.
-  for (const request of sent.slice(6)) {
-    expect(request.removed).toEqual(["shot-1.png", "shot-2.png", "shot-3.png", "shot-4.png"]);
-    expect(request.characters).toBeLessThan(TRIM_ABOVE);
-  }
-  expect(sent[7].count).toBe(3);
-  // The session keeps every original.
-  expect(history.match(IMAGE)).toHaveLength(7);
-}, 60_000);
-
 test("a request refused as too large is recovered by core, and the plugin adds no second retry", async () => {
   // OpenCode 2.4.6 classifies the refusal as payload-too-large, learns a lower inline-media bound,
   // trims older media and retries before compaction, without calling the retry hook.
@@ -98,7 +81,7 @@ test("a request refused as too large is recovered by core, and the plugin adds n
   expect(history.match(IMAGE)).toHaveLength(3);
 }, 60_000);
 
-test("the model gets an image at most MAX_EDGE wide while the session keeps the original", async () => {
+test("OpenCode's media.image limits resize what the session stores and the model gets", async () => {
   const { requests, history } = await run(
     [shot({ width: 2000, height: 300, noise: true }), { text: "done" }],
     noisePng(1900, 200, 9),
@@ -112,6 +95,6 @@ test("the model gets an image at most MAX_EDGE wide while the session keeps the 
   // The attachment, then the tool's image.
   expect(sent.map(width)).toEqual([MAX_EDGE, MAX_EDGE]);
   const [prompt]: { files?: { data: string }[] }[] = JSON.parse(history);
-  expect(prompt.files!.map((file) => width(file.data))).toEqual([1900]);
-  expect(history.match(IMAGE)!.map(width)).toEqual([2000]);
+  expect(prompt.files!.map((file) => width(file.data))).toEqual([MAX_EDGE]);
+  expect(history.match(IMAGE)!.map(width)).toEqual([MAX_EDGE]);
 }, 60_000);
