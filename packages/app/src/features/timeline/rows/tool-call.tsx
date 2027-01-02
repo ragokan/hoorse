@@ -148,11 +148,6 @@ export function ToolCall(props: ToolCallProps) {
     if (props.status === "completed" && presentation().detail?.type === "shell" && props.metadata?.status !== "running") return "ok";
     return undefined;
   });
-  const openTarget = () => {
-    const target = presentation().peerTarget;
-    const open = env.openSession;
-    return target && open ? () => open(target) : undefined;
-  };
   const openFile = () => {
     const path = presentation().openFilePath;
     const open = openFilePath();
@@ -172,7 +167,6 @@ export function ToolCall(props: ToolCallProps) {
           icon={TOOL_CALL_ICONS[presentation().icon]}
           isExpanded={!isCompact() && expanded()}
           onToggle={presentation().canOpenDetails ? toggle : undefined}
-          onOpenTarget={openTarget()}
           onOpenFile={openFile()}
           renderDetails={
             presentation().canOpenDetails && !isCompact()

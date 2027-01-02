@@ -30,9 +30,6 @@ function normalizeToolName(name: string): string {
 
 const DELEGATED_TOOLS = {
   delegation: [
-    "hosts",
-    "models",
-    "peer_status",
     "subagent_list",
     "subagent_status",
     "subagent_wait",
@@ -43,7 +40,7 @@ const DELEGATED_TOOLS = {
 } as const;
 type DelegatedNamespace = keyof typeof DELEGATED_TOOLS;
 
-/** Reads `delegation.hosts`, `delegation_hosts`, `web.websearch` or `web_websearch`. */
+/** Reads `delegation.subagent_list`, `delegation_subagent_list`, `web.websearch` or `web_websearch`. */
 export function parseDelegatedToolName(
   name: string,
 ): { namespace: DelegatedNamespace; leaf: string } | null {

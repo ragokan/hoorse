@@ -209,12 +209,7 @@ export function buildToolCallDisplayModel(input: ToolCallDisplayInput): ToolCall
   // A picture keeps its own wording: it names what was drawn.
   const words = input.detail.type === "generated_media" ? undefined : householdChrome().stepWords?.(input.name, input.status);
   if (words) return { displayName: words, ...(errorText ? { errorText } : {}) };
-  const hoorseDisplay = buildHoorseToolDisplay({
-    toolName: input.name,
-    detail: input.detail,
-    completed: input.status === "completed",
-    metadata: input.metadata,
-  });
+  const hoorseDisplay = buildHoorseToolDisplay({ toolName: input.name, detail: input.detail });
   if (hoorseDisplay) {
     return {
       displayName: hoorseDisplay.displayName,

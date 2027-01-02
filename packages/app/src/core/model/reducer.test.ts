@@ -609,14 +609,14 @@ describe("opencode 2.5.1 content-filter refusals", () => {
       }) as unknown as MessageInfo;
     const statusOf = (toolCalls: unknown[]) =>
       projectChatRows([executeRow(toolCalls)]).find((row) => row.kind === "tool_call")?.props.status;
-    expect(statusOf([{ tool: "delegation.hosts", status: "completed" }, { tool: "delegation.subagent_cancel", status: "interrupted" }])).toBe("canceled");
+    expect(statusOf([{ tool: "delegation.subagent_list", status: "completed" }, { tool: "delegation.subagent_cancel", status: "interrupted" }])).toBe("canceled");
     expect(statusOf([{ tool: "delegation.subagent_cancel", status: "interrupted" }, { tool: "delegation.subagent_status", status: "error" }])).toBe("failed");
     // #68000: interrupted sub-calls are not failures; a web.* call's error still is.
-    expect(statusOf([{ tool: "delegation.hosts", status: "interrupted" }, { tool: "web.webfetch", status: "error" }])).toBe("failed");
-    expect(statusOf([{ tool: "delegation.hosts", status: "completed" }])).toBe("completed");
+    expect(statusOf([{ tool: "delegation.subagent_list", status: "interrupted" }, { tool: "web.webfetch", status: "error" }])).toBe("failed");
+    expect(statusOf([{ tool: "delegation.subagent_list", status: "completed" }])).toBe("completed");
     expect(statusOf([{ tool: "delegation.subagent_cancel", status: "interrupted" }, { tool: "github.echo", status: "completed" }])).toBe("completed");
-    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.hosts", status: "interrupted" }] })).toBe(true);
-    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.hosts", status: "error" }] })).toBe(false);
+    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.subagent_list", status: "interrupted" }] })).toBe(true);
+    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.subagent_list", status: "error" }] })).toBe(false);
   });
 
   test("a blocked detail rides in the notice text", () => {
