@@ -13,6 +13,7 @@ import {
   trustmeAgentsPath,
   type TrustmeAgentDraft,
 } from "./src/agents/register";
+import { removeAfter } from "../../test-utils/remove-after";
 
 const plugin = pathToFileURL(import.meta.dir).href;
 
@@ -125,79 +126,76 @@ test("the reader finds trustme-agents.json in OPENCODE_CONFIG_DIR or XDG_CONFIG_
 
 test("registerTrustmeAgents adds each valid entry with base instructions, model, mode and permissions", () => {
   const root = mkdtempSync(join(tmpdir(), "trustme-reader-"));
-  try {
-    const file = join(root, "trustme-agents.json");
-    writeFileSync(
-      file,
-      JSON.stringify({
-        agents: {
-          // The stored "shell denied" is lifted with the sandbox on; a narrower shell rule stays.
-          "/srv/fixture/agents/helper-alex": entry({
-            permissions: [
-              { action: "*", resource: "*", effect: "ask" },
-              { action: "read", resource: "*", effect: "allow" },
-              { action: "shell", resource: "*", effect: "deny" },
-              { action: "shell", resource: "rm *", effect: "deny" },
-            ],
-          }),
-          "/srv/fixture/agents/invalid": entry({ id: "invalid", model: "bad" }),
-        },
-      }),
-    );
-    const drafts = new Map<string, TrustmeAgentDraft>();
-    const logs: string[] = [];
-    const editor = {
-      list: () => [{ id: "helper-alex" }, { id: "general" }],
-      update(id: string, update: (agent: TrustmeAgentDraft) => void) {
-        const draft = drafts.get(id) ?? { name: "", mode: "all", permissions: [] };
-        update(draft);
-        drafts.set(id, draft);
+  using _removal = removeAfter(root);
+  const file = join(root, "trustme-agents.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      agents: {
+        // The stored "shell denied" is lifted with the sandbox on; a narrower shell rule stays.
+        "/srv/fixture/agents/helper-alex": entry({
+          permissions: [
+            { action: "*", resource: "*", effect: "ask" },
+            { action: "read", resource: "*", effect: "allow" },
+            { action: "shell", resource: "*", effect: "deny" },
+            { action: "shell", resource: "rm *", effect: "deny" },
+          ],
+        }),
+        "/srv/fixture/agents/invalid": entry({ id: "invalid", model: "bad" }),
       },
-    };
-    registerTrustmeAgents(editor, { file, log: (line) => logs.push(line), computers: true });
-    expect([...drafts.keys()]).toEqual(["helper-alex", "general"]);
-    // Outside the agent's folder its rules are its own; in it, what they deny holds for the others.
-    expect(drafts.get("general")!.permissions).toEqual([]);
-    expect(drafts.get("helper-alex")).toEqual({
-      name: "Helper – Alex",
-      mode: "primary",
-      model: { providerID: "claude-agent", id: "claude-opus-5-5", variant: "high" },
-      instructions: `${TRUSTME_AGENT.instructions}\n\nYou help Alex with the fixtures.`,
-      permissions: [
-        { action: "*", resource: "*", effect: "ask" },
-        { action: "read", resource: "*", effect: "allow" },
-        { action: "shell", resource: "rm *", effect: "deny" },
-      ],
-    });
-    expect(logs[0]).toContain("invalid");
-    registerTrustmeAgents(editor, { file, log: () => undefined, folderAgent: "helper-alex" });
-    expect(drafts.get("general")!.permissions).toEqual([
-      { action: "shell", resource: "*", effect: "deny" },
+    }),
+  );
+  const drafts = new Map<string, TrustmeAgentDraft>();
+  const logs: string[] = [];
+  const editor = {
+    list: () => [{ id: "helper-alex" }, { id: "general" }],
+    update(id: string, update: (agent: TrustmeAgentDraft) => void) {
+      const draft = drafts.get(id) ?? { name: "", mode: "all", permissions: [] };
+      update(draft);
+      drafts.set(id, draft);
+    },
+  };
+  registerTrustmeAgents(editor, { file, log: (line) => logs.push(line), computers: true });
+  expect([...drafts.keys()]).toEqual(["helper-alex", "general"]);
+  // Outside the agent's folder its rules are its own; in it, what they deny holds for the others.
+  expect(drafts.get("general")!.permissions).toEqual([]);
+  expect(drafts.get("helper-alex")).toEqual({
+    name: "Helper – Alex",
+    mode: "primary",
+    model: { providerID: "claude-agent", id: "claude-opus-5-5", variant: "high" },
+    instructions: `${TRUSTME_AGENT.instructions}\n\nYou help Alex with the fixtures.`,
+    permissions: [
+      { action: "*", resource: "*", effect: "ask" },
+      { action: "read", resource: "*", effect: "allow" },
       { action: "shell", resource: "rm *", effect: "deny" },
-    ]);
-    // Without the sandbox (a bare checkout) the stored rule holds: no command runs on the host.
-    registerTrustmeAgents(editor, { file, log: () => undefined });
-    expect(drafts.get("helper-alex")!.permissions).toContainEqual({
-      action: "shell",
-      resource: "*",
-      effect: "deny",
-    });
-    const missingDrafts = new Map<string, TrustmeAgentDraft>();
-    registerTrustmeAgents(
-      {
-        list: () => [],
-        update: (id, update) => {
-          const draft: TrustmeAgentDraft = { name: "", mode: "all", permissions: [] };
-          update(draft);
-          missingDrafts.set(id, draft);
-        },
+    ],
+  });
+  expect(logs[0]).toContain("invalid");
+  registerTrustmeAgents(editor, { file, log: () => undefined, folderAgent: "helper-alex" });
+  expect(drafts.get("general")!.permissions).toEqual([
+    { action: "shell", resource: "*", effect: "deny" },
+    { action: "shell", resource: "rm *", effect: "deny" },
+  ]);
+  // Without the sandbox (a bare checkout) the stored rule holds: no command runs on the host.
+  registerTrustmeAgents(editor, { file, log: () => undefined });
+  expect(drafts.get("helper-alex")!.permissions).toContainEqual({
+    action: "shell",
+    resource: "*",
+    effect: "deny",
+  });
+  const missingDrafts = new Map<string, TrustmeAgentDraft>();
+  registerTrustmeAgents(
+    {
+      list: () => [],
+      update: (id, update) => {
+        const draft: TrustmeAgentDraft = { name: "", mode: "all", permissions: [] };
+        update(draft);
+        missingDrafts.set(id, draft);
       },
-      { file: join(root, "missing.json"), log: () => undefined },
-    );
-    expect(missingDrafts.size).toBe(0);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+    },
+    { file: join(root, "missing.json"), log: () => undefined },
+  );
+  expect(missingDrafts.size).toBe(0);
 });
 
 test("the isolated OpenCode honours a folder's opencode.json default_agent and the entry's instructions reach the model", async () => {

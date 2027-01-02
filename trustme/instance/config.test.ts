@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -17,6 +17,7 @@ import {
   readNeonProvider,
   writeInstance,
 } from "./config";
+import { removeAfter } from "../../test-utils/remove-after";
 
 const options = {
   root: "/srv/fixture/.trustme",
@@ -107,15 +108,12 @@ test("Gemini AI is OpenCode's own Google provider with the host's key, beside th
 
 test("readNeonProvider reads the host's google entry and refuses one without a key", async () => {
   const root = await mkdtemp(join(tmpdir(), "trustme-neon-"));
-  try {
-    expect(readNeonProvider(root)).toBeUndefined();
-    await Bun.write(join(root, "providers.json"), JSON.stringify({ google: { apiKey: "k" } }));
-    expect(readNeonProvider(root)).toEqual({ apiKey: "k" });
-    await Bun.write(join(root, "providers.json"), JSON.stringify({ google: {} }));
-    expect(() => readNeonProvider(root)).toThrow(/google needs apiKey/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  expect(readNeonProvider(root)).toBeUndefined();
+  await Bun.write(join(root, "providers.json"), JSON.stringify({ google: { apiKey: "k" } }));
+  expect(readNeonProvider(root)).toEqual({ apiKey: "k" });
+  await Bun.write(join(root, "providers.json"), JSON.stringify({ google: {} }));
+  expect(() => readNeonProvider(root)).toThrow(/google needs apiKey/);
 });
 
 test("plugin options carry the host image provider settings", () => {
@@ -217,40 +215,37 @@ test("new images use MAI-Image 2.7 and edits GPT Image 2.6 Sunburst, both throug
 
 test("readImageProvider reads the host's aigateway entry and refuses a half-filled one", async () => {
   const root = await mkdtemp(join(tmpdir(), "trustme-providers-"));
-  try {
-    expect(readImageProvider(root)).toBeUndefined();
-    await Bun.write(
-      join(root, "providers.json"),
-      JSON.stringify({ aigateway: { baseURL: "https://a.example.test/v1", apiKey: "k" } }),
-    );
-    expect(readImageProvider(root)).toEqual({
-      baseURL: "https://a.example.test/v1",
-      apiKey: "k",
-    });
-    await Bun.write(
-      join(root, "providers.json"),
-      JSON.stringify({
-        aigateway: {
-          baseURL: "https://a.example.test/v1",
-          apiKey: "k",
-          model: "m",
-          modelID: "M-1",
-          modelName: "M one",
-        },
-      }),
-    );
-    expect(readImageProvider(root)).toEqual({
-      baseURL: "https://a.example.test/v1",
-      apiKey: "k",
-      model: "m",
-      modelID: "M-1",
-      modelName: "M one",
-    });
-    await Bun.write(join(root, "providers.json"), JSON.stringify({ aigateway: { baseURL: "x" } }));
-    expect(() => readImageProvider(root)).toThrow(/baseURL and apiKey/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  expect(readImageProvider(root)).toBeUndefined();
+  await Bun.write(
+    join(root, "providers.json"),
+    JSON.stringify({ aigateway: { baseURL: "https://a.example.test/v1", apiKey: "k" } }),
+  );
+  expect(readImageProvider(root)).toEqual({
+    baseURL: "https://a.example.test/v1",
+    apiKey: "k",
+  });
+  await Bun.write(
+    join(root, "providers.json"),
+    JSON.stringify({
+      aigateway: {
+        baseURL: "https://a.example.test/v1",
+        apiKey: "k",
+        model: "m",
+        modelID: "M-1",
+        modelName: "M one",
+      },
+    }),
+  );
+  expect(readImageProvider(root)).toEqual({
+    baseURL: "https://a.example.test/v1",
+    apiKey: "k",
+    model: "m",
+    modelID: "M-1",
+    modelName: "M one",
+  });
+  await Bun.write(join(root, "providers.json"), JSON.stringify({ aigateway: { baseURL: "x" } }));
+  expect(() => readImageProvider(root)).toThrow(/baseURL and apiKey/);
 });
 
 test("service.json is loopback on the instance's own port, and cc-proxy reaches the host's pool", () => {
@@ -287,22 +282,19 @@ test("the launchd agent runs serve --service with that environment and nothing e
 
 test("writeInstance writes private folders and files, and keeps the service password", async () => {
   const root = await mkdtemp(join(tmpdir(), "trustme-instance-"));
-  try {
-    const { password: _, ...rest } = options;
-    const first = writeInstance({ ...rest, root });
-    const paths = instancePaths(root);
-    for (const path of Object.keys(first))
-      expect([path, (await stat(path)).mode & 0o777]).toEqual([path, 0o600]);
-    for (const dir of [root, paths.home, paths.configDir, paths.state, paths.ccProxyRoot])
-      expect([dir, (await stat(dir)).mode & 0o777]).toEqual([dir, 0o700]);
-    const service = join(paths.configDir, "service.json");
-    const password = JSON.parse(await readFile(service, "utf8")).password;
-    expect(password.length).toBeGreaterThan(30);
-    writeInstance({ ...rest, root });
-    expect(JSON.parse(await readFile(service, "utf8")).password).toBe(password);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  const { password: _, ...rest } = options;
+  const first = writeInstance({ ...rest, root });
+  const paths = instancePaths(root);
+  for (const path of Object.keys(first))
+    expect([path, (await stat(path)).mode & 0o777]).toEqual([path, 0o600]);
+  for (const dir of [root, paths.home, paths.configDir, paths.state, paths.ccProxyRoot])
+    expect([dir, (await stat(dir)).mode & 0o777]).toEqual([dir, 0o700]);
+  const service = join(paths.configDir, "service.json");
+  const password = JSON.parse(await readFile(service, "utf8")).password;
+  expect(password.length).toBeGreaterThan(30);
+  writeInstance({ ...rest, root });
+  expect(JSON.parse(await readFile(service, "utf8")).password).toBe(password);
 });
 
 test("no coding OpenCode config names Trustme's plugin", async () => {

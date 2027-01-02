@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import { awaitActivePlugins, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
 import { dayOf } from "./src/date";
+import { removeAfter } from "../../test-utils/remove-after";
 
 /** Every tool the plugin's settings/index.ts registers. */
 const DIRECT = [
@@ -58,7 +58,8 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
   mkdirSync(join(upload, ".."), { recursive: true });
   writeFileSync(upload, "a large file");
   const day = dayOf(Date.now());
-  const model = startFakeModel({
+  using _removal = removeAfter(root);
+  await using model = startFakeModel({
     turns: [
       {
         toolCalls: [
@@ -106,7 +107,7 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
     }),
   );
   writeFileSync(join(alpha, "opencode.json"), JSON.stringify({ default_agent: "alpha" }));
-  const service = await startOpenCode({
+  await using service = await startOpenCode({
     config: { ...model.config, permissions: [{ action: "*", resource: "*", effect: "allow" }] },
     plugins: [pluginEntry],
     plain: {
@@ -119,46 +120,40 @@ test("an agent has Trustme's tools directly, and every attached file in its fold
       },
     },
   });
-  try {
-    const { client } = service;
-    const { id: sessionID } = await client.session.create({ location: { directory: alpha } });
-    await awaitActivePlugins({ client, directory: alpha }, "trustme");
-    await client.session.prompt({
-      sessionID,
-      text: "File these.",
-      files: [
-        { uri: `data:text/plain;base64,${btoa("a small file")}`, name: "small.txt" },
-        { uri: pathToFileURL(upload).href, name: "large.txt" },
-      ],
-      metadata: { trustme: { author: "alex" } },
-    });
-    await client.experimental.session.wait({ sessionID });
-    await client.session.prompt({ sessionID, text: "Done?" });
-    await client.experimental.session.wait({ sessionID });
+  const { client } = service;
+  const { id: sessionID } = await client.session.create({ location: { directory: alpha } });
+  await awaitActivePlugins({ client, directory: alpha }, "trustme");
+  await client.session.prompt({
+    sessionID,
+    text: "File these.",
+    files: [
+      { uri: `data:text/plain;base64,${btoa("a small file")}`, name: "small.txt" },
+      { uri: pathToFileURL(upload).href, name: "large.txt" },
+    ],
+    metadata: { trustme: { author: "alex" } },
+  });
+  await client.experimental.session.wait({ sessionID });
+  await client.session.prompt({ sessionID, text: "Done?" });
+  await client.experimental.session.wait({ sessionID });
 
-    const requests = model.requests.filter((request) => request.kind === "primary");
-    expect(requests).toHaveLength(5);
-    const offered = new Set(
-      [...JSON.stringify(requests[0]?.body).matchAll(/"name":"([^"]+)"/g)].map((match) => match[1]),
-    );
-    expect(DIRECT.filter((name) => !offered.has(name))).toEqual([]);
+  const requests = model.requests.filter((request) => request.kind === "primary");
+  expect(requests).toHaveLength(5);
+  const offered = new Set(
+    [...JSON.stringify(requests[0]?.body).matchAll(/"name":"([^"]+)"/g)].map((match) => match[1]),
+  );
+  expect(DIRECT.filter((name) => !offered.has(name))).toEqual([]);
 
-    // The message reads the same in every request, wherever the file went since.
-    const told = `Attached files, saved in your folder: files/uploads/${day}/small.txt, files/uploads/${day}/large.txt.</message-info>`;
-    for (const request of requests) expect(JSON.stringify(request.body)).toContain(told);
-    expect(readFileSync(join(alpha, "Results", "small.txt"), "utf8")).toBe("a small file");
-    expect(readFileSync(join(alpha, "files", "uploads", day, "large.txt"), "utf8")).toBe(
-      "a large file",
-    );
-    const trash = join(alpha, ".trash", day);
-    const deleted = readdirSync(trash).map((name) => readFileSync(join(trash, name), "utf8"));
-    expect(deleted.toSorted()).toEqual(["one", "two"]);
-    expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain(
-      "Results go in Results",
-    );
-  } finally {
-    await service.stop();
-    await model.stop();
-    rmSync(root, { recursive: true, force: true });
-  }
+  // The message reads the same in every request, wherever the file went since.
+  const told = `Attached files, saved in your folder: files/uploads/${day}/small.txt, files/uploads/${day}/large.txt.</message-info>`;
+  for (const request of requests) expect(JSON.stringify(request.body)).toContain(told);
+  expect(readFileSync(join(alpha, "Results", "small.txt"), "utf8")).toBe("a small file");
+  expect(readFileSync(join(alpha, "files", "uploads", day, "large.txt"), "utf8")).toBe(
+    "a large file",
+  );
+  const trash = join(alpha, ".trash", day);
+  const deleted = readdirSync(trash).map((name) => readFileSync(join(trash, name), "utf8"));
+  expect(deleted.toSorted()).toEqual(["one", "two"]);
+  expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain(
+    "Results go in Results",
+  );
 }, 120_000);
