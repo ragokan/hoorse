@@ -133,7 +133,6 @@ export function MobilePage() {
             value={choice()}
             onSelect={(value) => choice.set(value)}
             optionTestID={(value) => `m-combo-${value}`}
-            searchTestID="m-combo-search"
             testID="m-combo"
           />
           <Popover

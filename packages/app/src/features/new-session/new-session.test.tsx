@@ -281,7 +281,7 @@ test("the project picker's rows are 44 tall on the phone", async () => {
   expect(row.height).toBeGreaterThanOrEqual(44);
   // A phone sheet's rows carry no Hide control either.
   expect(app.count("id:new-workspace-project-picker-hide-prj_lab")).toBe(0);
-  expect(app.accessibility("id:new-workspace-project-picker-option-srv_fixture:prj_aurora")?.selected).toBe(true);
+  expect(app.accessibility("role:option[Aurora]")?.checked).toBe("true");
 });
 
 test("the wide launcher shows the selected project's MCP servers at the end of the composer's header row", async () => {

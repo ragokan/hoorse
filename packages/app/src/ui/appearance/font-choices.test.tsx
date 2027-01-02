@@ -4,21 +4,15 @@
 //   nsh test src/ui/appearance/font-choices.test.tsx
 import { expect, open, test } from "nsh/test";
 import { BUNDLED_FONT_FAMILIES } from "./bundled-fonts";
-import { DEFAULT_CODE_FONT_LABEL, DEFAULT_UI_FONT_LABEL, fontMenuOptions, parseFontStack } from "./fonts";
+import { DEFAULT_CODE_FONT_LABEL, DEFAULT_UI_FONT_LABEL, fontMenuOptions } from "./fonts";
 import { CODE_FONT_CHOICES, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings, parseFontChoice, UI_FONT_CHOICES } from "./settings";
 
 test("the listed fonts, in Settings' order: Interface has Geist and Inter, Code has Geist Mono", () => {
   expect(UI_FONT_CHOICES.map((c) => c.label)).toEqual(["Geist", "Inter"]);
-  expect(UI_FONT_CHOICES.find((c) => c.id === "geist")?.stack).toBe(`"Geist"`);
-  expect(UI_FONT_CHOICES.find((c) => c.id === "inter")?.stack).toBe(`"Inter Variable"`);
   expect(CODE_FONT_CHOICES.map((c) => c.label)).toEqual(["Geist Mono"]);
-  expect(CODE_FONT_CHOICES.find((c) => c.id === "geist-mono")?.stack).toBe(`"Geist Mono"`);
 });
 
-test("the choices' stacks name the families the bundled font files register under", () => {
-  for (const choice of [...UI_FONT_CHOICES, ...CODE_FONT_CHOICES]) {
-    expect(BUNDLED_FONT_FAMILIES[choice.id]).toBe(parseFontStack(choice.stack)[0]);
-  }
+test("every listed choice has the family its bundled font file registers under", () => {
   expect(BUNDLED_FONT_FAMILIES).toEqual({ geist: "Geist", inter: "Inter Variable", "geist-mono": "Geist Mono" });
 });
 

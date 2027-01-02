@@ -225,7 +225,7 @@ export function MarkdownPreview(props: { text: string; path: string; scope: Side
             {document().frontMatter.map((row, index) => (
               <View class={index > 0 ? "flex-row items-stretch border-t border-border" : "flex-row items-stretch"}>
                 <View class="max-w-[180px] basis-[30%] bg-surface2 px-3 py-2">
-                  <UiText color="foreground-muted" mono leading="base" selectable style={{ fontFamily: monoFont().family }}>
+                  <UiText color="foreground-muted" mono leading="base" selectable style={{ fontFamily: monoFont() }}>
                     {row.key}
                   </UiText>
                 </View>

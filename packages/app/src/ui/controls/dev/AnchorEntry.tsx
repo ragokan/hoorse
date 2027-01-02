@@ -63,7 +63,6 @@ function Demo() {
         options={OPTIONS}
         onSelect={chosen.set}
         searchPlaceholder="Search hosts"
-        searchTestID="kept-search"
         placement="top"
         align="start"
         flip={false}

@@ -163,7 +163,7 @@
       "radius-mark-5": "5px",
       "radius": "8px",
       "font-sans": "system-ui",
-      "font-mono": "Menlo",
+      "font-mono": "ui-monospace, monospace",
       "text-size-2xs": "12.5px",
       "text-size-xs": "12.5px",
       "text-size-meta": "13px",

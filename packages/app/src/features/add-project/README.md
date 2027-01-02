@@ -24,4 +24,4 @@ Exported from `index.tsx`:
 
 - **Open project screen** (`OpenProjectScreen.tsx`): opens the sidebar only on noncompact layouts. On compact, `CompactHeader` replaces `MenuHeader` and full-width tiles stack at the top; from `md` up, the tiles are centered side by side. Opening a folder calls `showMobileAgent()` before navigating to New session.
 - **Add project flow** (`AddProjectFlow.tsx`): Browse (`canBrowse`) and the keyboard shortcut footer are gated on `isDesktop`. On native the input's return key is "go" and submits the active row. Android hardware Back steps back a page or closes the flow.
-- **Host chooser** (`host-chooser.tsx`): below 600 pt the bottom sheet rests at 60% or 90% of the window height and does not autofocus search. Native rows use 44 pt touch targets. On native compact, no host starts highlighted; Return without an arrow key chooses the first host.
+- **Host chooser** (`host-chooser.tsx`): below 600 pt the bottom sheet rests at 60% or 90% of the window height and does not autofocus search. Native rows use 44 pt touch targets. On native compact no highlight is drawn; Return chooses the first host.

@@ -89,7 +89,7 @@ export function appWidgetColors(): WidgetColors {
 export function appWidgetHtml(rawHtml: string): string {
   appearanceSettings();
   const colors = appWidgetColors();
-  return buildSealedWidgetHtml(rawHtml, widgetTheme(colors, isLight(colors.background), uiFont().family));
+  return buildSealedWidgetHtml(rawHtml, widgetTheme(colors, isLight(colors.background), uiFont()));
 }
 
 export async function askOpenWidgetLink(url: string): Promise<void> {

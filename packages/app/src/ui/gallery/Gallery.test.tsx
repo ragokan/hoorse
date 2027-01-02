@@ -408,11 +408,7 @@ test("text field: settings boxes, right aligned, read only, number pad, commit o
 
 test("code text takes the code face's weight", async () => {
   const app = await openGallery("settings-fields");
-  const weight = app.texts().find((t) => t.includes(" · weight "))!;
-  const style = app.spanStyle("text:const amount = cents / 100;");
-  const face = weight.split(" · weight ")[1];
-  if (face === "none") expect(style.fontWeight).toBe(400);
-  else expect(String(style.fontWeight)).toBe(face);
+  expect(app.spanStyle("text:const amount = cents / 100;").fontWeight).toBe(400);
 });
 
 test("combobox popover: arrows and Return pick, the query ranks, empty line, error footer, Escape", async () => {
@@ -747,13 +743,13 @@ test("form dialog: the failure above Cancel and Save, which share the width 12 a
   await gone(app, "id:demo-form");
 });
 
-test("combobox popover without a trigger or an anchor: a 640 wide dialog, its search in the header, rows 8 in; Return picks", async () => {
+test("combobox popover without a trigger or an anchor: a 640 wide dialog, its search under the title, rows 8 in; Return picks", async () => {
   const app = await openGallery("hosts-kit");
   await app.press("id:demo-chooser-open");
-  await app.waitFor("id:demo-chooser-search");
+  await app.waitFor("label:Search hosts...");
   expect(app.texts()).toContain("Choose a host");
   // The dialog's test id names its whole layer; the card is the close button's row's width.
-  const search = app.layout("id:demo-chooser-search")!;
+  const search = app.layout("label:Search hosts...")!;
   const row = app.layout("id:demo-chooser-row-buildbox")!;
   const close = app.layout("id:demo-chooser-close")!;
   const cardLeft = (1200 - 640) / 2;
@@ -762,8 +758,12 @@ test("combobox popover without a trigger or an anchor: a 640 wide dialog, its se
   expect(Math.round(cardLeft + 640 - (close.x + close.width))).toBeGreaterThanOrEqual(16);
   expect(search.y).toBeLessThan(row.y);
   expect(app.shows("id:demo-chooser-row-buildbox >> id:host-status-dot-connecting")).toBe(true);
-  // Typing in the header's search filters the rows; Return picks the highlighted one.
-  await app.type("id:demo-chooser-search", "lap");
+  // Typing in the search filters the rows; Escape clears the query before it closes; Return picks the highlighted one.
+  await app.type("label:Search hosts...", "lap");
+  await app.waitUntil(() => !app.shows("id:demo-chooser-row-buildbox"));
+  await app.keyboard.press("escape");
+  await app.waitFor("id:demo-chooser-row-buildbox");
+  await app.type("label:Search hosts...", "lap");
   await app.waitUntil(() => !app.shows("id:demo-chooser-row-buildbox"));
   expect(app.shows("id:demo-chooser-row-laptop")).toBe(true);
   await app.keyboard.press("enter");
@@ -772,7 +772,7 @@ test("combobox popover without a trigger or an anchor: a 640 wide dialog, its se
   // It opens again with an empty query, the chosen row checked.
   await app.press("id:demo-chooser-open");
   await app.waitFor("id:demo-chooser-row-buildbox");
-  expect(app.accessibility("id:demo-chooser-row-laptop")?.selected).toBe(true);
+  expect(app.accessibility("role:option[Old laptop]")?.checked).toBe("true");
   await app.keyboard.press("escape");
   await gone(app, "id:demo-chooser");
 });

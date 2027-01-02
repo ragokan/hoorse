@@ -161,7 +161,7 @@ export function partClasses(t: Typography, codeInherits = true): TextViewClasses
 
 export function partStyles(t: Typography): TextViewStyles {
   return {
-    // `code_inline`: the mono family at the default stack's regular weight (`codeTextStyle()`: the face's weight, else 400), in the stream too.
+    // `code_inline`: the code face at its regular weight (`codeTextStyle()`), in the stream too.
     code: { ...codeTextStyle(), ...(t.inlineCodeSize ? { fontSize: t.inlineCodeSize } : {}) },
     // A code block's code: the same face at its weight, on the code line (code size x 1.6). Selectable with its
     // document (the frame selects its text when the TextView is selectable). Its width is the block's: the direct path (a streaming

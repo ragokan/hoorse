@@ -11,7 +11,7 @@ export { BUNDLED_FONT_URLS, BUNDLED_FONT_LICENSES };
 /** The Mac, the desktop web and Android draw the bundled fonts; iOS and a browser in the phone idiom draw the system font. */
 export const BUNDLED_FONTS_SUPPORTED: boolean = !isMobilePlatform || isAndroid;
 
-/** The family each bundled font file registers under, by Settings › Appearance choice id. */
+/** The family each bundled font file registers under (its name table: Inter 4.1's is "Inter Variable"), by choice id. */
 export const BUNDLED_FONT_FAMILIES: Record<string, string> = {
   geist: "Geist",
   inter: "Inter Variable",

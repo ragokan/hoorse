@@ -93,9 +93,9 @@ test("Android New session opens the Host and Project sheets; title Next moves to
   await app.press("id:new-workspace-host-picker-option-local");
   await app.waitFor("id:new-workspace-host-picker-add-host", { state: "gone" });
   await app.press("id:new-workspace-project-picker-trigger");
-  await app.type("id:new-workspace-project-picker-search", "harb");
+  await app.type("label:Search projects", "harb");
   await app.press("text:harbor-api");
-  await app.waitFor("id:new-workspace-project-picker-search", { state: "gone" });
+  await app.waitFor("label:Search projects", { state: "gone" });
   await app.type("id:new-session-title-input", "Mobile setup");
   await app.submit("id:new-session-title-input");
   await app.keyboard.press("x");
@@ -428,8 +428,8 @@ test("Android track rail scrolls and opens its tasks sheet", async () => {
 });
 
 test("Android: a track sheet with more rows than its 80 % cap scrolls to its last row", async () => {
-  // Twenty-four shells make Background work's sheet taller than the window allows: a content-sized
-  // ComposerMenuSheet (no snap points), whose list must scroll inside the sheet's frame.
+  // Twenty-four shells make Background work's sheet taller than the window allows: the popover's
+  // content-sized sheet (no snap points), whose list must scroll inside the sheet's frame.
   const titles = Array.from({ length: 24 }, (_, i) => `bun run job-${String(i + 1).padStart(2, "0")}`);
   using app = await open(ENTRY, {
     ...PHONE,
@@ -441,10 +441,10 @@ test("Android: a track sheet with more rows than its 80 % cap scrolls to its las
   await app.waitFor("id:background-work-pill");
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.press("id:background-work-pill");
-  await app.waitFor("id:background-work-pill-panel-scroll");
+  await app.waitFor("id:background-work-pill-panel-content");
   await app.waitUntil(() => titles.every((title) => app.layout(`text:${title}`) !== null));
   const sheet = box(app, "background-work-pill-panel")!;
-  const list = box(app, "background-work-pill-panel-scroll")!;
+  const list = box(app, "background-work-pill-panel-content")!;
   const rows = titles.map((title) => ({ title, frame: app.layout(`text:${title}`)! }));
   const lowest = rows.reduce((a, b) => (b.frame.y > a.frame.y ? b : a));
   // The list is bounded: its rows run past its frame, and the frame sits inside the sheet, which stays under 80 % of the window.
@@ -452,7 +452,7 @@ test("Android: a track sheet with more rows than its 80 % cap scrolls to its las
   expect(list.y + list.height).toBeLessThanOrEqual(sheet.y + sheet.height + 1);
   expect(sheet.height).toBeLessThanOrEqual(PHONE.height * 0.8 + 1);
   // Scrolling reveals the last row.
-  await app.scroll("id:background-work-pill-panel-scroll", 1000);
+  await app.scroll("id:background-work-pill-panel-content", 1000);
   await app.waitUntil(() => app.shows(`text:${lowest.title}`));
   expect(app.shows(`text:${lowest.title}`)).toBe(true);
 });

@@ -1,13 +1,12 @@
 // The attach menu (its + a round button in a border-accent ring, foreground-secondary glyph) and the attachment tray: the
-// menu ("Add attachment", top-start, offset 8, min width 220), Add image, Upload file and the tray's labels, and the pills (48 tall, radius md, 1 px
+// menu ("Add attachment", top-start, offset 8, min width 220; on a phone its sheet), Add image, Upload file and the tray's labels, and the pills (48 tall, radius md, 1 px
 // border-accent; the remove disc 24 at -8/-8, shown on hover). An image pill opens it in src/ui's
 // Lightbox (one `{ type: "uri" }` source, no gallery).
-import { Image, Keyboard, signal, View } from "nsh";
+import { Image, signal, View } from "nsh";
 import { householdChrome, isCompact, isNative } from "../../../app";
 import { cx, Icon, Lightbox, Menu, MenuItem, TooltipContent, UiText } from "../../../ui";
 import type { ComposerFile } from "../logic/state";
 import { composerToolbarGeometry, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
-import { ComposerMenuSheet } from "./composer-sheet";
 
 export interface AttachmentMenuItem {
   id: string;
@@ -18,7 +17,6 @@ export interface AttachmentMenuItem {
 }
 
 export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disabled: boolean; labelSize?: ToolbarLabelSize }) {
-  const open = signal(false);
   // A household chat's is a plain paperclip, touch-sized everywhere.
   const household = () => !householdChrome().codingTools;
   const touch = () => household() || touchComposerControls();
@@ -34,16 +32,11 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
         props.disabled && "opacity-50",
       )}
       style={{ width: geometry().attachDisc, height: geometry().attachDisc, marginRight: geometry().attachGap }}
-      role={isCompact() ? "button" : undefined}
       disabled={isCompact() ? props.disabled : undefined}
       hitSlop={slop > 0 ? { top: slop, bottom: slop, left: slop, right: slop } : undefined}
       accessibilityLabel="Add attachment"
       testID="message-input-attach-button"
       tooltip={isNative ? undefined : <TooltipContent label="Add attachment" placement="top" offset={8} />}
-      onPress={isCompact() ? () => {
-        if (isNative) Keyboard.dismiss();
-        open.set(true);
-      } : undefined}
     >
       <Icon name={household() ? "paperclip" : "plus"} size={household() ? 20 : geometry().attachGlyph} color="foreground-secondary" hoverColor="foreground" />
     </View>
@@ -51,39 +44,28 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
   };
   return (
     <If when={props.items.length}>
-      <If when={isCompact()} else={
-        <Menu placement="top" align="start" offset={8} minWidth={220} testID="message-input-attachment-menu" trigger={trigger()}>
-          <Each of={props.items as AttachmentMenuItem[]} key={(item) => item.id}>
-            {(item) => (
-              <MenuItem
-                label={item().label}
-                icon={item().icon}
-                disabled={item().disabled || props.disabled}
-                testID={`message-input-attach-${item().id}`}
-                onSelect={item().onSelect}
-              />
-            )}
-          </Each>
-        </Menu>
-      }>
-        {trigger()}
-        <ComposerMenuSheet title="Add attachment" open={open()} onClose={() => open.set(false)} testID="message-input-attachment-menu">
-          <Each of={props.items as AttachmentMenuItem[]} key={(item) => item.id}>
-            {(item) => (
-              <View
-                class="mx-1 min-h-11 flex-row items-center gap-2 rounded-(--radius-row-6) px-2 py-2 active:bg-surface2 disabled:opacity-50"
-                role="menuitem"
-                disabled={item().disabled || props.disabled}
-                testID={`message-input-attach-${item().id}`}
-                onPress={() => { open.set(false); item().onSelect(); }}
-              >
-                <Icon name={item().icon} size={16} color="foreground-muted" />
-                <UiText>{item().label}</UiText>
-              </View>
-            )}
-          </Each>
-        </ComposerMenuSheet>
-      </If>
+      <Menu
+        placement="top"
+        align="start"
+        offset={8}
+        minWidth={220}
+        compactMode="sheet"
+        sheetTitle="Add attachment"
+        contentTestID="message-input-attachment-menu"
+        trigger={trigger()}
+      >
+        <Each of={props.items as AttachmentMenuItem[]} key={(item) => item.id}>
+          {(item) => (
+            <MenuItem
+              label={item().label}
+              icon={item().icon}
+              disabled={item().disabled || props.disabled}
+              testID={`message-input-attach-${item().id}`}
+              onSelect={item().onSelect}
+            />
+          )}
+        </Each>
+      </Menu>
     </If>
   );
 }
