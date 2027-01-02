@@ -1,11 +1,7 @@
 import { Plugin } from "@opencode/plugin";
 import { setup } from "../../../../index";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import {
-  hasPendingPoolAdmission,
-  hasPoolRecovery,
-  registerClaudeAutoResume,
-} from "../../auto-resume";
+import { hasPoolRecovery, registerClaudeAutoResume } from "../../auto-resume";
 import { NativeTransportError, ownService } from "../../../../runtime/own-service";
 import { setAuthFeedbackTarget } from "../../auth-feedback";
 import { activeWork } from "../../../../delegation/active-work";
@@ -192,7 +188,6 @@ export default Plugin.define({
               return {
                 value: (await ctx.storage.get(`claude/auto-resume/${sessionID}`)) ?? null,
                 held: await hasPoolRecovery(ctx, sessionID),
-                admissionPending: await hasPendingPoolAdmission(ctx, sessionID),
               };
             },
             async "fixture.release_create"() {

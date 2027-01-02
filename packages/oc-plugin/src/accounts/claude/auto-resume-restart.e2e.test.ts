@@ -20,14 +20,15 @@ test("review A3: an absent ambiguous intent survives same-process reads but rele
   await service.client.session.prompt({ sessionID: id, text: "Uncommitted schedule" });
   await service.client.experimental.session.wait({ sessionID: id });
   expect(await state(service, id)).toMatchObject({ value: { scheduleID: "" }, running: true });
-  expect(await pointer(service, id)).toMatchObject({ held: true, admissionPending: true });
+  // Admission is pending: held (neither cancelled nor released) and no schedule ID yet.
+  expect(await pointer(service, id)).toMatchObject({ value: { scheduleID: "" }, held: true });
   for (let i = 0; i < 2; i++) await reconcile(service);
   expect((await state(service, id)).running).toBe(true);
   expect(await service.records(".uncommitted")).toHaveLength(1);
   await reopen(service);
   await until(async () => (await state(service, id)).value === null, 30_000);
   expect((await state(service, id)).running).toBe(false);
-  expect(await pointer(service, id)).toMatchObject({ held: false, admissionPending: false });
+  expect(await pointer(service, id)).toMatchObject({ held: false });
   expect(await rows(service, id)).toEqual([]);
   expect(await service.records(".uncommitted")).toHaveLength(1);
 }, 60_000);

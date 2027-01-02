@@ -158,12 +158,8 @@ export async function state(service: Service, sessionID: string) {
   if (!isState(result)) throw new Error("Invalid recovery state");
   return result;
 }
-function isPointer(value: unknown): value is { held: boolean; admissionPending: boolean } {
-  return (
-    isRecord(value) &&
-    typeof value.held === "boolean" &&
-    typeof value.admissionPending === "boolean"
-  );
+function isPointer(value: unknown): value is { value: unknown; held: boolean } {
+  return isRecord(value) && typeof value.held === "boolean";
 }
 export async function pointer(service: Service, sessionID: string) {
   const result = await call(service, "fixture.recovery_pointer", { sessionID });

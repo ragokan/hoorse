@@ -27,7 +27,7 @@ test("a permission refusal releases recovery admission and lets the session sett
   expect(await service.records(".permission-create")).toHaveLength(1);
   expect((await service.client.session.get({ sessionID: id })).outcome).toBe("failed");
   expect(await rows(service, id)).toEqual([]);
-  expect(await pointer(service, id)).toMatchObject({ held: false, admissionPending: false });
+  expect(await pointer(service, id)).toMatchObject({ held: false });
   expect(await state(service, id)).toMatchObject({ value: null, running: false });
 }, 60_000);
 

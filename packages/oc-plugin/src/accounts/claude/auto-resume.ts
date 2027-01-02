@@ -183,12 +183,6 @@ export async function hasPoolRecovery(ctx: Plugin.Context, sessionID: string) {
   return saved !== undefined && !saved.cancelled && !saved.released;
 }
 
-/** For failed/interrupted cleanup which separately checks active native automations. */
-export async function hasPendingPoolAdmission(ctx: Plugin.Context, sessionID: string) {
-  const saved = await load(ctx, sessionID);
-  return saved !== undefined && !saved.scheduleID && !saved.cancelled && !saved.released;
-}
-
 async function save(ctx: Plugin.Context, sessionID: string, value: Pointer) {
   await ctx.storage.set(prefix + sessionID, { ...value });
 }

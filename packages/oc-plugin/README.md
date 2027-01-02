@@ -850,10 +850,9 @@ the buffered automatic-resume deadline; waiting automations do not count toward 
 The tool's static guidance tells callers not to replace or re-prompt that child and to use
 wait/status. Recovery requires enabled automations, a usable reset and an unspent attempt budget.
 
-The exported **`hasPendingPoolAdmission(ctx, sessionID)`** in `src/accounts/claude/auto-resume.ts`
-is a storage-only check for the window before a native row exists, excluding cancelled and released
-intents. `hasPoolRecovery(ctx, sessionID)` also covers later completion holds. Neither adds polling or
-performs a native read.
+The exported **`hasPoolRecovery(ctx, sessionID)`** in `src/accounts/claude/auto-resume.ts` is a
+storage-only check for a recovery that is neither cancelled nor released, from the window before a
+native row exists to later completion holds. It adds no polling and performs no native read.
 
 **Background refresh.** The plugin option `boardRefresh: true` (off when absent) makes the service that owns the
 OpenCode process read again, every 5 minutes after a first pass 30 seconds after it starts, the readings of `board.mine`
