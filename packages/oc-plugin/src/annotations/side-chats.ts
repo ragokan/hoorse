@@ -23,7 +23,6 @@ const globals = globalThis as typeof globalThis & { [serviceKey]?: { ready?: Pro
 const shared = (globals[serviceKey] ??= {});
 
 function isRegistrationTime(value: unknown): value is number {
-  // Previously inferred entries had a zero timestamp.
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 

@@ -565,7 +565,7 @@ test("inline reviews, a second request for changes and an edited comment are tol
   expect(diffSnapshots(after, after, WATCHED, "ragokan").changes).toEqual({});
 });
 
-test("a snapshot saved before comments and reviews were kept: only what came after it is new", () => {
+test("a snapshot without comments and reviews: only what came after it is new", () => {
   const old = seen({
     comments: 1,
     reviews: [{ id: "r1", by: "rev", state: "COMMENTED", made: 1 }],
