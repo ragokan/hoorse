@@ -59,7 +59,7 @@ export async function noteUserResolved(
           id: noteID(session.id, need.id),
           text: resolvedNoteText(need.title),
           description: "Attention resolved",
-          // The input marker keeps this out of "new human work" (budgets, peer authorization).
+          // The input marker keeps this out of "new human work" (budgets).
           metadata: {
             ...automaticInput("needs-resolved"),
             source: "work-card",

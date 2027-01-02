@@ -1848,7 +1848,6 @@ export class HostStore {
     if (this.disposed) return;
     this.activeReadSignal.set(false);
     if (status === "online") {
-      this.api.resetUnsupportedMethods();
       this.connectionEpochSignal.update((epoch) => epoch + 1);
       const serverId = this.link.serverInfo()?.serverId;
       if (serverId && serverId !== this.knownServerIdSignal()) this.knownServerIdSignal.set(serverId);

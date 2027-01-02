@@ -246,7 +246,7 @@ export class FakeTransport implements HostTransport {
   eventRetries = 0;
   /**
    * The plugin's Claude pool (`ccproxy.quota.get`): a quota, an Error to refuse with, or null for
-   * a plugin without the method (the default; an older host).
+   * a host without a pool (the default).
    */
   ccProxyQuota: unknown = null;
   /** `ccproxy.quota.get` calls. */

@@ -1,10 +1,7 @@
 // The host's OpenCode settings as opencode-improved exposes them: `config.read` /
 // `config.write` on the control folder, the control folder itself (`info.get`), and the error
 // wording every Settings page shares.
-import type { JsonValue } from "@opencode/client";
 import { ApiError, type OpenCodeApi } from "../api";
-
-export type { JsonValue };
 
 /** A host catalog server; only a global one (`editable`) can be changed from host settings. */
 export interface McpConfigEntry {

@@ -57,10 +57,6 @@ gives the agent the address of the one you pick.
   after Create, and the draft's picks move to that session so their addresses go out with the first prompt.
   The app asks 180 ms after the last keystroke and cancels the read when you type on. Nothing scans until
   the first `#`.
-- **Unknown method.** A plugin that refuses `work.search` as an unknown method gets the generic
-  [unsupported-method](protocol-compatibility.md#unsupported-plugin-methods) reply: the list says "Update Hoorse on
-  this host to use this feature." and the app remembers the refusal for that host connection, so typing on
-  makes no more calls until it reconnects. A typed `#N` on send is left as text.
 - **Repositories.** A folder inside a work tree is that repository, then the checkouts nested below the
   folder (a wrapper folder around the real projects searches those). Any other folder holds only its
   checkouts. The scan is the one `work.state` runs (`REPO_SCAN`: two levels, 64 checkouts, hidden folders

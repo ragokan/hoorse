@@ -369,7 +369,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
 
   /**
    * Send one state's pending changes into its session: queued behind a running turn, waking an idle
-   * session, never while a rewind is staged. One write admits and wakes, as peer_send does: OpenCode
+   * session, never while a rewind is staged. One write admits and wakes: OpenCode
    * rings the doorbell with the admission and keeps it muted while a rewind is staged.
    */
   async function deliver(
@@ -401,7 +401,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
       id: claim.id,
       text,
       description: watchDescription(entry.ref),
-      // The input marker keeps this out of "new human work" (budgets, peer authorization).
+      // The input marker keeps this out of "new human work" (budgets).
       metadata: {
         ...automaticInput("watch"),
         ...watchMetadata({ sessionID, ref: entry.ref, events: entry.events }),

@@ -4,7 +4,6 @@ import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, W
 import { isOpenCodeFolderMissing } from "@hoorse/protocol/opencode/index";
 import type { WorkResolveResponse, WorkSearchResponse, WorkSearchScope, WorkStateResponse } from "@hoorse/protocol/work";
 import type { HostTransport, OpenCodeCall, OpenCodeCallResult } from "./transport";
-import { APP_NAME } from "./native/app-channel";
 import { messageIndexOutput, type MessageIndexInput, type MessageIndexOutput } from "./model/message-index";
 import type {
   Agent,
@@ -48,23 +47,6 @@ export class ApiError extends Error {
 export function isForceRequired(error: unknown): boolean {
   const data = error instanceof ApiError ? (error.data as { data?: { forceRequired?: unknown } } | undefined) : undefined;
   return data?.data?.forceRequired === true;
-}
-
-/** The plugin does not know the method (an older host): feature-detect with this. */
-export class UnsupportedPluginMethodError extends ApiError {
-  constructor(method: string) {
-    super(`Update ${APP_NAME} on this host to use this feature.`, 400, "method_not_found", { method });
-    this.name = "UnsupportedPluginMethodError";
-  }
-}
-
-/** OpenCode's plugin RPC route answer for a method the plugin does not register. */
-function isUnknownPluginMethod(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false;
-  const data = error.data as { type?: unknown; code?: unknown; data?: { code?: unknown } } | undefined;
-  const code = data?.data?.code ?? data?.code;
-  if (data?.type === "rpc.method_not_found" || code === "method_not_found" || code === "unknown_method") return true;
-  return /unknown rpc method|method not found/i.test(error.message);
 }
 
 export function isNotFound(error: unknown): boolean {
@@ -144,7 +126,6 @@ export interface CallOptions {
  * Large reads every launch asks again. The device keeps each answer with the daemon's tag beside the host's other kept
  * values (cache/kept-store.ts: per person, cleared with the host) and asks with `if-none-match`; a daemon that tags
  * answers sends 304 and no body while the answer is unchanged (packages/server/src/opencode/index.ts `revalidated`).
- * An older daemon answers in full, untagged, and nothing is kept.
  */
 export const REVALIDATED_RPCS: ReadonlySet<string> = new Set([
   "trustme.agents.list",
@@ -201,9 +182,6 @@ export interface ArchiveInspection {
 }
 
 export class OpenCodeApi {
-  /** Plugin methods refused as unknown on this connection; forgotten when the host reconnects. */
-  private readonly unsupportedMethods = new Set<string>();
-
   /** Where revalidated answers are kept; null asks every read in full. */
   private keptAnswers: KeptAnswers | null = null;
 
@@ -212,11 +190,6 @@ export class OpenCodeApi {
   /** Lets `REVALIDATED_RPCS` reads ask with the tag of the answer kept for them. */
   keepAnswers(store: KeptAnswers | null): void {
     this.keptAnswers = store;
-  }
-
-  /** Allows refused plugin methods to be asked again after the host reconnected. */
-  resetUnsupportedMethods(): void {
-    this.unsupportedMethods.clear();
   }
 
   /** One call through the tunnel. A thrown transport error keeps its code (`too_large` when the reply exceeds the tunnel's frame). */
@@ -287,22 +260,13 @@ export class OpenCodeApi {
 
   /** An opencode-improved plugin RPC: `POST /api/rpc/opencode-improved/<method>` → `output`. */
   async rpc<T = unknown>(method: string, input: unknown, dir?: string, signal?: AbortSignal): Promise<T> {
-    if (this.unsupportedMethods.has(method)) throw new UnsupportedPluginMethodError(method);
-    try {
-      const envelope = await this.native<{ output: T }>("POST", `/api/rpc/opencode-improved/${method}`, {
-        body: { input },
-        ...(dir ? { dir } : {}),
-        ...(signal ? { signal } : {}),
-        ...(REVALIDATED_RPCS.has(method) ? { revalidate: true } : {}),
-      });
-      return envelope?.output as T;
-    } catch (error) {
-      if (isUnknownPluginMethod(error)) {
-        this.unsupportedMethods.add(method);
-        throw new UnsupportedPluginMethodError(method);
-      }
-      throw error;
-    }
+    const envelope = await this.native<{ output: T }>("POST", `/api/rpc/opencode-improved/${method}`, {
+      body: { input },
+      ...(dir ? { dir } : {}),
+      ...(signal ? { signal } : {}),
+      ...(REVALIDATED_RPCS.has(method) ? { revalidate: true } : {}),
+    });
+    return envelope?.output as T;
   }
 
   marksSnapshot(signal: AbortSignal) {

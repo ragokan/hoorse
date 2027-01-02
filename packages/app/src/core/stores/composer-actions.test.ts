@@ -4,9 +4,9 @@
 // open / restore a project).
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { afterEach, describe, expect, test } from "nsh/test";
-import { createFixtureCore, FakeCallError, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
+import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL, disposeFixtureCores } from "../fixtures";
 import { FIXTURE_HOME } from "../fixtures/data";
-import { ApiError, UnsupportedPluginMethodError } from "../api";
+import { ApiError } from "../api";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
 import { buildProjectPickerOptions } from "../model/add-project";
@@ -237,32 +237,6 @@ describe("Add project", () => {
     // The new folder opens as a project folder (OpenCode makes the project on its first session).
     expect(await host.openProject(`${parent}/fresh-app`)).toEqual({ directory: `${parent}/fresh-app`, projectID: "global" });
     expect(fake.calls.filter((call) => call.path.endsWith("projects.hide")).length).toBe(0);
-  });
-
-  test("an older plugin's work.search refusal is typed and remembered until the host reconnects", async () => {
-    const { core, host } = await ready();
-    const fake = fixtureTransport(core);
-    let calls = 0;
-    fake.addRpcHandler((method) => {
-      if (method !== "work.search") return undefined;
-      calls++;
-      throw new FakeCallError(400, {
-        _tag: "RpcError",
-        type: "rpc.method_not_found",
-        message: "Unknown RPC method: opencode-improved.work.search",
-      });
-    });
-    const refused = await host.searchHash({ sessionID: fixtureIds.idle }, "").catch((error) => error);
-    expect(refused instanceof UnsupportedPluginMethodError).toBe(true);
-    expect(calls).toBe(1);
-    const remembered = await host.searchHash({ sessionID: fixtureIds.idle }, "6").catch((error) => error);
-    expect(remembered instanceof UnsupportedPluginMethodError).toBe(true);
-    expect(calls).toBe(1);
-    fixtureLink(core).setStatus("offline");
-    fixtureLink(core).setStatus("online");
-    const retried = await host.searchHash({ sessionID: fixtureIds.idle }, "").catch((error) => error);
-    expect(retried instanceof UnsupportedPluginMethodError).toBe(true);
-    expect(calls).toBe(2);
   });
 
   test("opening a hidden project's folder restores it; a missing folder or an offline host is refused", async () => {

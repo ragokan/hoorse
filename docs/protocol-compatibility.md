@@ -24,25 +24,20 @@ release's daemons even where the wire differs. Stamp the new number before such 
   `packages/app/src/core/cache/tail-store.ts`).
 - OpenCode has its own [version rule](opencode.md#version-rule). Don't pin the installed runtime or add
   Hoorse feature gates around drift. Native response-shape headers keep their upstream meaning.
-- oc-plugin is deployed on its own, so a host's plugin can be older or newer than its daemon.
 
 Follow [schema purity](protocol-validation.md#schema-purity) and [RPC names](#rpc-names). A request the
 daemon no longer takes fails validation like any unknown one and gets `unknown_schema`; the socket
 stays open.
 
-### Unsupported plugin methods
+### Plugin methods
 
 The daemon allowlists the plugin methods it forwards (`packages/protocol/src/opencode-rpc-methods.ts`).
 A method off the list gets the `not_allowed` bridge refusal and the connection keeps serving. When you
 remove methods or events, deploy the daemon that stops relying on them before the plugin that drops them.
 
-The plugin's RPC route answers a method it does not know with HTTP 400,
-`{ _tag: "RpcError", type: "rpc.method_not_found", message: "Unknown RPC method: opencode-improved.<method>" }`.
-The app classifies that shape (and the shorter "Method not found: <method>") once in
-`OpenCodeApi.rpc` as `UnsupportedPluginMethodError` (code `method_not_found`) and remembers the
-refused method for that host connection, so a repeated read costs no request. Every surface shows its
-message, "Update Hoorse on this host to use this feature."; none has a state of its own for it. New
-RPCs need no per-feature capability flag.
+oc-plugin is deployed on its own, and OpenCode keeps the loaded one until it restarts. Deploy the plugin of
+the same release: the app has no fallback for a method it lacks, and shows OpenCode's own error
+(`rpc.method_not_found`). New RPCs need no capability flag.
 
 ## Wire behaviour
 
