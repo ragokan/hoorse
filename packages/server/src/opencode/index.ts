@@ -161,7 +161,7 @@ export class OpenCodeBridge {
   }
 
   /**
-   * The app's call. An RPC read asked with `if-none-match` gets an `etag` or, unchanged, a 304 (`revalidated`).
+   * The app's call. A read asked with `if-none-match` may get an `etag` or, unchanged, a 304 (`revalidated`).
    */
   async call(...args: Parameters<OpenCodeBridge["forward"]>): Promise<OpenCodeCallResponse> {
     return revalidated(args[1], await this.answerCall(...args));
@@ -815,10 +815,10 @@ export class OpenCodeBridge {
 }
 
 /**
- * An RPC answer the app can keep (packages/app/src/core/api.ts `REVALIDATED`): when the call carries
+ * An RPC read or project list the app can keep (packages/app/src/core/api.ts `revalidate`): when the call carries
  * `if-none-match`, a JSON 200 gets an `etag`, the hash of what this daemon sends after its projections and the
  * scope's filter, and a tag that still matches gets a 304 without a body, so a return visit's unchanged lists cost a
- * few bytes. Calls without the header (older apps) and every other answer are left as they are.
+ * few bytes. Calls without the header and every other answer are left as they are.
  */
 function revalidated(
   input: OpenCodeCallRequest,
@@ -826,8 +826,10 @@ function revalidated(
 ): OpenCodeCallResponse {
   const tag = input.headers?.["if-none-match"];
   const payload = response.payload;
-  if (typeof tag !== "string" || input.method !== "POST" || !input.path.startsWith("/api/rpc/"))
-    return response;
+  const kept =
+    (input.method === "POST" && input.path.startsWith("/api/rpc/")) ||
+    (input.method === "GET" && input.path === "/api/project");
+  if (typeof tag !== "string" || !kept) return response;
   if (payload.status !== 200 || payload.error !== null || payload.body.encoding !== "json")
     return response;
   const hash = new Bun.CryptoHasher("sha256")
@@ -843,8 +845,8 @@ function revalidated(
 }
 
 /**
- * Rows of native `/api/project` in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's
- * fallback to it (a slow `projects.list`) stays clean. The plugin marks its own `projects.list` rows.
+ * Rows of native `/api/project` in a throwaway folder come back `temporary: true`, so the app's project lists
+ * leave them out (oc-plugin's rule, `project-projection`).
  * OpenCode archives the project whose folders are gone, so nothing else is projected.
  */
 async function projectResponse(

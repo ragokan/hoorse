@@ -147,7 +147,6 @@ export interface CallOptions {
  * An older daemon answers in full, untagged, and nothing is kept.
  */
 export const REVALIDATED_RPCS: ReadonlySet<string> = new Set([
-  "projects.list",
   "trustme.agents.list",
   "trustme.people.list",
   "trustme.cards.list",
@@ -511,11 +510,9 @@ export class OpenCodeApi {
   }
 
   // ---- projects ----
+  /** The host marks throwaway folders `temporary`. Asked at every launch, so kept and revalidated. */
   listProjects(signal?: AbortSignal) {
-    return this.rpc<Project[]>("projects.list", null, undefined, signal);
-  }
-  listNativeProjects(signal?: AbortSignal) {
-    return this.native<Project[]>("GET", "/api/project", { signal });
+    return this.native<Project[]>("GET", "/api/project", { signal, revalidate: true });
   }
   listWorktrees(projectID: string, signal?: AbortSignal) {
     return this.native<WorktreeList>("GET", "/api/worktree", { query: { projectID }, signal });

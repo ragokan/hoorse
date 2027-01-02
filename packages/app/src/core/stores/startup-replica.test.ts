@@ -86,7 +86,7 @@ async function waitGone(storage: ReturnType<typeof memoryTailStorage>, key: stri
 }
 
 describe("replica v3 sidebar seed", () => {
-  test("rows release at 0 RTT from the seed while location.get and projects.list never answer", async () => {
+  test("rows release at 0 RTT from the seed while location.get and the project list never answer", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
     await createReplicaStore(storage, "local").save(fixtureReplica(fake));
@@ -102,11 +102,11 @@ describe("replica v3 sidebar seed", () => {
       for (const session of roots) expect(host.folderIdentity(session.location.directory)).not.toBeUndefined();
 
       fake.addRoute(async (call) => {
-        if (call.method === "GET" && call.path === "/api/location") await held();
+        if (call.method === "GET" && (call.path === "/api/location" || call.path === "/api/project")) await held();
         return undefined;
       });
       fake.addRpcHandler(async (method) => {
-        if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") await held();
+        if (method === "projects.hidden.list" || method === "info.get") await held();
         return undefined;
       });
       link.setStatus("online");
@@ -588,7 +588,7 @@ describe("replica v3 saves only what answered", () => {
       return undefined;
     });
     fake.addRpcHandler(async (method) => {
-      if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") await gate.promise;
+      if (method === "projects.hidden.list" || method === "info.get") await gate.promise;
       return undefined;
     });
     try {
@@ -618,7 +618,7 @@ describe("replica v3 saves only what answered", () => {
     const failure = new Error("offline");
     fake.failures.set("GET /api/project", failure);
     fake.addRpcHandler(async (method) => {
-      if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") throw failure;
+      if (method === "projects.hidden.list" || method === "info.get") throw failure;
       return undefined;
     });
     const { host, link } = coldHost(fake, storage);

@@ -137,7 +137,7 @@ describe("the Intl.Segmenter fallback", () => {
 describe("revalidated reads", () => {
   test("a kept answer's tag goes with the read and a 304 answers from it; reads outside the list and an older daemon's untagged answers are as before", async () => {
     const sent: { path: string; headers?: Record<string, string> }[] = [];
-    let reply: OpenCodeCallResult = { status: 200, headers: { etag: '"t1"' }, body: { encoding: "json", data: { output: [{ id: "p1" }] } } };
+    let reply: OpenCodeCallResult = { status: 200, headers: { etag: '"t1"' }, body: { encoding: "json", data: [{ id: "p1" }] } };
     const transport = {
       call: async (input: { path: string; headers?: Record<string, string> }) => {
         sent.push({ path: input.path, ...(input.headers ? { headers: input.headers } : {}) });
@@ -149,14 +149,19 @@ describe("revalidated reads", () => {
     api.keepAnswers({ load: async (name) => kept.get(name) ?? null, save: (name, answer) => void kept.set(name, answer) });
 
     // Nothing kept yet: the read asks to be tagged, and the tagged answer is kept.
-    expect(await api.rpc("projects.list", null)).toEqual([{ id: "p1" }]);
-    expect(sent.at(-1)).toEqual({ path: "/api/rpc/opencode-improved/projects.list", headers: { "if-none-match": '""' } });
-    expect([...kept.values()]).toEqual([{ etag: '"t1"', data: { output: [{ id: "p1" }] } }]);
+    expect(await api.listProjects()).toEqual([{ id: "p1" }] as never);
+    expect(sent.at(-1)).toEqual({ path: "/api/project", headers: { "if-none-match": '""' } });
+    expect([...kept.values()]).toEqual([{ etag: '"t1"', data: [{ id: "p1" }] }]);
 
     // Unchanged: a 304 without a body, answered from what was kept.
     reply = { status: 304, headers: { etag: '"t1"' }, body: { encoding: "empty" } };
-    expect(await api.rpc("projects.list", null)).toEqual([{ id: "p1" }]);
+    expect(await api.listProjects()).toEqual([{ id: "p1" }] as never);
     expect(sent.at(-1)?.headers).toEqual({ "if-none-match": '"t1"' });
+
+    // A listed RPC is asked the same way.
+    reply = { status: 200, headers: {}, body: { encoding: "json", data: { output: [] } } };
+    expect(await api.rpc("trustme.agents.list", null)).toEqual([]);
+    expect(sent.at(-1)?.headers).toEqual({ "if-none-match": '""' });
 
     // A read outside the list asks as before.
     reply = { status: 200, headers: {}, body: { encoding: "json", data: { output: { live: true } } } };

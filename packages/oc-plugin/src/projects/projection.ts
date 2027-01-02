@@ -1,22 +1,13 @@
 import { isRecord } from "../shared/record.js";
 import { isTemporaryPath, temporaryRoots } from "./temp.js";
 
-/** Keeps an answer for a while; see `ttlMemo`. */
-export type Remember = <T>(key: string, load: () => Promise<T>) => Promise<T>;
-
 /**
  * Marks the rows whose folder is throwaway (`isTemporaryPath`) `temporary: true`: they stay listed, and
- * the app's project lists leave them out. The plugin's list and the daemon's native `/api/project`
- * fallback both go through here, so a slow plugin never lets a temp folder into a picker. Rows
- * with no throwaway folder come back as they were (the same array when none changed).
+ * the app's project lists leave them out. The daemon runs it over native `/api/project`. Rows with no
+ * throwaway folder come back as they were (the same array when none changed).
  */
-export async function markTemporaryProjects<T>(
-  rows: readonly T[],
-  remember?: Remember,
-): Promise<readonly T[]> {
-  const roots = await (remember
-    ? remember("temporary-roots", () => temporaryRoots())
-    : temporaryRoots());
+export async function markTemporaryProjects<T>(rows: readonly T[]): Promise<readonly T[]> {
+  const roots = await temporaryRoots();
   let changed = false;
   const marked = rows.map((row) => {
     const project = isRecord(row) ? row : undefined;

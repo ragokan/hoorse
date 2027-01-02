@@ -64,7 +64,6 @@ describe("project errors", () => {
     fake.failures.set(`${RPC}info.get`, new Error("info offline"));
     await host.sync();
     expect((host.projectsError() as Error).message).toContain("info offline");
-    fake.failures.set(`${RPC}projects.list`, new Error("plugin offline"));
     fake.failures.set("GET /api/project", new Error("projects offline"));
     await host.sync();
     const error = host.projectsError();

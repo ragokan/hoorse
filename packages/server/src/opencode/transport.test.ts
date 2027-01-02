@@ -593,33 +593,25 @@ test("both project list paths leave a project whose folders are gone to OpenCode
     { id: "sandboxes", canonical: existing, sandboxes: [existing, missing] },
     { id: "global", canonical: missing, sandboxes: [] },
   ];
-  // The rows live in this host's temp folder, so the native list marks them; the plugin's own list is passed on as it answered.
+  // The rows live in this host's temp folder, so the native list marks them.
   const expected = rows.map((row) => Object.assign({}, row, { temporary: true }));
-  expect(await listProjects(rows, rows)).toEqual({ direct: expected, plugin: rows });
+  expect(await listProjects(rows)).toEqual(expected);
 });
 
-/** Both project lists as a viewer gets them: OpenCode's own and the plugin's. No worktree is read. */
-async function listProjects(native: unknown[], plugin: unknown[]) {
-  const path = "/api/rpc/opencode-improved/projects.list";
-  const listed: Record<string, unknown> = {};
+/** The project list as a viewer gets it. No worktree is read. */
+async function listProjects(native: unknown[]) {
+  let listed: unknown;
   await withBridge(
     async (context) => {
-      const read = async (request: OpenCodeCallRequest) => {
-        const { payload } = await context.bridge.call(VIEWER, request);
-        expect(payload.error).toBeNull();
-        return field(payload.body, "data");
-      };
-      listed.direct = await read(call({ method: "GET", path: "/api/project" }));
-      listed.plugin = field(
-        await read(call({ method: "POST", path, body: { input: null } })),
-        "output",
+      const { payload } = await context.bridge.call(
+        VIEWER,
+        call({ method: "GET", path: "/api/project" }),
       );
+      expect(payload.error).toBeNull();
+      listed = field(payload.body, "data");
       expect(paths(context.native)).not.toContain("/api/worktree");
     },
-    {
-      replies: () => ({ "/api/project": native, [path]: { output: plugin } }),
-      rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
-    },
+    { replies: () => ({ "/api/project": native }) },
   );
   return listed;
 }
@@ -635,9 +627,30 @@ test("the native project list marks throwaway folders temporary and nothing else
     ...throwaway.map((row) => Object.assign({}, row, { temporary: true })),
     rows[2],
   ];
-  // The plugin marks its own rows; the daemon passes them on as they came.
-  const marked = [{ ...rows[0], temporary: true }, rows[1], rows[2]];
-  expect(await listProjects(rows, marked)).toEqual({ direct: expected, plugin: marked });
+  expect(await listProjects(rows)).toEqual(expected);
+});
+
+test("an unchanged project list asked with its tag is a 304 without a body", async () => {
+  const rows = [{ id: "app", canonical: "/Users/someone/work/app" }];
+  await withBridge(
+    async ({ bridge }) => {
+      const list = async (tag: string) =>
+        (
+          await bridge.call(
+            VIEWER,
+            call({ method: "GET", path: "/api/project", headers: { "if-none-match": tag } }),
+          )
+        ).payload;
+      const first = await list('""');
+      expect(first.status).toBe(200);
+      expect(field(first.body, "data")).toEqual(rows);
+      expect(await list(first.headers.etag)).toMatchObject({
+        status: 304,
+        body: { encoding: "empty" },
+      });
+    },
+    { replies: () => ({ "/api/project": rows }) },
+  );
 });
 
 test("readiness timeouts stay distinct from missing registration and allow fresh discovery", async () => {
@@ -4127,7 +4140,7 @@ test("project presentation is a host-wide read with no caller-selected folder", 
     async ({ bridge, native, folder }) => {
       const request = call({
         method: "POST",
-        path: "/api/rpc/opencode-improved/projects.list",
+        path: "/api/rpc/opencode-improved/projects.hidden.list",
         body: { input: null },
       });
       expect((await bridge.call(["session.read"], request)).payload.error).toBeNull();

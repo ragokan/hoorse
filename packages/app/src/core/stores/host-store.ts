@@ -1,6 +1,6 @@
 // Everything for one host: the host-wide session catalog with live status, pending permissions
 // and questions, projects, "done" marks, open timelines, folder catalogs, and
-// every action. Reads the catalog (sessions + active + sessions.pending.list; projects.list
+// every action. Reads the catalog (sessions + active + sessions.pending.list; projects
 // folded; hidden; info) and applies the discovery-tier events. Also holds the app's
 // per-session status inputs beyond the catalog: question audiences (native ancestry), usage
 // limits, running jobs, folder identities, and whether the host is this Mac's daemon. The open chats are in
@@ -78,7 +78,7 @@ import {
   type StatusBucket,
   type StatusSources,
 } from "../model/status";
-import { chooseProject, projectOptions, retainProjectIcons } from "../model/projects";
+import { chooseProject, projectOptions } from "../model/projects";
 import {
   PROMPT_FILES_MAX_BYTES,
   attachmentId,
@@ -153,7 +153,6 @@ interface PendingDone {
   acceptedAt: number | null;
 }
 
-const PROJECTS_PLUGIN_DEADLINE_MS = 1500;
 /** A reconnect with the last full read older than this reads everything again, this long after the stream resumed. */
 export const FULL_READ_AGE_MS = 10 * 60_000;
 export const FULL_READ_DELAY_MS = 2000;
@@ -1441,66 +1440,21 @@ export class HostStore {
       if (projects) this.saved.save();
     };
     try {
-      publish(await this.readProjects(publish));
+      publish(await this.readProjects());
     } catch (error) {
       publish(null, error ?? new Error("Couldn't read projects"));
     }
   }
 
-  /**
-   * projects.list (1.5 s deadline, then native /api/project), worktrees folded. The native fallback lacks
-   * plugin-discovered icons and throwaway marks; when projects.list answers late, its rows go to `late`.
-   */
-  private async readProjects(late?: (projects: CatalogProject[]) => void): Promise<CatalogProject[]> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let metadata: Project[] = [];
-    let pluginAnswer: Project[] | undefined;
-    let pluginSettled = false;
-    const plugin = this.reading("projects", this.api.listProjects()).then(
-      (projects) => {
-        metadata = projects;
-        pluginAnswer = projects;
-        pluginSettled = true;
-        return projects;
-      },
-      (error) => {
-        pluginSettled = true;
-        throw error;
-      },
+  /** The host's projects, worktrees folded. */
+  private async readProjects(): Promise<CatalogProject[]> {
+    const rows = await this.reading("projects", this.api.listProjects());
+    return foldWorktreeProjects(
+      rows.map((row) => ({ ...row, sandboxes: row.sandboxes ?? [] })) as CatalogProject[],
+      (projectID) => this.reading(`worktrees:${projectID}`, this.api.listWorktrees(projectID)),
+      undefined,
+      chooseProject,
     );
-    const deadline = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), PROJECTS_PLUGIN_DEADLINE_MS);
-    });
-    let rows: Project[];
-    let fallback = false;
-    try {
-      const answer = await Promise.race([plugin, deadline]);
-      if (answer) rows = answer;
-      else {
-        fallback = true;
-        rows = await this.api.listNativeProjects();
-      }
-    } catch {
-      rows = await this.api.listNativeProjects();
-    } finally {
-      clearTimeout(timer);
-    }
-    const fold = (list: readonly Project[]) =>
-      foldWorktreeProjects(
-        list.map((row) => ({ ...row, sandboxes: row.sandboxes ?? [] })) as CatalogProject[],
-        (projectID) => this.reading(`worktrees:${projectID}`, this.api.listWorktrees(projectID)),
-        undefined,
-        chooseProject,
-      );
-    const folded = await fold(rows);
-    if (fallback) {
-      if (pluginSettled) {
-        if (pluginAnswer) return fold(pluginAnswer);
-      } else {
-        void plugin.then(fold).then((projects) => late?.(projects), () => {});
-      }
-    }
-    return retainProjectIcons(folded, metadata);
   }
 
   /** The chats the host says are running. Of a run the stream reported since they were asked for, the stream is right. */

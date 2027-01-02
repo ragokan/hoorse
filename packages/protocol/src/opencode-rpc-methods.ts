@@ -49,7 +49,6 @@ export const openCodeRpcMethods = {
     timeoutMs: 60_000,
   },
   "projects.update": { permissions: ["session.manage"], folder: "control" },
-  "projects.list": { permissions: ["session.read"], folder: "control" },
   "projects.hide": { permissions: ["session.manage"], folder: "control" },
   "projects.hidden.list": { permissions: ["session.read"], folder: "control" },
   // The Work card's live state: gh and git reads, cached in the plugin.

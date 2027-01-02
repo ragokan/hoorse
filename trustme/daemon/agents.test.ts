@@ -276,18 +276,16 @@ test("the extension answers the agents RPCs as the connection's person and stamp
             error: null,
           },
         });
-        if (input.path.endsWith("/projects.list"))
-          return ok({
-            output: [
-              {
-                id: "prj_garden",
-                canonical: h.agent("garden"),
-                name: "Garden",
-                icon: { override: "data:image/png;base64,AA", color: "#4caf50" },
-                sandboxes: [],
-              },
-            ],
-          });
+        if (input.path === "/api/project")
+          return ok([
+            {
+              id: "prj_garden",
+              canonical: h.agent("garden"),
+              name: "Garden",
+              icon: { override: "data:image/png;base64,AA", color: "#4caf50" },
+              sandboxes: [],
+            },
+          ]);
         if (input.method === "POST" && input.path === "/api/session")
           return ok({ data: { id: "ses_main1" } });
         if (input.path === "/api/session/active") return ok({ data: running });

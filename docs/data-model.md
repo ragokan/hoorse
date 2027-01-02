@@ -72,27 +72,23 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
 - **Hidden** is the user's choice. `projects.hide` keeps the IDs in plugin storage (`projects/hidden`),
   so every device of a host reads the same set. Hide is in Settings › Projects; Show is under Hidden
   projects there, and opening a hidden project's folder restores it.
-- **Throwaway** is the host's call, since paths are host paths. `projects.list` marks a row `temporary`
-  when its canonical directory is inside a temp root (`/tmp`, `/private`, `/var` and the host process's
+- **Throwaway** is the host's call, since paths are host paths. The daemon marks a row of native
+  `/api/project` `temporary` when its canonical directory is inside a temp root (`/tmp`, `/private`, `/var` and the host process's
   `$TMPDIR`, each also by its real path) or has a whole segment named `tmp`, `.tmp`, `temp` or `.temp`
   in any case. Nothing stores the mark and nothing undoes it. A root that holds the home folder is
   dropped and, under the home folder, only the segments below it count, so a home on `/var` or a user
-  named `temp` hides nothing; a `~/tmpwork` stays visible. The daemon sets the same mark (the plugin's
-  `markTemporaryProjects`, in `src/projects/projection.ts`, which the daemon imports) on every project list it hands the app: the native
-  `/api/project` fallback the app reads when the plugin is slow; the plugin marks its own `projects.list` rows.
+  named `temp` hides nothing; a `~/tmpwork` stays visible. The rule is the plugin's
+  `markTemporaryProjects` (`src/projects/projection.ts`), which the daemon imports.
 - **Icons** are OpenCode's: it finds a project's icon when it loads the project and lists it as
-  `icon.url`; the plugin adds none. Its search stops four folders down, so Hoorse's own favicon is linked
+  `icon.url`; Hoorse adds none. Its search stops four folders down, so Hoorse's own favicon is linked
   at `packages/app/assets/favicon.png`. Every checkout of a repository (clone or worktree) is one
   project with one icon. OpenCode searches the canonical checkout first; only when that has no icon
   does it take one from the checkout it is loading, and it clears the icon when neither has one. So a
   canonical checkout without an icon that another checkout has makes the icon come and go with
   whichever checkout OpenCode loaded last (2.6.4). Keep the canonical checkout current, or pick the
   image in Settings › Projects: OpenCode never clears a picked image.
-- **No probing.** `projects.list` is read at every app start and connect, and it stats no folder. It
-  used to stat every project folder and sandbox and read the worktrees of every git project whose
-  folder was gone, one await after another; a busy OpenCode (about ten running sessions) answers each
-  await in tens to hundreds of milliseconds, so a read took 10 to 14 s. Leave the pruning to OpenCode's
-  sweep. The plugin keeps only the temp roots it marks with, for 60 seconds.
+- **No probing.** The project list is read at every app start and connect, and the mark stats no project
+  folder. Leave the pruning to OpenCode's sweep.
 
 The sidebar also hides session-folder groups only after identity confirms absence. It keeps folders
 with running, retrying, usage-limited, unseen, unknown-status or human-actionable sessions visible,

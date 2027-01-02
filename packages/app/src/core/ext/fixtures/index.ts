@@ -632,12 +632,11 @@ export function withExtFixtures(core: Core, options: { now?: number } = {}): Map
           throw error;
         }
       });
-      // Project edits show in the core fixture's `projects.list`; automations are ext routes.
+      // Project edits show in the core fixture's project list; automations are ext routes.
       transport.addRoute(async (call, next) => {
-        if (call.method === "POST" && call.path === "/api/rpc/opencode-improved/projects.list") {
+        if (call.method === "GET" && call.path === "/api/project") {
           const result = await next();
-          const data = result.body.encoding === "json" ? (result.body.data as { output: Project[] }) : null;
-          return data ? json({ output: created.editedProjects(data.output) }) : result;
+          return result.body.encoding === "json" ? json(created.editedProjects(result.body.data as Project[])) : result;
         }
         return created.automation(call);
       });

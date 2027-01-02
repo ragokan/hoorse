@@ -28,20 +28,6 @@ export function chooseProject(entries: readonly CatalogProject[]): CatalogProjec
   return { ...representative, name, icon };
 }
 
-/** Enrich only automatic icons for still-listed IDs and paths. Native rows own user fields. */
-export function retainProjectIcons(projects: CatalogProject[], metadata: readonly Project[]) {
-  const byID = new Map(metadata.map((project) => [project.id, project]));
-  return projects.map((project) => {
-    if (project.icon?.url) return project;
-    for (const id of [project.id, ...(project.previousProjectIDs ?? [])]) {
-      const source = byID.get(id);
-      if (source?.icon?.url && source.canonical === project.canonical)
-        return { ...project, icon: { ...project.icon, url: source.icon.url } };
-    }
-    return project;
-  });
-}
-
 export function folderName(directory: string) {
   return (
     directory

@@ -74,9 +74,9 @@ function projectAtFolder(projects: readonly CatalogProject[], directory: string)
   return projects.find((project) => project.id !== "global" && project.canonical === directory);
 }
 
-/** Writes and verification need the admitted list, without a native fallback. */
+/** What writes and their verification read: the rows as the host lists them, and folded. */
 export async function readProjectMutationCatalog(api: OpenCodeApi) {
-  const rows = (await pluginRpc<Project[]>(api, "projects.list", null)).map((row) => ({
+  const rows = (await api.listProjects()).map((row) => ({
     ...row,
     sandboxes: row.sandboxes ?? [],
   })) as CatalogProject[];
