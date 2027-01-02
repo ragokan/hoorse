@@ -29,7 +29,7 @@ export interface WatchSnapshot {
   review: ReviewState | null;
   /** The item's project Status (GitHub Projects v2); null when it has none or could not be read. */
   status: string | null;
-  /** The comments and reviews last changed. Absent in a snapshot saved before they were kept. */
+  /** The comments and reviews last changed; absent when GitHub's answer lacked them. */
   thread?: WatchNote[];
   reviews?: WatchNote[];
   /**
@@ -38,12 +38,10 @@ export interface WatchSnapshot {
    */
   passed: number;
   total: number;
-  /** A pull request's head commit. Absent in a snapshot saved before it was kept. */
+  /** A pull request's head commit. */
   head?: string;
-  /** Checks still running, beside a failure too. Absent in a snapshot saved before it was kept. */
+  /** Checks still running, beside a failure too; only a pull request has any. */
   pending?: number;
-  /** When the newest check run of the reading started, epoch ms. */
-  ran?: number;
 }
 
 /** What `readingToSnapshot` needs of one reading of a watched ref. */
@@ -53,7 +51,6 @@ export interface WatchReadingFields {
   thread?: WatchNote[];
   reviews?: WatchNote[];
   head?: string;
-  ran?: number;
 }
 
 /** The changes a poll found, only for the events the watch subscribes to. */
@@ -98,13 +95,12 @@ function failedNames(checks: LinkState["checks"]): string[] {
 
 /** What only a pull request's reading keeps, after the counts. */
 function pullFields(
-  { head, ran }: WatchReadingFields,
+  { head }: WatchReadingFields,
   checks: LinkState["checks"],
-): Pick<WatchSnapshot, "pending" | "head" | "ran"> {
+): Pick<WatchSnapshot, "pending" | "head"> {
   return {
     pending: count((checks?.total ?? 0) - (checks?.passed ?? 0) - (checks?.failing ?? 0)),
     ...(head ? { head } : {}),
-    ...(ran ? { ran } : {}),
   };
 }
 
@@ -130,36 +126,19 @@ function sameLogin(a: string | null, b: string | null): boolean {
   return a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
 }
 
-/**
- * The checks a snapshot saw still running. An older one has only counts: what neither passed nor is
- * among the failed names was running, unless the names were cut at 3.
- */
-function running(snapshot: WatchSnapshot): number {
-  if (snapshot.pending !== undefined) return snapshot.pending;
-  const { total, passed, failed } = snapshot;
-  return failed.length < 3 ? Math.max(0, total - passed - failed.length) : 0;
-}
-
 function headMoved(prev: WatchSnapshot, next: WatchSnapshot): boolean {
   return prev.head !== undefined && next.head !== undefined && prev.head !== next.head;
 }
 
 /**
  * The checks result is news: the state became `pass` or `fail`, the checks still running under an
- * earlier report finished, or a new head got its final result. Never `pending` or none. A snapshot
- * without a head can't say it moved: checks started since it was taken (`since`) stand for that.
+ * earlier report finished, or a new head got its final result. Never `pending` or none.
  */
-function checksChange(
-  prev: WatchSnapshot,
-  next: WatchSnapshot,
-  since: number | undefined,
-): WatchChanges["checks"] {
+function checksChange(prev: WatchSnapshot, next: WatchSnapshot): WatchChanges["checks"] {
   if (next.checks !== "pass" && next.checks !== "fail") return undefined;
   const final = next.pending === 0;
-  const settled = final && running(prev) > 0;
-  const ranSince =
-    prev.head === undefined && since !== undefined && next.ran !== undefined && next.ran > since;
-  const anew = final && (headMoved(prev, next) || ranSince);
+  const settled = final && (prev.pending ?? 0) > 0;
+  const anew = final && headMoved(prev, next);
   if (next.checks === prev.checks && !settled && !anew) return undefined;
   const failed = next.checks === "fail" ? next.failed.slice(0, 3) : [];
   return { state: next.checks, failed, passed: next.passed, total: next.total };
@@ -179,8 +158,8 @@ function statusChange(prev: WatchSnapshot, next: WatchSnapshot): string | undefi
 
 /**
  * Others' comments or reviews that `next` shows and `prev` did not: newly made, or edited since. An
- * older one that slid back into the window is neither. A snapshot saved before they were kept is
- * judged by when it was taken (`since`). Newest last.
+ * older one that slid back into the window is neither. A snapshot without them is judged by when
+ * it was taken (`since`). Newest last.
  */
 function news(
   prev: readonly WatchNote[] | undefined,
@@ -249,7 +228,7 @@ export function diffSnapshots(
   if (!prev) return { changes, terminal };
   const wants = (event: WatchEvent) => subscribed.includes(event);
 
-  const checks = wants("checks") ? checksChange(prev, next, since) : undefined;
+  const checks = wants("checks") ? checksChange(prev, next) : undefined;
   if (checks) changes.checks = checks;
   const review = wants("review") ? reviewChange(prev, next) : undefined;
   if (review) changes.review = review;

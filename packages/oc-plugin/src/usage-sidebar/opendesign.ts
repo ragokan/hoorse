@@ -223,13 +223,12 @@ export async function fetchOpenDesignQuota(
 }
 
 /**
- * The Usage card's reading. `failed` says the account API could not be read: Hoorse's daemon then answers the
- * reading it stored, and hides the card when it has none.
+ * The Usage card's reading. `failed` says why the account API could not be read: Hoorse's daemon logs it,
+ * answers the reading it stored, and hides the card when it has none.
  */
 export async function readOpenDesignCard(
-  warn: (message: string) => void,
   readConfig = readOpenDesignConfig,
-): Promise<{ quota: OpenDesignQuota | null; failed?: true }> {
+): Promise<{ quota: OpenDesignQuota | null; failed?: string }> {
   const config = await readConfig().catch((error: unknown) => {
     if (error instanceof OpenDesignUnavailable) return null;
     throw error;
@@ -240,10 +239,9 @@ export async function readOpenDesignCard(
   } catch (error) {
     // Only these messages are known not to carry the key.
     const known = /^OpenDesign account API (answered \d+|reply is too large)$/;
-    const reason =
+    const why =
       error instanceof Error && known.test(error.message) ? error.message : "request failed";
-    warn(`opendesign quota read failed (${reason})`);
-    return { quota: null, failed: true };
+    return { quota: null, failed: why };
   }
 }
 

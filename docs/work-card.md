@@ -157,8 +157,7 @@ its place a little longer.
 The column follows each number as it is typed, with no Return. A number past the range is clamped to it (150 is 100), a point
 ends a whole number, and Return or leaving the field shows the saved number again (an empty field goes back to it).
 
-The setting is the number itself, `workWidth` in the saved settings. A value that is not a whole number in range (a name an
-earlier build saved included), or not readable, reads as 0. An older app reads a number as Standard.
+The setting is the number itself, `workWidth` in the saved settings. A value that is not a whole number in range reads as 0.
 
 The Tasks section is part of the card, not a column of its own: it fills the same slot, so it takes the chosen width
 with the rest, and it needs no setting of its own. Tasks alone have no popover to fall back to, so where the chosen
@@ -212,7 +211,7 @@ item does. A subagent and a session with an empty card show no pill.
 The app keeps two things per session, on this device (NSH Storage, `@hoorse:work-card/session-state`,
 `features/work/card-state.ts`): whether the user hid the column, and which Links rows are unfolded. The same record
 keeps which sections are collapsed (`collapsed`), once for every session on the device: collapse Repository and every
-session's card opens with it collapsed. An older app ignores the field.
+session's card opens with it collapsed.
 A refresh, a relaunch and a switch to another session and back restore them. They are not synced to
 other devices or the daemon: the daemon has no per-session UI-state store, and device storage is where
 the app keeps UI state ([data model](data-model.md#storage-owners)).
@@ -238,8 +237,6 @@ session's own link (`edit_work_items`) to a pull request of the checkout's GitHu
 branch is the checkout's or not read yet (a named head branch wins, then the latest link). No linked
 pull request means no row and no placeholder: nothing looks a branch's pull request up, so a session
 with no links makes no `gh` call. The card shows no last commit (the plugin does not read `git log`).
-An older plugin's `last` is ignored and its `pr: null` draws nothing; an older app against this plugin
-still draws "No pull request yet" for an absent `pr`.
 
 The line counts are `git diff --numstat HEAD` plus the lines of untracked files, which `git diff`
 does not list. The plugin reads those files itself, by the Git tab's rule (a file over 1 MiB, or with a
@@ -294,8 +291,7 @@ its branch when that says more than the name: a branch whose last part is the na
 `token-xyz`) or ends it after a dash (`chat-width` under `hoorse-chat-width`) is left out. A full row keeps its
 second line for how far it is behind and its lines. A main repository whose
 worktrees have work shows even when it is clean itself. The fields (`worktrees`, `worktreeList`) are
-optional: an older app ignores them, and an older plugin's answer, with every worktree a checkout of its
-own, still draws.
+optional.
 
 ## Links
 

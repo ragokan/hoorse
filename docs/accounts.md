@@ -205,10 +205,10 @@ shows dollars.
 oc-plugin reads the account **control key** from `~/.amr/config.json`, which the OpenDesign
 desktop app owns, and sends it only to `https://amr-api.open-design.ai`. The runtime key
 (`sk-amr-…`) is never read: it has no usage endpoints. The plugin reads the file on each read and
-keeps the key in memory only while the request runs. Only credits and reset times leave the host,
-and the reply has no field for anything else. The key is not logged: a failed read logs a line built
-from the plugin's own words, never an error's message, because a transport error can quote the
-request it was sending.
+keeps the key in memory only while the request runs. Only credits, reset times and why a read failed
+leave the host. The key is not logged: a failed read answers why in `failed`, built from the plugin's
+own words, never an error's message, because a transport error can quote the request it was sending.
+The daemon logs it once per outage.
 
 The reader prefers `profiles.prod` and otherwise takes the first profile whose `apiUrl` is
 `https://amr-api.open-design.ai`. A profile that names any other host is skipped, and the request is

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Agents message other sessions with OpenCode's own cross-session tools (`tools.opencode.session.prompt` and `tools.opencode.session.create` in Code Mode). `peer_send` and `peer_status` are gone, with their approval by session ID and their limits. Remove `"-opencode.tool.cross-session"` from `plugins` in `opencode.jsonc`, or agents have neither.
+- Finished subagents are no longer archived after ten idle minutes. They stay until you or an agent archives them.
+- OpenCode resizes images. The plugin's downscaler and its image budget for providers other than Claude are gone: set `media.image` `max_width` and `max_height` to 1568 in `opencode.jsonc`. Claude keeps the budget for old images.
+- `config.read` answers only the MCP servers and a revision, and `config.write` turns one on or off or removes it. Agents, models and server definitions are edited in OpenCode's own config.
+- `projects.list` is gone: read OpenCode's `/api/project`. `opendesign.usage.get` is new and answers the OpenDesign card's credits and reset times.
+- What was kept for an older plugin, app or saved format is gone. Deploy the plugin of the same release as Hoorse's daemon and app.
 - An automatic resume after the Claude limit is no longer lost when the limit is still on as it fires. OpenCode marks the schedule done and puts the wake in the session's inbox, then delivers it a few milliseconds later. A reconciliation in between saw a spent schedule and no wake, dropped the recovery, and the next refusal scheduled nothing, so the session stayed stopped. Reconciliation now reads the inbox before the newest message.
 - Require OpenCode 2.7.0 and its `@opencode/plugin` and `@opencode/client` 2.7.0 (the tested version moved from 2.6.7). The plugin refuses subagents on an OpenCode below it, so update OpenCode before the plugin. On 2.7.0 an older plugin launches Claude without its cc-proxy session, so there is no pool routing or recovery: move both in one restart.
 - Claude's routing marker and the Work guidance go through the request's `system` for every provider. OpenCode 2.7.0 builds `claudeCodeInstructions` from `system` after plugin hooks run and overwrites what a hook put there.

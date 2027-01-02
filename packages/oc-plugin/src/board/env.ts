@@ -76,7 +76,7 @@ export function parseOwners(value: string): { owners: string[]; dropped: number 
   return { owners, dropped };
 }
 
-/** The owners' part of a cache key: nothing when unset (v1's key), else the sorted list. */
+/** The owners' part of a cache key: nothing when unset, else the sorted list. */
 export function ownersKeyPart(owners: readonly string[] | undefined): string {
   return owners && owners.length > 0 ? ":owners=" + owners.toSorted().join(",") : "";
 }

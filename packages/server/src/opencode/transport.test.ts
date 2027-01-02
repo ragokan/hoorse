@@ -941,6 +941,10 @@ test("OpenDesign's reading is stored per account, answers a failed read marked s
   const quota = { plan: "go", observedAt: 1, windows: [], stale: false };
   let account = "first";
   let failing = true;
+  const warned: string[] = [];
+  const log = () => {};
+  const warn = (_bindings: unknown, message: string) => void warned.push(message);
+  const logger = { debug: log, info: log, warn, error: log };
   await withBridge(
     async ({ native, bridge }) => {
       bridge.openDesignAccount = async () => account;
@@ -948,24 +952,31 @@ test("OpenDesign's reading is stored per account, answers a failed read marked s
         const request = call({ method: "POST", path, body: { input: {} } });
         return field(field((await bridge.call(VIEWER, request)).payload.body, "data"), "output");
       };
-      // Nothing stored: the failed answer passes, its quota null, and the next read asks again.
-      expect(await read()).toEqual({ quota: null, failed: true });
+      // Nothing stored: the failed answer passes, its quota null, and the next read asks again. One
+      // log line per outage.
+      expect(await read()).toEqual({ quota: null, failed: "request failed" });
+      await read();
       failing = false;
       expect(await read()).toEqual({ quota });
       expect(await read()).toEqual({ quota });
-      expect(callsTo(native, path)).toBe(2);
+      expect(callsTo(native, path)).toBe(3);
       failing = true;
       tick(USAGE_MAX_AGE_MS);
       expect(await read()).toEqual({ quota: { ...quota, stale: true } });
+      await read();
+      expect(warned).toEqual(Array(2).fill("opendesign quota read failed (request failed)"));
       account = "second";
-      expect(await read()).toEqual({ quota: null, failed: true });
+      expect(await read()).toEqual({ quota: null, failed: "request failed" });
     },
     {
+      logger,
       usageCache: await openUsageCache(),
       rpcMethods: openCodeRpcMethods,
       script: (asked) =>
         asked === path
-          ? Response.json({ output: failing ? { quota: null, failed: true } : { quota } })
+          ? Response.json({
+              output: failing ? { quota: null, failed: "request failed" } : { quota },
+            })
           : undefined,
     },
   );

@@ -396,52 +396,6 @@ test("checks: a result still waiting to be sent is dropped once it is about an o
   expect(stillTrue(waiting, prev, snap({ head: "a", checks: "fail", pending: 0 }))).toEqual(
     waiting,
   );
-  // A snapshot saved before heads were kept cannot say the head moved.
+  // Without a head, a snapshot cannot say the head moved.
   expect(stillTrue(waiting, snap(), snap({ head: "b", checks: "fail" }))).toEqual(waiting);
-});
-
-// Snapshots saved before the head and the pending count were kept: no false report on the first
-// reading after the update, and no real change lost.
-test("checks: an older snapshot without a head or pending count", () => {
-  const next = { head: "b", pending: 0, passed: 9, total: 9 } as const;
-  const since = 1_000_000;
-  // The same result, and nothing ran since the last reading: quiet.
-  expect(
-    diff(
-      { checks: "pass", passed: 9 },
-      { ...next, checks: "pass", ran: since - 1 },
-      ALL,
-      "ragokan",
-      since,
-    ).changes,
-  ).toEqual({});
-  // Checks started after the last reading are a new result, though the state reads the same.
-  expect(
-    diff(
-      { checks: "pass", passed: 9 },
-      { ...next, checks: "pass", ran: since + 1 },
-      ALL,
-      "ragokan",
-      since,
-    ).changes.checks?.state,
-  ).toBe("pass");
-  // Fewer failed names than three: the rest of the total were still running.
-  expect(
-    diff(
-      { checks: "fail", failed: ["lint"], passed: 1, total: 3 },
-      { ...next, checks: "fail", failed: ["lint"], passed: 2, total: 3 },
-      ALL,
-      "ragokan",
-      since,
-    ).changes.checks?.state,
-  ).toBe("fail");
-  expect(
-    diff(
-      { checks: "fail", failed: ["lint"], passed: 2, total: 3 },
-      { ...next, checks: "fail", failed: ["lint"], passed: 2, total: 3 },
-      ALL,
-      "ragokan",
-      since,
-    ).changes,
-  ).toEqual({});
 });
