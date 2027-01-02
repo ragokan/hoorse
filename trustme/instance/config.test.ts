@@ -118,12 +118,9 @@ test("readNeonProvider reads the host's google entry and refuses one without a k
   }
 });
 
-test("plugin options carry the browser person, Ardia paths, and host image provider settings", () => {
+test("plugin options carry the host image provider settings", () => {
   const configured = {
     ...options,
-    browserPerson: "alex",
-    ardiaBinary: "/srv/fixture/.local/bin/ardia",
-    ardiaHome: "/srv/fixture",
     imageProvider: {
       baseURL: "https://image.example.test/openai/v1",
       apiKey: "fixture-image-key",
@@ -133,9 +130,6 @@ test("plugin options carry the browser person, Ardia paths, and host image provi
   const config = openCodeConfig(configured);
   expect(config.plugins[1]).toHaveProperty("options", {
     root: options.root,
-    browserPerson: "alex",
-    ardiaBinary: "/srv/fixture/.local/bin/ardia",
-    ardiaHome: "/srv/fixture",
     imageProvider: "aigateway",
   });
   expect(config.experimental.image_generate.model).toBe("aigateway/fixture-image-deployment");

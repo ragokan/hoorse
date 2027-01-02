@@ -14,7 +14,6 @@ import { join } from "node:path";
 import {
   bootstrapInstance,
   instanceOptionsFrom,
-  loadGenerator,
   parseBootstrapArgs,
   type BootstrapOptions,
   type InstanceGenerator,
@@ -335,45 +334,6 @@ describe("trustme instance bootstrap", () => {
     }
   });
 
-  test('the installed browser settings stay when a run doesn\'t name them, and "" removes the person', async () => {
-    const f = fixture();
-    try {
-      const { instanceFiles } = await import(join(import.meta.dir, "../instance/config.ts"));
-      const generator: InstanceGenerator = {
-        ...(await loadGenerator(f.checkout)),
-        instanceFiles,
-      };
-      const configFile = join(f.prefix, "opencode/config/opencode/opencode.json");
-      const generated = (extra: Partial<BootstrapOptions> = {}): string =>
-        generator.instanceFiles(instanceOptionsFrom(optionsFor(f, extra), generator, "secret"))[
-          configFile
-        ];
-      const browser = { ardiaHome: "/Users/fixture", ardiaBinary: "/Users/fixture/bin/ardia" };
-      const plugins = (text: string): { options?: unknown }[] => JSON.parse(text).plugins;
-      mkdirSync(join(configFile, ".."), { recursive: true });
-      writeFileSync(
-        configFile,
-        JSON.stringify({
-          plugins: [
-            "-one",
-            { package: "two", options: { root: f.prefix, browserPerson: "alex", ...browser } },
-          ],
-        }),
-      );
-      expect(plugins(generated())).toContainEqual(
-        expect.objectContaining({ options: { root: f.prefix, browserPerson: "alex", ...browser } }),
-      );
-      expect(plugins(generated({ browserPerson: "sam" }))).toContainEqual(
-        expect.objectContaining({ options: { root: f.prefix, browserPerson: "sam", ...browser } }),
-      );
-      expect(plugins(generated({ browserPerson: "" }))).toContainEqual(
-        expect.objectContaining({ options: { root: f.prefix, ...browser } }),
-      );
-    } finally {
-      rmSync(f.root, { recursive: true, force: true });
-    }
-  });
-
   /** A host as it can be: the real generator, an old `opencode` beside the `opencode-aot` its plist runs, and values set by hand. */
   async function handSetHost() {
     const f = fixture();
@@ -427,6 +387,27 @@ describe("trustme instance bootstrap", () => {
       for (const name of ["cc-proxy", "claude"])
         expect(before).toContain(`${own}/${name}</string>`);
       expect(readFileSync(pool, "utf8")).toContain("7999");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a run drops the browser settings an older build put into opencode.json", async () => {
+    const { f, options, configDir } = await handSetHost();
+    try {
+      const file = join(configDir, "opencode.json");
+      const generated = readFileSync(file, "utf8");
+      const older = JSON.parse(generated);
+      Object.assign(older.plugins[1].options, {
+        browserPerson: "alex",
+        ardiaHome: "/Users/fixture",
+        ardiaBinary: "/Users/fixture/bin/ardia",
+      });
+      writeFileSync(file, JSON.stringify(older, null, 2) + "\n");
+      const done = await bootstrapInstance(options({ restart: true }));
+      expect(done.code).toBe(0);
+      expect(done.lines.join("\n")).toContain("browserPerson");
+      expect(readFileSync(file, "utf8")).toBe(generated);
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

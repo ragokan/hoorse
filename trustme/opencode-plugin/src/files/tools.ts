@@ -5,13 +5,13 @@ import type { Plugin } from "@opencode/plugin";
 import type { Info } from "@opencode/plugin/promise/tool";
 import { readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { folderParts, protectedPath } from "../ardia/files";
 import { dayOf } from "../date";
 import { isRecord } from "../record";
 import { WRITABLE_FOLDERS } from "../sandbox/policy";
 import { MANAGED, OUTSIDE_FOLDER } from "../sandbox/tools";
 import { isAgentFolder, readAgentSettings } from "../settings/agents";
 import type { TrustmeToolsOptions } from "../settings/options";
+import { folderParts, protectedPath } from "./paths";
 import {
   emptyOldTrash,
   LinkInPath,

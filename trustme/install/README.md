@@ -65,7 +65,7 @@ backup exists: move that away first.
 
 ```
 bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
-     [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE]
+     [--cc-proxy-path BIN] [--claude-path BIN] [--pool-key-source FILE]
      [--from DIR] [--restart] [--dry-run]
 ```
 
@@ -82,8 +82,7 @@ installed ones: a second run with the same inputs is a no-op (no writes, no laun
 difference while the instance is loaded is refused unless `--restart`.
 
 A value the host runs stays when a run doesn't name it: the OpenCode, `cc-proxy` and `claude` binaries and the order of
-the PATH from the installed plist, the pool's address from `cc-proxy/config.json`, and the browser settings
-(`--browser-person` and the Ardia paths; `--browser-person ""` removes the person). Every other value that differs is
+the PATH from the installed plist, and the pool's address from `cc-proxy/config.json`. Every other value that differs is
 replaced by the generator's and printed, as `would change in <file>: <value>: <old> → <new>` or `changed in …`; secrets
 and variables set by hand are named without their value. An OpenCode older than the tested version
 (`packages/oc-plugin/src/opencode-version.ts`), or one that doesn't say its version, is refused before anything changes.

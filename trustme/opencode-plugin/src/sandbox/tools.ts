@@ -2,7 +2,7 @@
 // (docs/trustme.md#agent-computers). Everything not listed is refused: a tool added later stays off until someone
 // checks where it reaches.
 import { relative, resolve, sep } from "node:path";
-import { protectedPath } from "../ardia/files";
+import { protectedPath } from "../files/paths";
 import { CALENDAR_TOOLS, GMAIL_TOOLS } from "../google/names";
 import { isRecord } from "../record";
 import { type Resolve, urlRefusal } from "./network";
@@ -57,7 +57,6 @@ const ALLOWED = new Set<string>([
   "dashboard_card_set",
   "dashboard_card_remove",
   "message_agent",
-  "browser_act",
   ...GMAIL_TOOLS,
   ...CALENDAR_TOOLS,
 ]);

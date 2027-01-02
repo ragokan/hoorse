@@ -1,10 +1,9 @@
 // Registers Trustme's non-GenUI tools on the one Trustme plugin: Google (Gmail and Calendar),
-// Ardia's browser_act, agent-to-agent messaging, memory, the agent's files, Dashboard cards and show_image; keeps what
+// agent-to-agent messaging, memory, the agent's files, Dashboard cards and show_image; keeps what
 // people attach in the agent's folder; and gives the model the turn's author (turn-context.ts). Per-agent settings come
 // from trustme-agents.json; options come from the instance's opencode.json plugin entry.
 import type { Plugin } from "@opencode/plugin";
 import type { Info } from "@opencode/plugin/promise/tool";
-import { createArdiaTools } from "../ardia/tools";
 import { createCardTools } from "../cards/tools";
 import { registerAttachments } from "../files/attachments";
 import { createFileTools } from "../files/tools";
@@ -20,7 +19,6 @@ import { registerTurnContext } from "./turn-context";
 export async function register(ctx: Plugin.Context): Promise<Plugin.Cleanup> {
   const options = parseOptions(ctx.options);
   const held = await holdToSettings(ctx, options);
-  const ardia = await createArdiaTools(ctx, options);
   const tools: Info[] = [
     ...createGoogleTools(ctx, options),
     ...createMessagingTools(ctx, options),
@@ -28,7 +26,6 @@ export async function register(ctx: Plugin.Context): Promise<Plugin.Cleanup> {
     ...createFileTools(ctx, options),
     ...createCardTools(ctx, options),
     createShowImageTool(ctx),
-    ...ardia.tools,
   ];
   const registration = await ctx.tool.transform((editor) => {
     // Offered to the model directly: OpenCode puts a plugin's tool in Code Mode (`execute`) unless it says otherwise, and
@@ -45,6 +42,5 @@ export async function register(ctx: Plugin.Context): Promise<Plugin.Cleanup> {
     await attachments?.dispose().catch(() => null);
     await turnContext?.dispose().catch(() => null);
     await autoMemory?.dispose().catch(() => null);
-    await ardia.close();
   };
 }
