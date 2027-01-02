@@ -28,37 +28,32 @@ function carried(body: unknown) {
 }
 
 async function run(turns: ModelTurn[], attach?: Uint8Array) {
-  const model = startFakeModel({ turns });
+  await using model = startFakeModel({ turns });
   const config = {
     ...structuredClone(model.config),
     media: { image: { max_width: MAX_EDGE, max_height: MAX_EDGE } },
   };
   const scripted = config.providers!["hoorse-test"].models!.scripted;
   scripted.capabilities = { ...scripted.capabilities, input: ["text", "image"] };
-  const server = await startOpenCode({ config, plugins: [improvedPlugin, imageTool] });
-  try {
-    const session = await server.client.session.create({
-      location: { directory: server.directory },
-    });
-    await server.client.session.prompt({
-      sessionID: session.id,
-      text: "Take the screenshots.",
-      ...(attach && {
-        files: [
-          {
-            uri: `data:image/png;base64,${Buffer.from(attach).toString("base64")}`,
-            name: "design.png",
-          },
-        ],
-      }),
-    });
-    await server.client.experimental.session.wait({ sessionID: session.id });
-    const history = JSON.stringify(await server.client.session.context({ sessionID: session.id }));
-    return { requests: model.requests.filter((request) => request.kind === "primary"), history };
-  } finally {
-    await server.stop();
-    await model.stop();
-  }
+  await using server = await startOpenCode({ config, plugins: [improvedPlugin, imageTool] });
+  const session = await server.client.session.create({
+    location: { directory: server.directory },
+  });
+  await server.client.session.prompt({
+    sessionID: session.id,
+    text: "Take the screenshots.",
+    ...(attach && {
+      files: [
+        {
+          uri: `data:image/png;base64,${Buffer.from(attach).toString("base64")}`,
+          name: "design.png",
+        },
+      ],
+    }),
+  });
+  await server.client.experimental.session.wait({ sessionID: session.id });
+  const history = JSON.stringify(await server.client.session.context({ sessionID: session.id }));
+  return { requests: model.requests.filter((request) => request.kind === "primary"), history };
 }
 
 test("a request refused as too large is recovered by core, and the plugin adds no second retry", async () => {

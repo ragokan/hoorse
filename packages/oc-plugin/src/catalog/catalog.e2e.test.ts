@@ -57,8 +57,8 @@ test("the model catalog does not expose experimental metadata", async () => {
 });
 
 test("catalogs project native records without config or plugin secrets", async () => {
-  const model = startFakeModel({ turns: [] });
-  const service = await startOpenCode({
+  await using model = startFakeModel({ turns: [] });
+  await using service = await startOpenCode({
     plugins: [path.join(import.meta.dir, "fixtures/plugin")],
     config: {
       ...model.config,
@@ -94,90 +94,85 @@ test("catalogs project native records without config or plugin secrets", async (
       },
     },
   });
-  try {
-    const location = { directory: service.directory };
-    await awaitLocationPlugins({
-      base: new URL(`${service.url}/`),
-      headers: { authorization: `Basic ${btoa(`opencode:${service.password}`)}` },
-      directory: location.directory,
-    });
-    // The native boundary must actually contain the markers for this to guard the projections.
-    for (const [read, markers] of [
-      [() => service.client.provider.list({ location }), ["provider", "plugin"]],
-      [() => service.client.model.list({ location }), ["model", "setting", "variant"]],
-      [() => service.client.agent.list({ location }), ["agent"]],
-      [() => service.client.reference.list({ location }), ["git"]],
-    ] as const) {
-      const native = JSON.stringify(await read());
-      for (const marker of markers) expect(native).toContain(`CATALOG_SECRET_${marker}`);
-    }
-    for (const method of [
-      "agent.list",
-      "model.list",
-      "model.default",
-      "provider.list",
-      "reference.list",
-    ]) {
-      const { output } = await service.client.rpc.call({
-        rpcID: "opencode-improved",
-        method: `catalog.${method}`,
-        input: {},
-        location,
-      });
-      if (!isRecord(output)) throw new Error("Expected catalog output");
-      expect(Object.keys(output).sort()).toEqual(["data", "location"]);
-      expect(output).toEqual(expect.objectContaining({ location }));
-      expect(JSON.stringify(output)).not.toContain("CATALOG_SECRET_");
-      if (method === "agent.list") {
-        const agents = output.data;
-        if (!Array.isArray(agents) || !agents.every(isRecord))
-          throw new Error("Expected catalog agents");
-        expect(agents.map((agent) => agent.id)).toContain("worker");
-        const native = (await service.client.agent.list({ location })).data.find(
-          (agent) => agent.id === "worker",
-        );
-        expect(native?.permissions).toContainEqual({ action: "*", resource: "*", effect: "allow" });
-        expect(agents.find((agent) => agent.id === "worker")?.permissions).toEqual(
-          native?.permissions,
-        );
-        for (const id of ["general", "explore"])
-          expect(agents.map((agent) => agent.id)).toContain(id);
-        expect(agents.map((agent) => agent.id)).not.toContain("blocked-helper");
-      }
-      if (method === "model.default")
-        expect(output).toEqual(
-          expect.objectContaining({
-            data: expect.objectContaining({
-              providerID: "hoorse-test",
-              id: "scripted",
-              settings: { reasoningEffort: "max" },
-              variants: [{ id: "opaque" }],
-            }),
-          }),
-        );
-      if (method === "model.list") {
-        const native = (await service.client.model.list({ location })).data.find(
-          (entry) => entry.id === "scripted-fast",
-        );
-        expect(output).toMatchObject({
-          data: expect.arrayContaining([
-            expect.objectContaining({
-              id: "scripted-fast",
-              cost: native!.cost,
-            }),
-          ]),
-        });
-      }
-      if (method === "reference.list")
-        expect(output).toEqual(
-          expect.objectContaining({
-            data: [expect.objectContaining({ name: "remote", sourceType: "git" })],
-          }),
-        );
-    }
-    expect(model.requests).toHaveLength(0);
-  } finally {
-    await service.stop();
-    await model.stop();
+  const location = { directory: service.directory };
+  await awaitLocationPlugins({
+    base: new URL(`${service.url}/`),
+    headers: { authorization: `Basic ${btoa(`opencode:${service.password}`)}` },
+    directory: location.directory,
+  });
+  // The native boundary must actually contain the markers for this to guard the projections.
+  for (const [read, markers] of [
+    [() => service.client.provider.list({ location }), ["provider", "plugin"]],
+    [() => service.client.model.list({ location }), ["model", "setting", "variant"]],
+    [() => service.client.agent.list({ location }), ["agent"]],
+    [() => service.client.reference.list({ location }), ["git"]],
+  ] as const) {
+    const native = JSON.stringify(await read());
+    for (const marker of markers) expect(native).toContain(`CATALOG_SECRET_${marker}`);
   }
+  for (const method of [
+    "agent.list",
+    "model.list",
+    "model.default",
+    "provider.list",
+    "reference.list",
+  ]) {
+    const { output } = await service.client.rpc.call({
+      rpcID: "opencode-improved",
+      method: `catalog.${method}`,
+      input: {},
+      location,
+    });
+    if (!isRecord(output)) throw new Error("Expected catalog output");
+    expect(Object.keys(output).sort()).toEqual(["data", "location"]);
+    expect(output).toEqual(expect.objectContaining({ location }));
+    expect(JSON.stringify(output)).not.toContain("CATALOG_SECRET_");
+    if (method === "agent.list") {
+      const agents = output.data;
+      if (!Array.isArray(agents) || !agents.every(isRecord))
+        throw new Error("Expected catalog agents");
+      expect(agents.map((agent) => agent.id)).toContain("worker");
+      const native = (await service.client.agent.list({ location })).data.find(
+        (agent) => agent.id === "worker",
+      );
+      expect(native?.permissions).toContainEqual({ action: "*", resource: "*", effect: "allow" });
+      expect(agents.find((agent) => agent.id === "worker")?.permissions).toEqual(
+        native?.permissions,
+      );
+      for (const id of ["general", "explore"])
+        expect(agents.map((agent) => agent.id)).toContain(id);
+      expect(agents.map((agent) => agent.id)).not.toContain("blocked-helper");
+    }
+    if (method === "model.default")
+      expect(output).toEqual(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            providerID: "hoorse-test",
+            id: "scripted",
+            settings: { reasoningEffort: "max" },
+            variants: [{ id: "opaque" }],
+          }),
+        }),
+      );
+    if (method === "model.list") {
+      const native = (await service.client.model.list({ location })).data.find(
+        (entry) => entry.id === "scripted-fast",
+      );
+      expect(output).toMatchObject({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            id: "scripted-fast",
+            cost: native!.cost,
+          }),
+        ]),
+      });
+    }
+    if (method === "reference.list")
+      expect(output).toEqual(
+        expect.objectContaining({
+          data: [expect.objectContaining({ name: "remote", sourceType: "git" })],
+        }),
+      );
+  }
+  expect(model.requests).toHaveLength(0);
 }, 30_000);

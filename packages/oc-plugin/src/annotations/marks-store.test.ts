@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { marksDatabase } from "./marks-database";
 import { openMarksStore } from "./marks-store";
+import { removeAfter } from "../../test-utils/remove-after";
+import { closing } from "../../test-utils/closing";
 
 test("two processes compete for slot 20 in the same database", async () => {
   const root = await mkdtemp(join(tmpdir(), "oi-marks-race-"));
@@ -60,27 +62,20 @@ test("two processes compete for slot 20 in the same database", async () => {
 test("a failed row write rolls back the revision and releases the slot", async () => {
   const root = await mkdtemp(join(tmpdir(), "oi-marks-rollback-"));
   const file = join(root, "marks.sqlite");
-  const store = openMarksStore(file);
-  const injector = new Database(file);
-  try {
-    const before = store.snapshot();
-    injector.exec(`
+  using _removal = removeAfter(root);
+  await using store = closing(openMarksStore(file));
+  using injector = new Database(file);
+  const before = store.snapshot();
+  injector.exec(`
       CREATE TRIGGER reject_pin BEFORE INSERT ON marks WHEN NEW.sessionID = 'fault'
       BEGIN SELECT RAISE(ABORT, 'injected row write failure'); END;
     `);
-    expect(() => store.apply("fault", { op: "pin.set", pinned: true })).toThrow(
-      "injected row write failure",
-    );
-    expect(store.snapshot()).toEqual(before);
-    expect(store.changeSince(before.revision)).toBeUndefined();
-    expect(store.apply("other", { op: "pin.set", pinned: true })?.revision).toBe(
-      before.revision + 1,
-    );
-  } finally {
-    injector.close();
-    store.close();
-    await rm(root, { recursive: true });
-  }
+  expect(() => store.apply("fault", { op: "pin.set", pinned: true })).toThrow(
+    "injected row write failure",
+  );
+  expect(store.snapshot()).toEqual(before);
+  expect(store.changeSince(before.revision)).toBeUndefined();
+  expect(store.apply("other", { op: "pin.set", pinned: true })?.revision).toBe(before.revision + 1);
 });
 
 test("the same canonical database restores its marks; a different database starts empty", async () => {

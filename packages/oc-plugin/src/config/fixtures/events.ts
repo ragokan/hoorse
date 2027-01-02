@@ -14,7 +14,7 @@ export async function events(service: OpenCodeService) {
   await ready.promise;
   return {
     received,
-    async stop() {
+    async [Symbol.asyncDispose]() {
       abort.abort();
       await consuming;
     },

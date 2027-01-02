@@ -557,39 +557,35 @@ test("another worktree's status is served for 60 s, and a commit there ends that
     return state.checkout.worktreeList ?? [];
   };
   let now = Date.now();
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
-  try {
-    await list();
-    for (const name of ["main", "main-dirty", "main-ahead", "main-clean"])
-      expect(await statusRuns(name)).toBe(1);
-    // 45 s on: the tree being read is read again (15 s), the other worktrees are not.
-    now += 45_000;
-    await list();
-    expect(await statusRuns("main")).toBe(2);
-    for (const name of ["main-dirty", "main-ahead", "main-clean"])
-      expect(await statusRuns(name)).toBe(1);
-    // A commit in one worktree shows at once; the others stay cached.
-    await writeFile(join(fixture.ahead, "second.txt"), "second\n");
-    await fixtureGit(fixture.ahead, "add", "second.txt");
-    await fixtureGit(fixture.ahead, "commit", "-m", "Second unpushed commit");
-    now += 1_000;
-    expect((await list()).find((worktree) => worktree.name === "main-ahead")?.ahead).toBe(2);
-    expect(await statusRuns("main-ahead")).toBe(2);
-    expect(await statusRuns("main-dirty")).toBe(1);
-    expect(await statusRuns("main-clean")).toBe(1);
-    // An edit changes neither HEAD nor the index: it shows once the 60 s are over.
-    await writeFile(join(fixture.dirty, "another.txt"), "another\n");
-    now += 13_000;
-    expect((await list()).find((worktree) => worktree.name === "main-dirty")?.files).toBe(1);
-    expect(await statusRuns("main-dirty")).toBe(1);
-    now += 1_000;
-    expect((await list()).find((worktree) => worktree.name === "main-dirty")?.files).toBe(2);
-    expect(await statusRuns("main-dirty")).toBe(2);
-    expect(await statusRuns("main-clean")).toBe(2);
-    expect(await statusRuns("main-ahead")).toBe(2);
-  } finally {
-    clock.mockRestore();
-  }
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
+  await list();
+  for (const name of ["main", "main-dirty", "main-ahead", "main-clean"])
+    expect(await statusRuns(name)).toBe(1);
+  // 45 s on: the tree being read is read again (15 s), the other worktrees are not.
+  now += 45_000;
+  await list();
+  expect(await statusRuns("main")).toBe(2);
+  for (const name of ["main-dirty", "main-ahead", "main-clean"])
+    expect(await statusRuns(name)).toBe(1);
+  // A commit in one worktree shows at once; the others stay cached.
+  await writeFile(join(fixture.ahead, "second.txt"), "second\n");
+  await fixtureGit(fixture.ahead, "add", "second.txt");
+  await fixtureGit(fixture.ahead, "commit", "-m", "Second unpushed commit");
+  now += 1_000;
+  expect((await list()).find((worktree) => worktree.name === "main-ahead")?.ahead).toBe(2);
+  expect(await statusRuns("main-ahead")).toBe(2);
+  expect(await statusRuns("main-dirty")).toBe(1);
+  expect(await statusRuns("main-clean")).toBe(1);
+  // An edit changes neither HEAD nor the index: it shows once the 60 s are over.
+  await writeFile(join(fixture.dirty, "another.txt"), "another\n");
+  now += 13_000;
+  expect((await list()).find((worktree) => worktree.name === "main-dirty")?.files).toBe(1);
+  expect(await statusRuns("main-dirty")).toBe(1);
+  now += 1_000;
+  expect((await list()).find((worktree) => worktree.name === "main-dirty")?.files).toBe(2);
+  expect(await statusRuns("main-dirty")).toBe(2);
+  expect(await statusRuns("main-clean")).toBe(2);
+  expect(await statusRuns("main-ahead")).toBe(2);
 }, 60_000);
 
 test("at most four worktrees are read at once", async () => {

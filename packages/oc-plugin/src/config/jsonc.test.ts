@@ -57,14 +57,10 @@ test("jsonc-parser stays the judge of validity where Bun.JSONC.parse is lenient"
 });
 
 test("a Bun.JSONC.parse failure on text jsonc-parser accepted is reported as an error", () => {
-  const spy = spyOn(Bun.JSONC, "parse").mockImplementation(() => {
+  using _spy = spyOn(Bun.JSONC, "parse").mockImplementation(() => {
     throw new SyntaxError("refused");
   });
-  try {
-    const errors: ParseError[] = [];
-    expect(parse("{}", errors)).toBeUndefined();
-    expect(errors).toHaveLength(1);
-  } finally {
-    spy.mockRestore();
-  }
+  const errors: ParseError[] = [];
+  expect(parse("{}", errors)).toBeUndefined();
+  expect(errors).toHaveLength(1);
 });

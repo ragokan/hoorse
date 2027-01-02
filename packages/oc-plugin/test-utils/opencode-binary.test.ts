@@ -13,17 +13,13 @@ const tarball = (files: Record<string, string>) =>
 
 /** Installs a version from a one-shot local artifact, so no registry is involved. */
 async function install(bytes: Uint8Array<ArrayBuffer>, cacheRoot?: string) {
-  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(bytes) });
+  using server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(bytes) });
   const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
-  try {
-    return await installTestOpenCode({
-      version: "9.9.9",
-      cacheRoot: cacheRoot ?? (await mkdtemp(join(root, "cache-"))),
-      artifact: { url: `http://127.0.0.1:${server.port}/cli.tgz`, integrity, member: "opencode" },
-    });
-  } finally {
-    await server.stop(true);
-  }
+  return await installTestOpenCode({
+    version: "9.9.9",
+    cacheRoot: cacheRoot ?? (await mkdtemp(join(root, "cache-"))),
+    artifact: { url: `http://127.0.0.1:${server.port}/cli.tgz`, integrity, member: "opencode" },
+  });
 }
 
 test("the verified tarball's executable is extracted and made runnable", async () => {

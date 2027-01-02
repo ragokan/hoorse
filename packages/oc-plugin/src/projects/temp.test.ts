@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isTemporaryPath, temporaryRoots } from "./temp";
+import { removeAfter } from "../../test-utils/remove-after";
 
 const home = "/Users/someone";
 const hidden = async (directory: string, options: { tmp?: string; home?: string } = {}) =>
@@ -30,17 +31,14 @@ test("$TMPDIR is a root, wherever it points", async () => {
 
 test("a symlinked root hides both its names", async () => {
   const base = await realpath(await mkdtemp(join(tmpdir(), "hoorse-temp-roots-")));
-  try {
-    await mkdir(join(base, "real"));
-    await symlink(join(base, "real"), join(base, "link"));
-    const roots = await temporaryRoots({ tmp: join(base, "link"), home });
-    expect(roots).toContain(join(base, "link"));
-    expect(roots).toContain(join(base, "real"));
-    expect(isTemporaryPath(join(base, "link/project"), roots, home)).toBe(true);
-    expect(isTemporaryPath(join(base, "real/project"), roots, home)).toBe(true);
-  } finally {
-    await rm(base, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(base);
+  await mkdir(join(base, "real"));
+  await symlink(join(base, "real"), join(base, "link"));
+  const roots = await temporaryRoots({ tmp: join(base, "link"), home });
+  expect(roots).toContain(join(base, "link"));
+  expect(roots).toContain(join(base, "real"));
+  expect(isTemporaryPath(join(base, "link/project"), roots, home)).toBe(true);
+  expect(isTemporaryPath(join(base, "real/project"), roots, home)).toBe(true);
 });
 
 test("a whole segment named tmp, .tmp, temp or .temp hides it, in any case", async () => {

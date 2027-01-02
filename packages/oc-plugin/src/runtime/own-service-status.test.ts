@@ -73,7 +73,7 @@ async function rawServer(answer: (socket: Socket, request: number) => void) {
   return {
     client: makeClient({ url: `http://127.0.0.1:${port}` }),
     connections: () => connections,
-    close: () => raw.close(),
+    [Symbol.dispose]: () => void raw.close(),
   };
 }
 const noContent = "HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n";
@@ -84,30 +84,22 @@ test("a mutation never rides a pooled connection the server may be closing", asy
   // OpenCode closes a connection 6 s after its last response, and under load that close can cross
   // the next request on the pooled connection. This server makes the cross certain: it answers the
   // first request on a connection and closes the connection when another arrives.
-  const raw = await rawServer((socket, request) => {
+  using raw = await rawServer((socket, request) => {
     if (request === 0) socket.write(noContent);
     else socket.destroy();
   });
-  try {
-    const signal = AbortSignal.timeout(5_000);
-    const location = { directory: "/tmp" };
-    await raw.client.experimental.session.wait({ sessionID: "ses_x" }, { signal });
-    await raw.client.experimental.mcp.connect({ server: "x", location }, { signal });
-    await raw.client.session.update({ sessionID: "ses_x", title: "x" }, { signal });
-    await raw.client.credential.remove({ credentialID: "cred_x" }, { signal });
-    expect(raw.connections()).toBe(4);
-  } finally {
-    raw.close();
-  }
+  const signal = AbortSignal.timeout(5_000);
+  const location = { directory: "/tmp" };
+  await raw.client.experimental.session.wait({ sessionID: "ses_x" }, { signal });
+  await raw.client.experimental.mcp.connect({ server: "x", location }, { signal });
+  await raw.client.session.update({ sessionID: "ses_x", title: "x" }, { signal });
+  await raw.client.credential.remove({ credentialID: "cred_x" }, { signal });
+  expect(raw.connections()).toBe(4);
 });
 
 test("reads keep their pooled connection", async () => {
-  const raw = await rawServer((socket) => socket.write(emptyList));
-  try {
-    for (let index = 0; index < 3; index++)
-      await raw.client.session.list({}, { signal: AbortSignal.timeout(5_000) });
-    expect(raw.connections()).toBe(1);
-  } finally {
-    raw.close();
-  }
+  using raw = await rawServer((socket) => socket.write(emptyList));
+  for (let index = 0; index < 3; index++)
+    await raw.client.session.list({}, { signal: AbortSignal.timeout(5_000) });
+  expect(raw.connections()).toBe(1);
 });

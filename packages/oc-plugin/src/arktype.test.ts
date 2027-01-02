@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { ArkErrors } from "arktype/runtime";
 import { StoredEdge } from "#aot/src/delegation/delegation.schema.js";
 import { linkInstalled } from "../test-utils/installed";
+import { removeAfter } from "../test-utils/remove-after";
 
 const root = resolve(import.meta.dir, "..");
 const aot = join(root, "aot");
@@ -27,48 +28,45 @@ test("prepare emits both packages' precompiled validators from a dependent insta
   const modules = join(installation, "node_modules");
   const plugin = join(modules, "opencode-improved");
   const proxy = join(modules, "cc-proxy");
-  try {
-    mkdirSync(plugin, { recursive: true });
-    for (const name of [
-      "ark.json",
-      "arktype.config.ts",
-      "package.json",
-      "scripts/aot.ts",
-      "src",
-      "tsconfig.aot.json",
-      "tsconfig.json",
-    ]) {
-      const target = join(plugin, name);
-      mkdirSync(dirname(target), { recursive: true });
-      cpSync(join(root, name), target, { recursive: true });
-    }
-    const ccProxy = dirname(Bun.resolveSync("cc-proxy/package.json", root));
-    cpSync(ccProxy, proxy, {
-      recursive: true,
-      filter: (source) => !/^(?:aot|node_modules)(?:\/|$)/.test(relative(ccProxy, source)),
-    });
-    linkInstalled(
-      modules,
-      ["@ark/aot", "@types/bun", "@types/node", "arktype", "typescript-6"],
-      root,
-    );
-
-    const result = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/aot.ts"], {
-      cwd: plugin,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    expect(result.stderr.toString()).toBe("");
-    expect(result.exitCode).toBe(0);
-    expect(readFileSync(join(plugin, "aot/src/delegation/settlement.schema.js"), "utf8")).toContain(
-      "precompiledForArktype",
-    );
-    expect(readFileSync(join(proxy, "aot/config/config.schema.js"), "utf8")).toContain(
-      "precompiledForArktype",
-    );
-  } finally {
-    rmSync(installation, { recursive: true, force: true });
+  using _removal = removeAfter(installation);
+  mkdirSync(plugin, { recursive: true });
+  for (const name of [
+    "ark.json",
+    "arktype.config.ts",
+    "package.json",
+    "scripts/aot.ts",
+    "src",
+    "tsconfig.aot.json",
+    "tsconfig.json",
+  ]) {
+    const target = join(plugin, name);
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(join(root, name), target, { recursive: true });
   }
+  const ccProxy = dirname(Bun.resolveSync("cc-proxy/package.json", root));
+  cpSync(ccProxy, proxy, {
+    recursive: true,
+    filter: (source) => !/^(?:aot|node_modules)(?:\/|$)/.test(relative(ccProxy, source)),
+  });
+  linkInstalled(
+    modules,
+    ["@ark/aot", "@types/bun", "@types/node", "arktype", "typescript-6"],
+    root,
+  );
+
+  const result = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/aot.ts"], {
+    cwd: plugin,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+  expect(readFileSync(join(plugin, "aot/src/delegation/settlement.schema.js"), "utf8")).toContain(
+    "precompiledForArktype",
+  );
+  expect(readFileSync(join(proxy, "aot/config/config.schema.js"), "utf8")).toContain(
+    "precompiledForArktype",
+  );
   // A TypeScript compile of both packages: 20 s of CPU alone, 28 s here at load 80, and past 60 s on a gate
   // that runs several jobs at once.
 }, 240_000);

@@ -20,7 +20,8 @@ function peer(ready: (request: Request) => Response | Promise<Response>) {
       return Response.json({ output: { sent: true } });
     },
   });
-  return { server, seen, base: new URL(server.url.href) };
+  const base = new URL(server.url.href);
+  return { server, seen, base, [Symbol.asyncDispose]: () => server.stop(true) };
 }
 
 const call = (url: string) =>
@@ -80,17 +81,13 @@ function controlledClock(registered: (due: number) => void) {
 }
 
 test("a wait that runs out throws a named error and the RPC is never sent", async () => {
-  const fixture = peer(() => Response.json(UNRELATED));
-  try {
-    await expect(call(fixture.server.url.href)).rejects.toMatchObject({
-      name: "LocationActivationTimeoutError",
-      message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
-    });
-    // Polled while the wait lasted, never the RPC.
-    expect(new Set(fixture.seen)).toEqual(new Set(["GET /api/plugin"]));
-  } finally {
-    await fixture.server.stop(true);
-  }
+  await using fixture = peer(() => Response.json(UNRELATED));
+  await expect(call(fixture.server.url.href)).rejects.toMatchObject({
+    name: "LocationActivationTimeoutError",
+    message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
+  });
+  // Polled while the wait lasted, never the RPC.
+  expect(new Set(fixture.seen)).toEqual(new Set(["GET /api/plugin"]));
 });
 
 test("an anonymous import failure is terminal only for the known plugin source", async () => {
@@ -125,7 +122,7 @@ test("an anonymous import failure is terminal only for the known plugin source",
 });
 
 test("an inventory body that stalls past the bound throws and the RPC is never sent", async () => {
-  const fixture = peer(() => {
+  await using fixture = peer(() => {
     // The headers arrive; the body never finishes.
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -134,14 +131,10 @@ test("an inventory body that stalls past the bound throws and the RPC is never s
     });
     return new Response(body, { headers: { "content-type": "application/json" } });
   });
-  try {
-    await expect(call(fixture.server.url.href)).rejects.toMatchObject({
-      name: "LocationActivationTimeoutError",
-    });
-    expect(fixture.seen).toEqual(["GET /api/plugin"]);
-  } finally {
-    await fixture.server.stop(true);
-  }
+  await expect(call(fixture.server.url.href)).rejects.toMatchObject({
+    name: "LocationActivationTimeoutError",
+  });
+  expect(fixture.seen).toEqual(["GET /api/plugin"]);
 });
 
 test("readiness polls for one Location are paced and concurrent waiters share them", async () => {
@@ -306,20 +299,16 @@ test("readiness polls for one Location are paced and concurrent waiters share th
 });
 
 test("a caller's own cancel leaves the wait with its reason, and the RPC is never sent", async () => {
-  const fixture = peer(() => new Promise<Response>(() => {}));
+  await using fixture = peer(() => new Promise<Response>(() => {}));
   const cancel = new AbortController();
-  try {
-    const pending = makeClient({ url: fixture.server.url.href }).rpc.call(
-      { rpcID: "opencode-improved", method: "probe", input: {} },
-      { signal: cancel.signal },
-    );
-    await waitFor(() => expect(fixture.seen).toEqual(["GET /api/plugin"]));
-    cancel.abort(new Error("caller left"));
-    await expect(pending).rejects.toThrow("caller left");
-    expect(fixture.seen).toEqual(["GET /api/plugin"]);
-  } finally {
-    await fixture.server.stop(true);
-  }
+  const pending = makeClient({ url: fixture.server.url.href }).rpc.call(
+    { rpcID: "opencode-improved", method: "probe", input: {} },
+    { signal: cancel.signal },
+  );
+  await waitFor(() => expect(fixture.seen).toEqual(["GET /api/plugin"]));
+  cancel.abort(new Error("caller left"));
+  await expect(pending).rejects.toThrow("caller left");
+  expect(fixture.seen).toEqual(["GET /api/plugin"]);
 });
 
 test("a caller's fetch sends each read, and a null plugin ID settles on any plugin row", async () => {

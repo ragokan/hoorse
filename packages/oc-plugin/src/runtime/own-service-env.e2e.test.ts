@@ -28,38 +28,29 @@ function service(server: OpenCodeService, directory = server.directory) {
 test("the registration alone names the server: an inherited URL is ignored and another process is refused", async () => {
   // Same credential on both servers, so only the PID check can refuse the foreign registration.
   const password = "inherited-contract-password";
-  const foreign = await startOpenCode({ password });
-  const server = await startOpenCode({
+  await using foreign = await startOpenCode({ password });
+  await using server = await startOpenCode({
     password,
     plain: { env: { OPENCODE_IMPROVED_SERVER_URL: foreign.url } },
     plugins: [probe],
   });
-  try {
-    expect(await service(server)()).toEqual({ version: testOpenCodeVersion(), error: null });
-    await writeFile(
-      path.join(server.root, "state/opencode/service.json"),
-      JSON.stringify({ url: foreign.url, pid: foreign.pid, password }),
-      { mode: 0o600 },
-    );
-    expect(await service(server)()).toEqual({ version: null, error: "service_owner_mismatch" });
-  } finally {
-    await server.stop();
-    await foreign.stop();
-  }
+  expect(await service(server)()).toEqual({ version: testOpenCodeVersion(), error: null });
+  await writeFile(
+    path.join(server.root, "state/opencode/service.json"),
+    JSON.stringify({ url: foreign.url, pid: foreign.pid, password }),
+    { mode: 0o600 },
+  );
+  expect(await service(server)()).toEqual({ version: null, error: "service_owner_mismatch" });
 }, 30_000);
 
 test("the password falls back to OPENCODE_SERVER_PASSWORD", async () => {
   const password = "legacy-name-password";
-  const server = await startOpenCode({
+  await using server = await startOpenCode({
     password,
     plain: { env: { OPENCODE_PASSWORD: undefined, OPENCODE_SERVER_PASSWORD: password } },
     plugins: [probe],
   });
-  try {
-    expect(await service(server)()).toEqual({ version: testOpenCodeVersion(), error: null });
-  } finally {
-    await server.stop();
-  }
+  expect(await service(server)()).toEqual({ version: testOpenCodeVersion(), error: null });
 }, 30_000);
 
 test("tools, both kinds of terminal and MCP children never inherit either password variable", async () => {

@@ -12,6 +12,7 @@ import { isProblem, pendingInputs } from "../../test-utils/fixtures";
 import { waitFor } from "../../test-utils/bun";
 import { makeClient, NativeTransportError } from "./own-service";
 import { createServer } from "node:http";
+import { removeAfter } from "../../test-utils/remove-after";
 
 // What a host's own services listen on: Hoorse's daemon (3737, beta 3738), cc-proxy and OpenCode.
 const PRODUCTION_PORTS = [3737, 3738, 6868, 6869, 49374];
@@ -241,7 +242,7 @@ test("peer transport preserves RPC refusals and distinguishes unreadable respons
   let contentType = "application/json";
   let requested: URL | undefined;
   const paths: string[] = [];
-  const server = Bun.serve({
+  using server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
@@ -255,34 +256,30 @@ test("peer transport preserves RPC refusals and distinguishes unreadable respons
   });
   const client = makeClient({ url: `${server.url.origin}/peer` });
   const call = () => client.rpc.call({ rpcID: "opencode-improved", method: "probe", input: {} });
-  try {
-    expect(await call()).toEqual({ output: { accepted: true } });
-    // The readiness wait (src/runtime/activation.ts) comes first, then the RPC.
-    expect(paths).toEqual(["/peer/api/plugin", "/peer/api/rpc/opencode-improved/probe"]);
-    expect(requested?.pathname).toBe("/peer/api/rpc/opencode-improved/probe");
-    const refusal = { _tag: "RpcError", data: { message: "This form is human-only" } };
-    body = JSON.stringify(refusal);
-    contentType = "application/problem+json";
-    for (status of [400, 500]) {
-      await expect(call()).rejects.toMatchObject({
-        ...refusal,
-        name: "RpcError",
-        message: refusal.data.message,
-      });
-    }
-    for (const response of [
-      { status: 503, body, contentType: "application/json" },
-      { status: 202, body: '{"output":{}}', contentType: "application/json" },
-      { status: 204, body: "", contentType: "application/json" },
-      { status: 400, body: '{"_tag":', contentType: "application/json" },
-      { status: 200, body: "not JSON", contentType: "application/json" },
-      { status: 200, body: '{"output":{}}', contentType: "text/plain" },
-    ]) {
-      ({ status, body, contentType } = response);
-      await expect(call()).rejects.toBeInstanceOf(NativeTransportError);
-    }
-  } finally {
-    await server.stop(true);
+  expect(await call()).toEqual({ output: { accepted: true } });
+  // The readiness wait (src/runtime/activation.ts) comes first, then the RPC.
+  expect(paths).toEqual(["/peer/api/plugin", "/peer/api/rpc/opencode-improved/probe"]);
+  expect(requested?.pathname).toBe("/peer/api/rpc/opencode-improved/probe");
+  const refusal = { _tag: "RpcError", data: { message: "This form is human-only" } };
+  body = JSON.stringify(refusal);
+  contentType = "application/problem+json";
+  for (status of [400, 500]) {
+    await expect(call()).rejects.toMatchObject({
+      ...refusal,
+      name: "RpcError",
+      message: refusal.data.message,
+    });
+  }
+  for (const response of [
+    { status: 503, body, contentType: "application/json" },
+    { status: 202, body: '{"output":{}}', contentType: "application/json" },
+    { status: 204, body: "", contentType: "application/json" },
+    { status: 400, body: '{"_tag":', contentType: "application/json" },
+    { status: 200, body: "not JSON", contentType: "application/json" },
+    { status: 200, body: '{"output":{}}', contentType: "text/plain" },
+  ]) {
+    ({ status, body, contentType } = response);
+    await expect(call()).rejects.toBeInstanceOf(NativeTransportError);
   }
 });
 
@@ -292,56 +289,52 @@ interface ContributedEvent {
 }
 
 test("runtime locks serialize folders, and the process keeps the latest hundred concurrent problems", async () => {
-  const service = await startOpenCode({
+  await using service = await startOpenCode({
     plugins: [path.join(import.meta.dir, "fixtures/probe")],
     // Keep native config replay from adding an unrelated revived-agent problem during writes.
     config: { agents: { general: { disabled: true }, explore: { disabled: true } } },
   });
-  try {
-    const folders = [service.directory, path.join(service.root, "other")];
-    await mkdir(folders[1]);
-    const call = async (method: string, input: string | null, index = 0) => {
-      const reply = await service.client.rpc.call({
-        rpcID: "opencode-improved",
-        method,
-        input,
-        location: { directory: folders[index % 2] },
-      });
-      return reply.output;
-    };
-    // Warm both Locations before concurrent writes; each has its own plugin context.
-    await call("test.counter", null, 0);
-    await call("test.counter", null, 1);
-    await Promise.all(
-      Array.from({ length: 20 }, (_, index) => call("test.increment", null, index)),
-    );
-    expect(await call("test.counter", null)).toEqual({ count: 20 });
-    await call("test.problem", "old-1");
-    await call("test.problem", "old-2");
-    const codes = Array.from({ length: 100 }, (_, index) => `new-${index}`);
-    await Promise.all(codes.map((code, index) => call("test.problem", code, index)));
-    const recent = await call("test.problems", null, 1);
-    if (!isRecord(recent) || !Array.isArray(recent.problems) || !recent.problems.every(isProblem))
-      throw new Error("Invalid problems");
-    const { problems } = recent;
-    expect(problems).toHaveLength(100);
-    expect(new Set(problems.map((problem) => problem.code)).size).toBe(100);
-    for (const problem of problems) {
-      expect(codes).toContain(problem.code);
-      expect(problem.message).toBe(`Problem ${problem.code}`);
-      if (problem.directory === undefined) throw new Error("Missing problem directory");
-      expect(folders).toContain(problem.directory);
-      expect(Number.isFinite(Date.parse(problem.at))).toBe(true);
-    }
-  } finally {
-    await service.stop();
+  const folders = [service.directory, path.join(service.root, "other")];
+  await mkdir(folders[1]);
+  const call = async (method: string, input: string | null, index = 0) => {
+    const reply = await service.client.rpc.call({
+      rpcID: "opencode-improved",
+      method,
+      input,
+      location: { directory: folders[index % 2] },
+    });
+    return reply.output;
+  };
+  // Warm both Locations before concurrent writes; each has its own plugin context.
+  await call("test.counter", null, 0);
+  await call("test.counter", null, 1);
+  await Promise.all(Array.from({ length: 20 }, (_, index) => call("test.increment", null, index)));
+  expect(await call("test.counter", null)).toEqual({ count: 20 });
+  await call("test.problem", "old-1");
+  await call("test.problem", "old-2");
+  const codes = Array.from({ length: 100 }, (_, index) => `new-${index}`);
+  await Promise.all(codes.map((code, index) => call("test.problem", code, index)));
+  const recent = await call("test.problems", null, 1);
+  if (!isRecord(recent) || !Array.isArray(recent.problems) || !recent.problems.every(isProblem))
+    throw new Error("Invalid problems");
+  const { problems } = recent;
+  expect(problems).toHaveLength(100);
+  expect(new Set(problems.map((problem) => problem.code)).size).toBe(100);
+  for (const problem of problems) {
+    expect(codes).toContain(problem.code);
+    expect(problem.message).toBe(`Problem ${problem.code}`);
+    if (problem.directory === undefined) throw new Error("Missing problem directory");
+    expect(folders).toContain(problem.directory);
+    expect(Number.isFinite(Date.parse(problem.at))).toBe(true);
   }
 }, 30_000);
 
 test("own-service discovery reports unavailable and retries the same registration after recovery", async () => {
-  const service = await startOpenCode({ plugins: [path.join(import.meta.dir, "fixtures/probe")] });
+  await using service = await startOpenCode({
+    plugins: [path.join(import.meta.dir, "fixtures/probe")],
+  });
   let state: "unavailable" | "malformed" | "healthy" = "unavailable";
-  const proxy = Bun.serve({
+  using proxy = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
@@ -350,37 +343,32 @@ test("own-service discovery reports unavailable and retries the same registratio
       return fetch(new URL(new URL(request.url).pathname, service.url), request);
     },
   });
-  try {
-    expect(PRODUCTION_PORTS).not.toContain(proxy.port);
-    await register(service, proxy.url.origin);
-    const input = {
-      rpcID: "opencode-improved",
-      method: "test.service",
-      input: null,
-      location: { directory: service.directory },
-    };
-    expect((await service.client.rpc.call(input)).output).toEqual({
-      version: null,
-      error: "service_unavailable",
-    });
-    state = "malformed";
-    expect((await service.client.rpc.call(input)).output).toEqual({
-      version: null,
-      error: "service_unavailable",
-    });
-    state = "healthy";
-    expect((await service.client.rpc.call(input)).output).toEqual({
-      version: testOpenCodeVersion(),
-      error: null,
-    });
-  } finally {
-    await proxy.stop(true);
-    await service.stop();
-  }
+  expect(PRODUCTION_PORTS).not.toContain(proxy.port);
+  await register(service, proxy.url.origin);
+  const input = {
+    rpcID: "opencode-improved",
+    method: "test.service",
+    input: null,
+    location: { directory: service.directory },
+  };
+  expect((await service.client.rpc.call(input)).output).toEqual({
+    version: null,
+    error: "service_unavailable",
+  });
+  state = "malformed";
+  expect((await service.client.rpc.call(input)).output).toEqual({
+    version: null,
+    error: "service_unavailable",
+  });
+  state = "healthy";
+  expect((await service.client.rpc.call(input)).output).toEqual({
+    version: testOpenCodeVersion(),
+    error: null,
+  });
 }, 30_000);
 
 test("plugin reload uses the updated own-service client implementation", async () => {
-  const plugin = await copyPlugin();
+  await using plugin = await copyPlugin();
   const manifest = path.join(plugin.directory, "package.json");
   const pkg = await Bun.file(manifest).json();
   await Bun.write(
@@ -390,41 +378,36 @@ test("plugin reload uses the updated own-service client implementation", async (
       exports: "./src/runtime/fixtures/probe/index.ts",
     }),
   );
-  const service = await startOpenCode({ plugins: [plugin.directory] });
-  try {
-    await register(service, service.url);
-    const input = {
-      rpcID: "opencode-improved",
-      method: "test.service",
-      input: null,
-      location: { directory: service.directory },
-    };
-    expect((await service.client.rpc.call(input)).output).toEqual({
-      version: testOpenCodeVersion(),
-      error: null,
-    });
-    const file = path.join(plugin.directory, "src/runtime/own-service.ts");
-    const source = await Bun.file(file).text();
-    // Change executable client behavior in the copied plugin, then let OpenCode reload it.
-    const updated = source.replace(
-      "    ...sdk,\n",
-      '    ...sdk,\n    server: { info: async (options) => ({ ...(await sdk.server.info(options)), version: "2.2.7+reloaded" }) },\n',
-    );
-    expect(updated).not.toBe(source);
-    await Bun.write(file, updated);
-    await waitFor(
-      async () => {
-        expect((await service.client.rpc.call(input)).output).toEqual({
-          version: "2.2.7+reloaded",
-          error: null,
-        });
-      },
-      { timeout: 15_000 },
-    );
-  } finally {
-    await service.stop();
-    await plugin.stop();
-  }
+  await using service = await startOpenCode({ plugins: [plugin.directory] });
+  await register(service, service.url);
+  const input = {
+    rpcID: "opencode-improved",
+    method: "test.service",
+    input: null,
+    location: { directory: service.directory },
+  };
+  expect((await service.client.rpc.call(input)).output).toEqual({
+    version: testOpenCodeVersion(),
+    error: null,
+  });
+  const file = path.join(plugin.directory, "src/runtime/own-service.ts");
+  const source = await Bun.file(file).text();
+  // Change executable client behavior in the copied plugin, then let OpenCode reload it.
+  const updated = source.replace(
+    "    ...sdk,\n",
+    '    ...sdk,\n    server: { info: async (options) => ({ ...(await sdk.server.info(options)), version: "2.2.7+reloaded" }) },\n',
+  );
+  expect(updated).not.toBe(source);
+  await Bun.write(file, updated);
+  await waitFor(
+    async () => {
+      expect((await service.client.rpc.call(input)).output).toEqual({
+        version: "2.2.7+reloaded",
+        error: null,
+      });
+    },
+    { timeout: 15_000 },
+  );
 }, 30_000);
 
 async function register(service: Awaited<ReturnType<typeof startOpenCode>>, url: string) {
@@ -584,7 +567,7 @@ async function pendingFixture(
       folders,
       service,
       read,
-      async close() {
+      async [Symbol.asyncDispose]() {
         proxy.closeAllConnections();
         await new Promise<void>((resolve) => proxy.close(() => resolve()));
         await service.stop();
@@ -599,141 +582,127 @@ async function pendingFixture(
 }
 
 test("pending snapshots read each live Location once for all its sessions, bounded across clients, without booting cold folders", async () => {
-  const fixture = await pendingFixture();
-  try {
-    const sessions = [
-      ...fixture.sessions,
-      fixture.sessions[0],
-      { id: "cold", location: { directory: "/not-a-live-location" } },
-    ];
-    const snapshots = await Promise.allSettled(
-      Array.from({ length: 4 }, (_, index) => fixture.read(index, sessions)),
+  await using fixture = await pendingFixture();
+  const sessions = [
+    ...fixture.sessions,
+    fixture.sessions[0],
+    { id: "cold", location: { directory: "/not-a-live-location" } },
+  ];
+  const snapshots = await Promise.allSettled(
+    Array.from({ length: 4 }, (_, index) => fixture.read(index, sessions)),
+  );
+  expect(fixture.state.peak).toBeLessThanOrEqual(8);
+  expect(
+    [...fixture.state.reads.keys()].some((key) => key.startsWith("/not-a-live-location")),
+  ).toBe(false);
+  for (const result of snapshots) {
+    expect(result.status).toBe("fulfilled");
+    if (result.status !== "fulfilled") throw result.reason;
+    const snapshot = result.value;
+    // Only what was asked for, in the order it was asked for: not the Location's other sessions
+    // and not its global forms.
+    expect(snapshot.permissions.map((input) => input.id)).toEqual(
+      fixture.sessions.map((session) => `${session.id}/permission`),
     );
-    expect(fixture.state.peak).toBeLessThanOrEqual(8);
-    expect(
-      [...fixture.state.reads.keys()].some((key) => key.startsWith("/not-a-live-location")),
-    ).toBe(false);
-    for (const result of snapshots) {
-      expect(result.status).toBe("fulfilled");
-      if (result.status !== "fulfilled") throw result.reason;
-      const snapshot = result.value;
-      // Only what was asked for, in the order it was asked for: not the Location's other sessions
-      // and not its global forms.
-      expect(snapshot.permissions.map((input) => input.id)).toEqual(
-        fixture.sessions.map((session) => `${session.id}/permission`),
-      );
-      expect(snapshot.forms.map((input) => input.id)).toEqual(
-        fixture.sessions.map((session) => `${session.id}/form`),
-      );
-    }
-    // 24 sessions over two Locations is four native reads per client, and none of them per session.
-    expect(fixture.state.sessionReads).toBe(0);
-    for (const directory of fixture.folders)
-      for (const kind of ["permission", "form"])
-        expect(fixture.state.reads.get(`${directory}/${kind}`)).toBe(4);
-  } finally {
-    await fixture.close();
+    expect(snapshot.forms.map((input) => input.id)).toEqual(
+      fixture.sessions.map((session) => `${session.id}/form`),
+    );
   }
+  // 24 sessions over two Locations is four native reads per client, and none of them per session.
+  expect(fixture.state.sessionReads).toBe(0);
+  for (const directory of fixture.folders)
+    for (const kind of ["permission", "form"])
+      expect(fixture.state.reads.get(`${directory}/${kind}`)).toBe(4);
 }, 30_000);
 
 test("a pending snapshot leaves out a session OpenCode just deleted and a Location it no longer has", async () => {
-  const fixture = await pendingFixture();
-  try {
-    const deleted = await fixture.service.client.session.create({
-      location: { directory: fixture.service.directory },
-    });
-    await fixture.service.client.session.remove({ sessionID: deleted.id });
-    // The deleted session is in no Location read; the vanished Location answers LocationNotFound.
-    fixture.state.vanished = fixture.folders[1];
-    const live = fixture.sessions.filter(
-      (session) => session.location.directory === fixture.folders[0],
-    );
-    const snapshot = await fixture.read(0, [
-      live[0],
-      { id: deleted.id, location: { directory: fixture.service.directory } },
-      ...fixture.sessions.filter((session) => session.location.directory === fixture.folders[1]),
-      live[1],
-    ]);
-    expect(snapshot.permissions.map((input) => input.id)).toEqual(
-      [live[0], live[1]].map((session) => `${session.id}/permission`),
-    );
-    expect(snapshot.forms.map((input) => input.id)).toEqual(
-      [live[0], live[1]].map((session) => `${session.id}/form`),
-    );
-  } finally {
-    await fixture.close();
-  }
+  await using fixture = await pendingFixture();
+  const deleted = await fixture.service.client.session.create({
+    location: { directory: fixture.service.directory },
+  });
+  await fixture.service.client.session.remove({ sessionID: deleted.id });
+  // The deleted session is in no Location read; the vanished Location answers LocationNotFound.
+  fixture.state.vanished = fixture.folders[1];
+  const live = fixture.sessions.filter(
+    (session) => session.location.directory === fixture.folders[0],
+  );
+  const snapshot = await fixture.read(0, [
+    live[0],
+    { id: deleted.id, location: { directory: fixture.service.directory } },
+    ...fixture.sessions.filter((session) => session.location.directory === fixture.folders[1]),
+    live[1],
+  ]);
+  expect(snapshot.permissions.map((input) => input.id)).toEqual(
+    [live[0], live[1]].map((session) => `${session.id}/permission`),
+  );
+  expect(snapshot.forms.map((input) => input.id)).toEqual(
+    [live[0], live[1]].map((session) => `${session.id}/form`),
+  );
 }, 30_000);
 
 test("pending reads retry a connection reset once and preserve native failures", async () => {
-  const fixture = await pendingFixture();
+  await using fixture = await pendingFixture();
   const permission = () => fixture.state.reads.get(`${fixture.folders[0]}/permission`);
   const asked = [fixture.sessions[0]];
-  try {
-    fixture.state.resets = 1;
-    const snapshot = await fixture.read(0, asked);
-    expect(snapshot.permissions).toEqual([{ id: "s0/permission", sessionID: "s0" }]);
-    expect(permission()).toBe(2);
-    fixture.state.unavailable = true;
-    await expect(fixture.read(0, asked)).rejects.toBeDefined();
-    expect(permission()).toBe(3);
-    fixture.state.unavailable = false;
-    fixture.state.resets = Infinity;
-    await expect(fixture.read(0, asked)).rejects.toBeDefined();
-    expect(permission()).toBe(5);
-    fixture.state.resets = 0;
-    expect((await fixture.read(0, asked)).permissions).toEqual(snapshot.permissions);
-  } finally {
-    await fixture.close();
-  }
+  fixture.state.resets = 1;
+  const snapshot = await fixture.read(0, asked);
+  expect(snapshot.permissions).toEqual([{ id: "s0/permission", sessionID: "s0" }]);
+  expect(permission()).toBe(2);
+  fixture.state.unavailable = true;
+  await expect(fixture.read(0, asked)).rejects.toBeDefined();
+  expect(permission()).toBe(3);
+  fixture.state.unavailable = false;
+  fixture.state.resets = Infinity;
+  await expect(fixture.read(0, asked)).rejects.toBeDefined();
+  expect(permission()).toBe(5);
+  fixture.state.resets = 0;
+  expect((await fixture.read(0, asked)).permissions).toEqual(snapshot.permissions);
 }, 30_000);
 
 test("a pending snapshot still answers for a live Location whose folder was deleted from disk, and for none once it is evicted", async () => {
-  const service = await startOpenCode({ plugins: [path.join(import.meta.dir, "fixtures/probe")] });
+  await using service = await startOpenCode({
+    plugins: [path.join(import.meta.dir, "fixtures/probe")],
+  });
   const directory = path.join(service.root, "doomed");
-  try {
-    await register(service, service.url);
-    await mkdir(directory);
-    const session = await service.client.session.create({
-      location: { directory },
-      permissions: [{ action: "*", resource: "*", effect: "ask" }],
-    });
-    const request = await service.client.permission.create({
-      sessionID: session.id,
-      action: "shell",
-      resources: ["echo retained"],
-    });
-    expect(request.effect).toBe("ask");
-    const form = await service.client.session.form.create({
-      sessionID: session.id,
-      title: "Retained question",
-      fields: [{ key: "answer", type: "string" }],
-    });
-    const snapshot = async () =>
-      pendingInputs(
-        (
-          await service.client.rpc.call({
-            rpcID: "opencode-improved",
-            method: "sessions.pending.list",
-            input: { sessions: [{ id: session.id, location: { directory } }] },
-            location: { directory: service.directory },
-          })
-        ).output,
-      );
-    await rm(directory, { recursive: true, force: true });
-    expect(await snapshot()).toMatchObject({
-      permissions: [{ id: request.id }],
-      forms: [{ id: form.id }],
-    });
-    // Once native drops the Location nothing is read: it is no longer live, and a read would boot it.
-    await service.client.debug.location.evict({ location: { directory } });
-    expect(await snapshot()).toEqual({ permissions: [], forms: [] });
-    expect(
-      (await service.client.debug.location.list()).map((location) => location.directory),
-    ).not.toContain(directory);
-  } finally {
-    await service.stop();
-  }
+  await register(service, service.url);
+  await mkdir(directory);
+  const session = await service.client.session.create({
+    location: { directory },
+    permissions: [{ action: "*", resource: "*", effect: "ask" }],
+  });
+  const request = await service.client.permission.create({
+    sessionID: session.id,
+    action: "shell",
+    resources: ["echo retained"],
+  });
+  expect(request.effect).toBe("ask");
+  const form = await service.client.session.form.create({
+    sessionID: session.id,
+    title: "Retained question",
+    fields: [{ key: "answer", type: "string" }],
+  });
+  const snapshot = async () =>
+    pendingInputs(
+      (
+        await service.client.rpc.call({
+          rpcID: "opencode-improved",
+          method: "sessions.pending.list",
+          input: { sessions: [{ id: session.id, location: { directory } }] },
+          location: { directory: service.directory },
+        })
+      ).output,
+    );
+  await rm(directory, { recursive: true, force: true });
+  expect(await snapshot()).toMatchObject({
+    permissions: [{ id: request.id }],
+    forms: [{ id: form.id }],
+  });
+  // Once native drops the Location nothing is read: it is no longer live, and a read would boot it.
+  await service.client.debug.location.evict({ location: { directory } });
+  expect(await snapshot()).toEqual({ permissions: [], forms: [] });
+  expect(
+    (await service.client.debug.location.list()).map((location) => location.directory),
+  ).not.toContain(directory);
 }, 60_000);
 
 test("two areas register and emit their events through one composed RPC registration", async () => {
@@ -788,23 +757,19 @@ test("RPC calls wait for a cold Location's plugins, the server's default Locatio
     path.join(slow, "server.mjs"),
     `export default { id: "slow", setup: () => new Promise((resolve) => setTimeout(resolve, 5_500)) };\n`,
   );
-  const service = await startOpenCode({
+  using _removal = removeAfter(slow);
+  await using service = await startOpenCode({
     plugins: [path.join(import.meta.dir, "fixtures/events"), pathToFileURL(slow).href],
   });
-  try {
-    // The client the plugin uses for its own service, not the harness's.
-    const client = makeClient({ url: service.url, password: service.password });
-    const cold = path.join(service.root, "cold");
-    await mkdir(cold);
-    const call = (location?: { directory: string }) =>
-      client.rpc.call({ rpcID: "opencode-improved", method: "test.alpha", input: null, location });
-    // Both Locations are cold: asked together, each waits out its own 5.5 s setup.
-    expect(await Promise.all([call({ directory: cold }), call()])).toEqual([
-      { output: { shared: true } },
-      { output: { shared: true } },
-    ]);
-  } finally {
-    await service.stop();
-    await rm(slow, { recursive: true, force: true });
-  }
+  // The client the plugin uses for its own service, not the harness's.
+  const client = makeClient({ url: service.url, password: service.password });
+  const cold = path.join(service.root, "cold");
+  await mkdir(cold);
+  const call = (location?: { directory: string }) =>
+    client.rpc.call({ rpcID: "opencode-improved", method: "test.alpha", input: null, location });
+  // Both Locations are cold: asked together, each waits out its own 5.5 s setup.
+  expect(await Promise.all([call({ directory: cold }), call()])).toEqual([
+    { output: { shared: true } },
+    { output: { shared: true } },
+  ]);
 }, 60_000);

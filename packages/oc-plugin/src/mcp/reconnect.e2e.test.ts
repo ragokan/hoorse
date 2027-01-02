@@ -43,7 +43,7 @@ test("failed reconnect emits a folder invalidation for observers", async () => {
 }, 20_000);
 
 test("native MCP watch wakes a session without another prompt or a plugin poller", async () => {
-  const model = startFakeModel({
+  await using model = startFakeModel({
     turns: [
       {
         toolCalls: [
@@ -63,7 +63,7 @@ test("native MCP watch wakes a session without another prompt or a plugin poller
       { text: "Event received" },
     ],
   });
-  const server = await startOpenCode({
+  await using server = await startOpenCode({
     managed: true,
     config: {
       ...model.config,
@@ -78,20 +78,15 @@ test("native MCP watch wakes a session without another prompt or a plugin poller
       },
     },
   });
-  try {
-    const session = await server.client.session.create({
-      location: { directory: server.directory },
-    });
-    await server.client.session.prompt({ sessionID: session.id, text: "Watch the fixture job" });
-    await eventually(async () => {
-      const context = await server.client.session.context({ sessionID: session.id });
-      expect(JSON.stringify(context)).toContain('"automation":{"id":"aut_');
-      expect(JSON.stringify(context)).toContain("fixture-event");
-    });
-  } finally {
-    await server.stop();
-    await model.stop();
-  }
+  const session = await server.client.session.create({
+    location: { directory: server.directory },
+  });
+  await server.client.session.prompt({ sessionID: session.id, text: "Watch the fixture job" });
+  await eventually(async () => {
+    const context = await server.client.session.context({ sessionID: session.id });
+    expect(JSON.stringify(context)).toContain('"automation":{"id":"aut_');
+    expect(JSON.stringify(context)).toContain("fixture-event");
+  });
 }, 30_000);
 
 test("stalled enable/reconnect keeps status readable; a real peer toggle completes during reconnect", async () => {
@@ -191,7 +186,7 @@ test("stalled enable/reconnect keeps status readable; a real peer toggle complet
 }, 20_000);
 
 test("MCP reconnect restarts only its enabled server and refuses disabled/control folders", async () => {
-  const server = await startOpenCode({
+  await using server = await startOpenCode({
     config: (root) => ({
       mcp: {
         servers: {
@@ -218,35 +213,31 @@ test("MCP reconnect restarts only its enabled server and refuses disabled/contro
   async function starts(name: string) {
     return (await Bun.file(path.join(server.root, name)).text()).trim().split("\n").length;
   }
-  try {
-    await api.json("/api/mcp", server.directory);
-    await eventually(async () => {
-      expect(await starts("reconnect.jsonl")).toBe(1);
-      expect(await starts("peer.jsonl")).toBe(1);
-    });
-    expect((await rpc("mcp.folder.reconnect", { server: "fixture" })).output).toEqual({});
-    await eventually(async () => {
-      expect(await starts("reconnect.jsonl")).toBe(2);
-    });
+  await api.json("/api/mcp", server.directory);
+  await eventually(async () => {
+    expect(await starts("reconnect.jsonl")).toBe(1);
     expect(await starts("peer.jsonl")).toBe(1);
-    await rpc("mcp.folder.set", {
-      server: "fixture",
-      enabled: false,
-      expectedRevision: (await rpc("mcp.folder.get", null)).output.revision,
-    });
-    await expect(rpc("mcp.folder.reconnect", { server: "fixture" })).rejects.toThrow(
-      "server_disabled",
-    );
+  });
+  expect((await rpc("mcp.folder.reconnect", { server: "fixture" })).output).toEqual({});
+  await eventually(async () => {
     expect(await starts("reconnect.jsonl")).toBe(2);
-    const control = path.join(server.root, "data/opencode-improved/control");
-    await mkdir(control, { recursive: true });
-    await expect(rpc("mcp.folder.reconnect", { server: "fixture" }, control)).rejects.toThrow(
-      "control_folder_refused",
-    );
-    expect(await starts("reconnect.jsonl")).toBe(2);
-  } finally {
-    await server.stop();
-  }
+  });
+  expect(await starts("peer.jsonl")).toBe(1);
+  await rpc("mcp.folder.set", {
+    server: "fixture",
+    enabled: false,
+    expectedRevision: (await rpc("mcp.folder.get", null)).output.revision,
+  });
+  await expect(rpc("mcp.folder.reconnect", { server: "fixture" })).rejects.toThrow(
+    "server_disabled",
+  );
+  expect(await starts("reconnect.jsonl")).toBe(2);
+  const control = path.join(server.root, "data/opencode-improved/control");
+  await mkdir(control, { recursive: true });
+  await expect(rpc("mcp.folder.reconnect", { server: "fixture" }, control)).rejects.toThrow(
+    "control_folder_refused",
+  );
+  expect(await starts("reconnect.jsonl")).toBe(2);
 }, 35000);
 
 for (const { pool, modern } of [
@@ -257,7 +248,7 @@ for (const { pool, modern } of [
   test(`MCP pool=${pool}, modern=${modern} preserves folder overrides and reconnect ownership`, async () => {
     const shared = pool && modern;
     const probe = pool && !modern ? 1 : 0;
-    const server = await startOpenCode({
+    await using server = await startOpenCode({
       config: (root) => ({
         mcp: {
           servers: {
@@ -296,42 +287,38 @@ for (const { pool, modern } of [
         expect(log.trim().split("\n")).toHaveLength(expected);
       });
     }
-    try {
-      await status(server.directory, "connected");
-      await status(other, "connected");
-      await starts(shared ? 1 : 2 + probe);
-      await api.rpc(server.directory, "mcp.folder.reconnect", { server: "fixture" });
-      await status(server.directory, "connected");
-      await starts(shared ? 1 : 3 + probe);
-      await api.rpc(server.directory, "mcp.folder.set", {
-        server: "fixture",
-        enabled: false,
-        expectedRevision: (await api.rpc(server.directory, "mcp.folder.get", null)).revision,
-      });
-      await status(server.directory, "disabled");
-      await status(other, "connected");
-      await expect(
-        api.rpc(server.directory, "mcp.folder.reconnect", { server: "fixture" }),
-      ).rejects.toThrow("server_disabled");
-      await status(control, "disabled");
-      await expect(
-        api.rpc(control, "mcp.folder.set", {
-          server: "fixture",
-          enabled: true,
-          expectedRevision: (await api.rpc(control, "mcp.folder.get", null)).revision,
-        }),
-      ).rejects.toThrow("control_folder_refused");
-      await api.rpc(other, "mcp.folder.reconnect", { server: "fixture" });
-      await status(other, "connected");
-      await starts(shared ? 2 : 4 + probe);
-      await api.rpc(server.directory, "mcp.folder.set", {
+    await status(server.directory, "connected");
+    await status(other, "connected");
+    await starts(shared ? 1 : 2 + probe);
+    await api.rpc(server.directory, "mcp.folder.reconnect", { server: "fixture" });
+    await status(server.directory, "connected");
+    await starts(shared ? 1 : 3 + probe);
+    await api.rpc(server.directory, "mcp.folder.set", {
+      server: "fixture",
+      enabled: false,
+      expectedRevision: (await api.rpc(server.directory, "mcp.folder.get", null)).revision,
+    });
+    await status(server.directory, "disabled");
+    await status(other, "connected");
+    await expect(
+      api.rpc(server.directory, "mcp.folder.reconnect", { server: "fixture" }),
+    ).rejects.toThrow("server_disabled");
+    await status(control, "disabled");
+    await expect(
+      api.rpc(control, "mcp.folder.set", {
         server: "fixture",
         enabled: true,
-        expectedRevision: (await api.rpc(server.directory, "mcp.folder.get", null)).revision,
-      });
-      await status(server.directory, "connected");
-      await starts(shared ? 2 : 5 + probe);
-    } finally {
-      await server.stop();
-    }
+        expectedRevision: (await api.rpc(control, "mcp.folder.get", null)).revision,
+      }),
+    ).rejects.toThrow("control_folder_refused");
+    await api.rpc(other, "mcp.folder.reconnect", { server: "fixture" });
+    await status(other, "connected");
+    await starts(shared ? 2 : 4 + probe);
+    await api.rpc(server.directory, "mcp.folder.set", {
+      server: "fixture",
+      enabled: true,
+      expectedRevision: (await api.rpc(server.directory, "mcp.folder.get", null)).revision,
+    });
+    await status(server.directory, "connected");
+    await starts(shared ? 2 : 5 + probe);
   }, 35_000);

@@ -50,32 +50,27 @@ test("config.read shows each server without its secrets, editable only from the 
 }, 30_000);
 
 test("config.write checks the revision and changes only the server's default", async () => {
-  const service = await settings(source);
-  const subscription = await events(service);
-  try {
-    const initial = await service.call<View>("config.read");
-    await expect(
-      service.call("config.write", { expectedRevision: "stale", edit: enable }),
-    ).rejects.toMatchObject({ type: "config.policy", data: { code: "stale_revision" } });
-    expect(await readFile(service.file, "utf8")).toBe(source);
-    await service.call("config.write", { expectedRevision: initial.revision, edit: enable });
-    // The write answers once OpenCode has loaded it, so the next read is fresh.
-    const next = await service.call<View>("config.read");
-    expect(next.revision).toBe(sha256(enabled));
-    expect(next.mcp.remote?.value.disabled).toBe(false);
-    expect(await readFile(service.file, "utf8")).toBe(enabled);
-    expect((await stat(service.file)).mode & 0o777).toBe(0o640);
-    await waitFor(() =>
-      expect(
-        subscription.received.filter(
-          (event) => event.type === "rpc.opencode-improved.config.changed",
-        ),
-      ).toEqual([{ type: "rpc.opencode-improved.config.changed", data: {} }]),
-    );
-  } finally {
-    await subscription.stop();
-    await service.stop();
-  }
+  await using service = await settings(source);
+  await using subscription = await events(service);
+  const initial = await service.call<View>("config.read");
+  await expect(
+    service.call("config.write", { expectedRevision: "stale", edit: enable }),
+  ).rejects.toMatchObject({ type: "config.policy", data: { code: "stale_revision" } });
+  expect(await readFile(service.file, "utf8")).toBe(source);
+  await service.call("config.write", { expectedRevision: initial.revision, edit: enable });
+  // The write answers once OpenCode has loaded it, so the next read is fresh.
+  const next = await service.call<View>("config.read");
+  expect(next.revision).toBe(sha256(enabled));
+  expect(next.mcp.remote?.value.disabled).toBe(false);
+  expect(await readFile(service.file, "utf8")).toBe(enabled);
+  expect((await stat(service.file)).mode & 0o777).toBe(0o640);
+  await waitFor(() =>
+    expect(
+      subscription.received.filter(
+        (event) => event.type === "rpc.opencode-improved.config.changed",
+      ),
+    ).toEqual([{ type: "rpc.opencode-improved.config.changed", data: {} }]),
+  );
 }, 30_000);
 
 test("config.write reports a safe read-only failure and can retry the unchanged revision", async () => {

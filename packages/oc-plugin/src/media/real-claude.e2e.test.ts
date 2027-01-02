@@ -9,13 +9,14 @@
  * with the relay hook when the pinned dependency predates it.
  */
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shellQuote } from "../shared/shell-quote";
 import { startOpenCode } from "../../test-utils/opencode";
 import { installTestOpenCode, testOpenCodeVersion } from "../../test-utils/opencode-binary";
 import { TRIM_ABOVE } from "./budget";
+import { removeAfter } from "../../test-utils/remove-after";
 
 const claudePath = process.env.OI_REAL_CLAUDE;
 const ccProxySource =
@@ -221,7 +222,7 @@ function poolHost(o: { shots: number; holdAt?: number }) {
     unauthorized,
     held: held.promise,
     release: () => release.resolve(),
-    stop: () => server.stop(true),
+    [Symbol.asyncDispose]: () => server.stop(true),
   };
 }
 
@@ -328,12 +329,9 @@ async function launch(poolUrl: string) {
       await call(`/api/experimental/session/${session}/wait`, {}, TURN_MS);
       step("settled");
     },
-    async cleanup() {
-      try {
-        await service.stop();
-      } finally {
-        await rm(root, { recursive: true, force: true });
-      }
+    async [Symbol.asyncDispose]() {
+      using _removal = removeAfter(root);
+      await service.stop();
     },
   };
 }
@@ -355,36 +353,28 @@ const summary = (sent: Sent[]) =>
 test.skipIf(!claudePath)(
   "a real Claude turn of 60+ screenshots reaches the pool host downscaled and within the budget, through the relay",
   async () => {
-    const pool = poolHost({ shots: SHOTS });
-    const harness = await launch(pool.url);
-    try {
-      const session = await harness.session();
-      await harness.turn(session, "Take the screenshots.").catch(async (error) => {
-        await harness.diagnose(error, pool);
-        throw error;
-      });
-      const requests = summary(pool.sent);
-      await Bun.write(
-        process.env.OI_REAL_CLAUDE_REPORT ?? join(tmpdir(), "oi-real-claude.json"),
-        JSON.stringify(requests, null, 1),
-      );
-      expect(pool.unauthorized).toEqual([]);
-      // One Claude process ran the whole turn, resumed step after step.
-      expect(requests.filter((request) => request.checkpoint)).toEqual([]);
-      expect(requests.at(-1)!.shots).toBe(SHOTS);
-      // OpenCode resized the 1800 px originals before Claude saw them, so the relay only cuts.
-      const widths = new Set(requests.flatMap((request) => request.widths));
-      expect([...widths]).toEqual([`image/jpeg:${MAX_EDGE}`]);
-      for (const request of requests)
-        expect(request.imageCharacters).toBeLessThanOrEqual(TRIM_ABOVE);
-      expect(requests.at(-1)!.notes).toBeGreaterThan(0);
-      expect(Math.max(...requests.map((request) => request.bytes))).toBeLessThan(
-        TRIM_ABOVE + 2 * MB,
-      );
-    } finally {
-      await harness.cleanup();
-      await pool.stop();
-    }
+    await using pool = poolHost({ shots: SHOTS });
+    await using harness = await launch(pool.url);
+    const session = await harness.session();
+    await harness.turn(session, "Take the screenshots.").catch(async (error) => {
+      await harness.diagnose(error, pool);
+      throw error;
+    });
+    const requests = summary(pool.sent);
+    await Bun.write(
+      process.env.OI_REAL_CLAUDE_REPORT ?? join(tmpdir(), "oi-real-claude.json"),
+      JSON.stringify(requests, null, 1),
+    );
+    expect(pool.unauthorized).toEqual([]);
+    // One Claude process ran the whole turn, resumed step after step.
+    expect(requests.filter((request) => request.checkpoint)).toEqual([]);
+    expect(requests.at(-1)!.shots).toBe(SHOTS);
+    // OpenCode resized the 1800 px originals before Claude saw them, so the relay only cuts.
+    const widths = new Set(requests.flatMap((request) => request.widths));
+    expect([...widths]).toEqual([`image/jpeg:${MAX_EDGE}`]);
+    for (const request of requests) expect(request.imageCharacters).toBeLessThanOrEqual(TRIM_ABOVE);
+    expect(requests.at(-1)!.notes).toBeGreaterThan(0);
+    expect(Math.max(...requests.map((request) => request.bytes))).toBeLessThan(TRIM_ABOVE + 2 * MB);
   },
   900_000,
 );
@@ -392,46 +382,41 @@ test.skipIf(!claudePath)(
 test.skipIf(!claudePath)(
   "a relay that stops mid-turn fails that turn, and the next one reaches the pool host directly",
   async () => {
-    const pool = poolHost({ shots: 3, holdAt: 2 });
-    const harness = await launch(pool.url);
-    try {
-      const session = await harness.session();
-      const turn = harness.turn(session, "Take the screenshots.");
-      await pool.held;
-      await harness.service.client.rpc.call({
-        rpcID: "opencode-improved",
-        method: "fixture.relay.stop",
-        input: {},
-        location: { directory: harness.service.directory },
+    await using pool = poolHost({ shots: 3, holdAt: 2 });
+    await using harness = await launch(pool.url);
+    const session = await harness.session();
+    const turn = harness.turn(session, "Take the screenshots.");
+    await pool.held;
+    await harness.service.client.rpc.call({
+      rpcID: "opencode-improved",
+      method: "fixture.relay.stop",
+      input: {},
+      location: { directory: harness.service.directory },
+    });
+    pool.release();
+    await turn;
+    const outcome = async () => {
+      const context = await harness.service.client.session.context({
+        sessionID: session,
       });
-      pool.release();
-      await turn;
-      const outcome = async () => {
-        const context = await harness.service.client.session.context({
-          sessionID: session,
-        });
-        return context.findLast((entry) => entry.type === "idle");
-      };
-      // What the user sees: Claude's own connection error ends the turn.
-      const failed = await outcome();
-      const before = pool.sent.length;
-      // The next launch finds no relay behind the published address and goes to the pool host.
-      await harness.turn(session, "Take the screenshots again.");
-      const next = await outcome();
-      await Bun.write(
-        process.env.OI_REAL_CLAUDE_DEATH ?? join(tmpdir(), "oi-real-claude-death.json"),
-        JSON.stringify({ failed, next, sentAfter: pool.sent.length - before }, null, 1),
-      );
-      expect(failed).toMatchObject({
-        outcome: "failed",
-        error: { message: expect.stringContaining("ECONNREFUSED") },
-      });
-      expect(next).toMatchObject({ outcome: "succeeded" });
-      expect(pool.sent.length).toBeGreaterThan(before);
-    } finally {
-      await harness.cleanup();
-      await pool.stop();
-    }
+      return context.findLast((entry) => entry.type === "idle");
+    };
+    // What the user sees: Claude's own connection error ends the turn.
+    const failed = await outcome();
+    const before = pool.sent.length;
+    // The next launch finds no relay behind the published address and goes to the pool host.
+    await harness.turn(session, "Take the screenshots again.");
+    const next = await outcome();
+    await Bun.write(
+      process.env.OI_REAL_CLAUDE_DEATH ?? join(tmpdir(), "oi-real-claude-death.json"),
+      JSON.stringify({ failed, next, sentAfter: pool.sent.length - before }, null, 1),
+    );
+    expect(failed).toMatchObject({
+      outcome: "failed",
+      error: { message: expect.stringContaining("ECONNREFUSED") },
+    });
+    expect(next).toMatchObject({ outcome: "succeeded" });
+    expect(pool.sent.length).toBeGreaterThan(before);
   },
   900_000,
 );

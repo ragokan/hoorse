@@ -20,6 +20,7 @@ import { parse } from "./jsonc";
 import { inheritServers, sharedSettings, startSettings } from "./fixtures/service";
 import { writeSettings } from "./write";
 import { copyPlugin } from "../delegation-catalog/fixtures/plugin-copy";
+import { removeAfter } from "../../test-utils/remove-after";
 
 const settings = sharedSettings();
 
@@ -201,31 +202,25 @@ test("a missing global file reads as empty, and removing nothing creates none", 
 }, 30_000);
 
 test("a symlinked global config is written through the link, and a dangling one stays", async () => {
-  const service = await settings("{}");
+  await using service = await settings("{}");
   const dotfiles = path.join(service.root, "dotfiles");
   const target = path.join(dotfiles, "opencode.jsonc");
-  try {
-    await mkdir(dotfiles);
-    const linked = `{\n  // Dotfiles-owned comment.\n  "mcp": { "servers": { "tools": ${JSON.stringify(remote)} } }\n}\n`;
-    await writeFile(target, linked);
-    await chmod(target, 0o640);
-    await unlink(service.file);
-    await symlink(target, service.file);
-    await write(service, { op: "mcp.set", name: "tools", disabled: false });
-    expect(await readlink(service.file)).toBe(target);
-    expect(await Bun.file(target).text()).toBe(
-      linked.replace('"disabled":true', '"disabled":false'),
-    );
-    expect((await stat(target)).mode & 0o777).toBe(0o640);
-    await unlink(target);
-    expect((await service.call<View>("config.read")).revision).toBe("");
-    await write(service, remove("tools"));
-    expect(await readlink(service.file)).toBe(target);
-    await expect(lstat(target)).rejects.toMatchObject({ code: "ENOENT" });
-  } finally {
-    await rm(dotfiles, { recursive: true, force: true });
-    await service.stop();
-  }
+  using _removal = removeAfter(dotfiles);
+  await mkdir(dotfiles);
+  const linked = `{\n  // Dotfiles-owned comment.\n  "mcp": { "servers": { "tools": ${JSON.stringify(remote)} } }\n}\n`;
+  await writeFile(target, linked);
+  await chmod(target, 0o640);
+  await unlink(service.file);
+  await symlink(target, service.file);
+  await write(service, { op: "mcp.set", name: "tools", disabled: false });
+  expect(await readlink(service.file)).toBe(target);
+  expect(await Bun.file(target).text()).toBe(linked.replace('"disabled":true', '"disabled":false'));
+  expect((await stat(target)).mode & 0o777).toBe(0o640);
+  await unlink(target);
+  expect((await service.call<View>("config.read")).revision).toBe("");
+  await write(service, remove("tools"));
+  expect(await readlink(service.file)).toBe(target);
+  await expect(lstat(target)).rejects.toMatchObject({ code: "ENOENT" });
 }, 30_000);
 
 test("saved MCP display names show on global servers and go with a removed one", async () => {

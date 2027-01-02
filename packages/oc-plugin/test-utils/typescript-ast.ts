@@ -17,6 +17,7 @@ import {
   type Node,
   type SourceFile,
 } from "typescript/ast";
+import { closing } from "./closing";
 
 export {
   isArrayLiteralExpression,
@@ -38,14 +39,10 @@ export {
 export async function parsing<T>(
   run: (parse: (fileName: string, text: string) => Promise<SourceFile>) => Promise<T>,
 ): Promise<T> {
-  const api = new API({ cwd: process.cwd() });
-  try {
-    return await run(
-      async (fileName, text) => (await api.createSourceFile(fileName, text)).sourceFile,
-    );
-  } finally {
-    await api.close();
-  }
+  await using api = closing(new API({ cwd: process.cwd() }));
+  return await run(
+    async (fileName, text) => (await api.createSourceFile(fileName, text)).sourceFile,
+  );
 }
 
 /**

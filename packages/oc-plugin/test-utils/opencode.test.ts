@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { startOpenCode, signalGroup } from "./opencode";
 import { waitFor } from "./bun";
 import { installTestOpenCode, testOpenCodeVersion } from "./opencode-binary";
+import { removeAfter } from "./remove-after";
 
 test("plain startup rebinds after another process takes its released reservation", async () => {
   const root = await mkdtemp(join(tmpdir(), "plain-bind-race-"));
@@ -35,17 +36,10 @@ process.exit(result.exitCode);
 `,
     { mode: 0o700 },
   );
-  try {
-    const service = await startOpenCode({ binary: wrapper, plain: {} });
-    try {
-      expect((await service.client.server.info()).version).toBe(testOpenCodeVersion());
-      expect(await Bun.file(attempts).text()).toBe("2");
-    } finally {
-      await service.stop();
-    }
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  await using service = await startOpenCode({ binary: wrapper, plain: {} });
+  expect((await service.client.server.info()).version).toBe(testOpenCodeVersion());
+  expect(await Bun.file(attempts).text()).toBe("2");
 }, 30_000);
 
 test.each(["bind", "unrelated"] as const)(
@@ -72,14 +66,11 @@ process.exit(1);
 `,
       { mode: 0o700 },
     );
-    try {
-      await expect(startOpenCode({ binary: wrapper, plain: {} })).rejects.toThrow(
-        kind === "bind" ? "Failed to start server" : "unrelated startup failure",
-      );
-      expect(await Bun.file(attempts).text()).toBe("attempt\n".repeat(kind === "bind" ? 3 : 1));
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    using _removal = removeAfter(root);
+    await expect(startOpenCode({ binary: wrapper, plain: {} })).rejects.toThrow(
+      kind === "bind" ? "Failed to start server" : "unrelated startup failure",
+    );
+    expect(await Bun.file(attempts).text()).toBe("attempt\n".repeat(kind === "bind" ? 3 : 1));
   },
   30_000,
 );
@@ -130,39 +121,30 @@ const printedBy = (spy: { mock: { calls: unknown[][] } }) =>
   spy.mock.calls.map((call) => call.join(" ")).join("\n");
 
 test("a managed service that exits before stop() prints the tail of its own log", async () => {
-  const service = await startOpenCode({ managed: true });
-  const spy = spyOn(console, "error");
-  try {
-    // Another writer of the registration: OpenCode stops the service it registered about 5 s later.
-    await writeFile(
-      join(service.root, "state/opencode/service.json"),
-      JSON.stringify({
-        url: service.url,
-        pid: service.pid,
-        password: service.password,
-        version: "x",
-      }),
-      { mode: 0o600 },
-    );
-    await waitFor(() => expect(printedBy(spy)).toContain("registration replaced; shutting down"), {
-      timeout: 20_000,
-    });
-    expect(printedBy(spy)).toContain(`OpenCode service ${service.pid} exited before stop()`);
-    expect(printedBy(spy)).not.toContain(service.password);
-  } finally {
-    spy.mockRestore();
-    await service.stop();
-  }
+  await using service = await startOpenCode({ managed: true });
+  using spy = spyOn(console, "error");
+  // Another writer of the registration: OpenCode stops the service it registered about 5 s later.
+  await writeFile(
+    join(service.root, "state/opencode/service.json"),
+    JSON.stringify({
+      url: service.url,
+      pid: service.pid,
+      password: service.password,
+      version: "x",
+    }),
+    { mode: 0o600 },
+  );
+  await waitFor(() => expect(printedBy(spy)).toContain("registration replaced; shutting down"), {
+    timeout: 20_000,
+  });
+  expect(printedBy(spy)).toContain(`OpenCode service ${service.pid} exited before stop()`);
+  expect(printedBy(spy)).not.toContain(service.password);
 }, 60_000);
 
 test("a managed service that is stopped says nothing about its log", async () => {
-  const spy = spyOn(console, "error");
-  try {
-    const service = await startOpenCode({ managed: true });
-    await service.stop();
-    await Bun.sleep(300);
-    expect(printedBy(spy)).not.toContain("exited before stop()");
-  } finally {
-    spy.mockRestore();
-  }
+  using spy = spyOn(console, "error");
+  const service = await startOpenCode({ managed: true });
+  await service.stop();
+  await Bun.sleep(300);
+  expect(printedBy(spy)).not.toContain("exited before stop()");
 }, 30_000);
