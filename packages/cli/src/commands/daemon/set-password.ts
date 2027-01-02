@@ -9,12 +9,7 @@ import {
 import { resolveHoorseHome } from "@hoorse/server/daemon-control";
 import { cliIdentity, type CliIdentity } from "@hoorse/server/daemon-control";
 import { environmentHome } from "../../utils/daemon-target.js";
-import type {
-  CommandError,
-  CommandOptions,
-  OutputSchema,
-  SingleResult,
-} from "../../output/index.js";
+import type { CommandError, CommandOptions } from "../../output.js";
 
 const CONFIG_FILENAME = "config.json";
 
@@ -34,18 +29,6 @@ export interface SetPasswordOptions {
   /** The identity the CLI runs as; the executable's unless the program names another. */
   identity?: CliIdentity;
 }
-
-const setPasswordResultSchema: OutputSchema<SetPasswordResult> = {
-  renderHuman: (result) => {
-    const data = result.data;
-    const rows = [
-      `Password written to ${data.configPath}`,
-      "Restart the daemon for the change to take effect.",
-      `Run: ${data.restartCommand}`,
-    ];
-    return rows.join("\n");
-  },
-};
 
 function createCommandError(code: string, message: string, details?: string): CommandError {
   return { code, message, ...(details ? { details } : {}) };
@@ -180,17 +163,11 @@ export async function setDaemonPasswordInConfig(
 export async function runSetPasswordCommand(
   options: CommandOptions & Pick<SetPasswordOptions, "promptPassword">,
   _command: Command,
-): Promise<SingleResult<SetPasswordResult>> {
+): Promise<SetPasswordResult> {
   const promptPassword = options.promptPassword ?? terminalPasswordPrompt(options.identity);
   const newPassword = await promptForPassword(promptPassword);
-  const result = await setDaemonPasswordInConfig(newPassword, {
+  return setDaemonPasswordInConfig(newPassword, {
     home: options.daemonTarget.home,
     identity: options.identity,
   });
-
-  return {
-    type: "single",
-    data: result,
-    schema: setPasswordResultSchema,
-  };
 }

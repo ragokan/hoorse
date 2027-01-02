@@ -1,6 +1,5 @@
 import { Command } from "commander";
 import { DaemonConnectionError } from "@hoorse/client/internal/daemon-client";
-import type { DaemonGetStatusResponse } from "@hoorse/protocol/messages";
 import {
   readDaemonInstance,
   type CliIdentity,
@@ -11,7 +10,7 @@ import {
 } from "@hoorse/server/daemon-control";
 import { readPersistedConfig, resolveConfigFromPersisted } from "@hoorse/server/configuration";
 import { connectToDaemon, buildDaemonConnectionCommandError } from "../../utils/client.js";
-import { withOutput, toCommandError, type CommandOptions } from "../../output/index.js";
+import { withOutput, toCommandError, type CommandOptions } from "../../output.js";
 import type { DaemonTarget } from "../../utils/daemon-target.js";
 
 export function daemonStatusCommand(): Command {
@@ -27,48 +26,7 @@ async function runStatusCommand(options: CommandOptions, _command: Command) {
   const observed = instance?.listen
     ? await probeDaemonStatus(target, instance, local, options.identity)
     : { connectedDaemon: "not_probed" };
-  const data: Record<string, unknown> = { ...local, ...observed };
-  return {
-    type: "single" as const,
-    data,
-    schema: {
-      renderHuman: () => renderStatusHuman(data),
-    },
-  };
-}
-
-type DaemonStatusPayload = DaemonGetStatusResponse["payload"];
-type ListenAddress = NonNullable<DaemonStatusPayload["addresses"]>[number];
-
-const ADDRESS_KIND_LABELS: Record<string, string> = {
-  loopback: "localhost",
-  lan: "LAN",
-  tailscale: "Tailscale",
-};
-
-function formatAddressLine(entry: ListenAddress): string {
-  const endpoint = entry.address.includes(":")
-    ? `[${entry.address}]:${entry.port}`
-    : `${entry.address}:${entry.port}`;
-  const label = ADDRESS_KIND_LABELS[entry.kind] ?? entry.kind;
-  // lo and lo0 tell the reader nothing.
-  const where = entry.interface && entry.kind !== "loopback" ? ` (${entry.interface})` : "";
-  return `  ${label.padEnd(9)}  ${endpoint}${where}`;
-}
-
-/** One `key: value` line per field; addresses get a line each. */
-export function renderStatusHuman(data: Record<string, unknown>): string {
-  return Object.entries(data)
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => {
-      if (key === "addresses" && Array.isArray(value)) {
-        const addresses: ListenAddress[] = value;
-        if (addresses.length === 0) return "addresses: none";
-        return ["addresses:", ...addresses.map(formatAddressLine)].join("\n");
-      }
-      return `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`;
-    })
-    .join("\n");
+  return { ...local, ...observed };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonInstanceError, stopDaemonInstance } from "@hoorse/server/daemon-control";
-import { withOutput, type CommandOptions } from "../../output/index.js";
+import { withOutput, type CommandOptions } from "../../output.js";
 import { parseTimeoutMs } from "./local-daemon.js";
 
 export function daemonStopCommand(): Command {
@@ -52,11 +52,5 @@ export async function runStopCommand(options: CommandOptions, _command: Command)
     // A guarded stop is a no-op when another launcher owns the current instance.
     result = { action: "not_owned", home: target.home };
   }
-  return {
-    type: "single" as const,
-    data: result,
-    schema: {
-      renderHuman: () => `${result.action.replaceAll("_", " ")}: ${target.home}`,
-    },
-  };
+  return result;
 }

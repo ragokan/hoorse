@@ -1,4 +1,4 @@
-import { renderError, toCommandError, defaultOutputOptions } from "./output/render.js";
+import { printError } from "./output.js";
 import { createCli } from "./cli.js";
 import { assertPrecompiled } from "@hoorse/protocol/precompiled";
 
@@ -34,12 +34,7 @@ export async function runCli(argv: string[], options: RunCliOptions = {}): Promi
   try {
     await program.parseAsync(parseArgv, { from: "node" });
   } catch (error) {
-    process.stderr.write(
-      renderError(toCommandError(error), {
-        ...defaultOutputOptions,
-        format: argv.includes("--json") ? "json" : "table",
-      }) + "\n",
-    );
+    printError(error);
     return 1;
   }
   return typeof process.exitCode === "number" ? process.exitCode : 0;

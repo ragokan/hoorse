@@ -7,7 +7,7 @@ import {
 } from "@hoorse/server/daemon-control";
 
 import { connectToDaemon } from "../../utils/client.js";
-import { withOutput, type CommandOptions } from "../../output/index.js";
+import { withOutput, type CommandOptions } from "../../output.js";
 import { describeDaemonTarget } from "../../utils/daemon-target.js";
 import { parseTimeoutMs, rejectRemovedLaunchFlags } from "./local-daemon.js";
 
@@ -68,17 +68,10 @@ async function runRestartCommand(options: CommandOptions, _command: Command) {
     acknowledged,
   });
   return {
-    type: "single" as const,
-    data: {
-      action: "restarted",
-      target: describeDaemonTarget(target),
-      workerPid: replacementPid,
-      acknowledged,
-    },
-    schema: {
-      renderHuman: () =>
-        `Restarted daemon ${previousPid} → ${replacementPid} at ${describeDaemonTarget(target)}.`,
-    },
+    action: "restarted",
+    target: describeDaemonTarget(target),
+    workerPid: replacementPid,
+    acknowledged,
   };
 }
 

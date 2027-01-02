@@ -61,9 +61,8 @@ export function createCli(options: { identity?: CliIdentity } = {}): Command {
     .name(identity.name)
     .description("Hoorse CLI - manage the daemon")
     .version(VERSION, "-v, --version", "output the version number")
-    .option("-o, --format <format>", "output format: table, json", "table")
-    .option("--json", "output in JSON format (alias for --format json)")
-    .option("--no-color", "disable colored output")
+    // Output is always JSON. The Mac app and older scripts still pass this.
+    .option("--json", "no effect: output is always JSON")
     .option("--home <path>", `Local daemon home (default: ${defaultHome(identity)})`, sameHome)
     // Top-level local daemon shortcuts
     .addCommand(daemonStartCommand())

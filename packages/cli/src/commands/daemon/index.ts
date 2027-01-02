@@ -6,7 +6,7 @@ import { daemonStopCommand } from "./stop.js";
 import { daemonRestartCommand } from "./restart.js";
 import { runSetPasswordCommand } from "./set-password.js";
 import { daemonConfigCommand } from "./config.js";
-import { withOutput } from "../../output/index.js";
+import { withOutput } from "../../output.js";
 
 export function createDaemonCommand(): Command {
   const daemon = new Command("daemon").description("Manage the Hoorse daemon");

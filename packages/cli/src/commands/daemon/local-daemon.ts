@@ -4,28 +4,7 @@ import {
   startDaemonInstance,
   type CliIdentity,
 } from "@hoorse/server/daemon-control";
-import { readPersistedConfig, resolveConfigFromPersisted } from "@hoorse/server/configuration";
 import { daemonLaunchCommand } from "@hoorse/server/runtime";
-
-/**
- * An `auto` daemon publishes loopback as its endpoint and also listens on the LAN and Tailscale
- * addresses, which `hoorse daemon status` lists. `start` drops HOORSE_LISTEN, so it passes no env.
- */
-export function describeListening(input: {
-  home: string;
-  listen: string;
-  env: NodeJS.ProcessEnv;
-}): string {
-  try {
-    const persisted = readPersistedConfig(input.home, { defaultsIfMissing: true });
-    const configured = resolveConfigFromPersisted(input.home, persisted, { env: input.env });
-    if (configured.listen.trim().startsWith("auto:"))
-      return `${input.listen} and its LAN and Tailscale addresses`;
-  } catch {
-    // An unreadable config only costs the hint; the daemon already started.
-  }
-  return input.listen;
-}
 
 export async function launchLocalDaemon(options: {
   home: string;
@@ -50,9 +29,7 @@ export async function launchLocalDaemon(options: {
       signal: abort.signal,
       onReady: options.foreground
         ? (instance) =>
-            process.stdout.write(
-              `Listening on ${describeListening({ home: options.home, listen: instance.listen, env: process.env })} (PID ${instance.pid})\n`,
-            )
+            process.stdout.write(`Listening on ${instance.listen} (PID ${instance.pid})\n`)
         : undefined,
     });
   } finally {
