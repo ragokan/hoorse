@@ -60,8 +60,8 @@ Launch and quit are wired from `../index.tsx` (`installLocalDaemon`) and src/app
 On NSH (no Node, no Electron process):
 
 - The login shell prints `printf '%s' MARK; /usr/bin/env -0; printf '%s' MARK`. `env -0` keeps values with newlines
-  whole; the markers, attempts (`-i -l -c`, then `-l -c`; tcsh with argv0 `-tcsh`), timeouts and logs are
-  fixed in `login-shell-env.ts`.
+  whole; the markers, attempts (`-i -l -c`, then `-l -c`; tcsh with argv0 `-tcsh`) and timeouts are fixed in
+  `login-shell-env.ts`. A failed attempt logs one warning.
 - No IPC: the section calls `local-daemon-native.ts` directly, and the status push is a listener set
   (`onLocalDaemonStatus`).
 - Quit: NSH's `Application.on("quitRequest")` takes `before-quit`'s place; `setQuitRequestOptions({ system:

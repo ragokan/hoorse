@@ -16,7 +16,7 @@ import { execFileError } from "./exec";
 import { daemonStartRefusal } from "./listen-guard";
 import { createLocalDaemon, type LocalDaemon, type LocalDaemonStatus } from "./local-daemon";
 import { configureDesktopEditorLauncher } from "../../../app/desktop/editors";
-import { ensureLoginShellEnv, resetLoginShellEnv, runShellWith, type LoginShellEnvDependencies } from "./login-shell-env";
+import { ensureLoginShellEnv, resetLoginShellEnv, type LoginShellEnvDependencies } from "./login-shell-env";
 import { createOwnerStore } from "./owner-store";
 import { readServiceMainPid } from "./service-owner";
 import { resolveUserBinary } from "./user-binary";
@@ -44,8 +44,8 @@ function loginShellDeps(): LoginShellEnvDependencies {
   const { system: sys } = requireSystem();
   return {
     env: processEnv,
-    runShell: runShellWith((file, args, options) => sys.execFile(file, args, options)),
-    userInfo: () => ({ shell: sys.userShell() }),
+    execFile: (file, args, options) => sys.execFile(file, args, options),
+    userShell: () => sys.userShell(),
   };
 }
 
