@@ -1,5 +1,5 @@
 // Dev entry for the Board's item page: the page (or the phone sheet) over the fixture host and the fake Board source (dev/fixture.ts).
-// Storage "@hoorse:dev/board-item" holds JSON { ref, presentation, gh?, fail?, second?, debug? }: ref is an item of the fake source
+// Storage "@hoorse:dev/board-item" holds JSON { ref, presentation, gh?, fail?, second? }: ref is an item of the fake source
 // (default northwind/aurora#691, issue) or one of EXTRA_REFS, presentation "page" (default) or "sheet", gh
 // "missing" | "signed-out", fail a host that fails its reads, second a second session linking #702. The route the page navigates to shows in "board-dev-route"
 // the closes in "board-dev-closed" and the item reads in "board-dev-reads".
@@ -20,8 +20,6 @@ export const BOARD_ITEM_KEY = "@hoorse:dev/board-item";
 interface Config extends BoardFixtureOptions, ItemExtrasOptions {
   ref: string;
   presentation: "page" | "sheet";
-  /** False draws no debug lines (a screenshot). */
-  debug?: boolean;
 }
 
 const core = createFixtureCore({ offlineHost: false });
@@ -57,13 +55,11 @@ function Page() {
           <BoardItemPage hostId="local" itemRef={config().ref} presentation={config().presentation} onClose={() => closed.set(closed() + 1)} />
         </View>
       </If>
-      <If when={config().debug !== false}>
       <View class="absolute bottom-0 left-0">
         <UiText testID="board-dev-route">{routePath(route())}</UiText>
         <UiText testID="board-dev-closed">{`closed ${closed()}`}</UiText>
         <UiText testID="board-dev-reads">{`reads ${reads()}`}</UiText>
       </View>
-      </If>
     </View>
   );
 }
