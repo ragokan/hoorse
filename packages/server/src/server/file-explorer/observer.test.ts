@@ -2,7 +2,7 @@ import { promises as fileSystem } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test, onTestFinished } from "bun:test";
 import { FileObserver, type FileObserverDependencies } from "./observer.js";
 import { createLogger } from "../logger.js";
 
@@ -70,14 +70,9 @@ class ObservationControls implements FileObserverDependencies {
   }
 }
 
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-
 async function workspace() {
   const root = await mkdtemp(path.join(os.tmpdir(), "hoorse-file-observer-"));
-  roots.push(root);
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   await writeFile(path.join(root, "file.txt"), "one", "utf8");
   return root;
 }
@@ -176,7 +171,7 @@ describe("FileObserver", () => {
   test("publishes shared watcher updates in each subscriber's path coordinates", async () => {
     const root = await workspace();
     const aliasParent = await mkdtemp(path.join(os.tmpdir(), "hoorse-file-observer-alias-"));
-    roots.push(aliasParent);
+    onTestFinished(() => rm(aliasParent, { recursive: true, force: true }));
     const aliasRoot = path.join(aliasParent, "workspace-link");
     await symlink(root, aliasRoot, "dir");
     const controls = new ObservationControls();

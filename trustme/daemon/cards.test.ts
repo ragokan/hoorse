@@ -1,15 +1,10 @@
 // The Dashboard's cards on the daemon: each person gets the cards of the agents they see, and an edit reaches the agent's file.
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTrustmeExtension } from "./extension";
 import { rpcOf, startExtension } from "./test-support";
-
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
 
 const card = (id: string, size = "small") => ({
   id,
@@ -22,7 +17,7 @@ const card = (id: string, size = "small") => ({
 
 async function start() {
   const root = await mkdtemp(join(tmpdir(), "trustme-cards-daemon-"));
-  roots.push(root);
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "daemon"), { recursive: true });
   await writeFile(
     join(root, "daemon", "people.json"),

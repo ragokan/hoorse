@@ -1,6 +1,6 @@
 // Settings RPCs on the daemon: Profile (trustme.people.update), Providers (keys set, never read back; free tests),
 // Google (each person's own account, the consent answer on the tunnel host) and Archived agents with their pictures.
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -22,14 +22,9 @@ const NEON_KEY = "fake-neon-key-for-tests";
 const IMAGE_KEY = "fake-image-key-for-tests";
 const NEW_KEY = "fake-new-key-for-tests";
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
-
 async function household() {
   const root = await mkdtemp(join(tmpdir(), "trustme-settings-rpc-"));
-  roots.push(root);
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "daemon"), { recursive: true });
   await mkdir(join(root, "opencode", "config", "opencode"), { recursive: true });
   await writeFile(

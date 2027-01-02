@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import {
   existsSync,
   linkSync,
@@ -24,15 +24,10 @@ import { dayOf } from "../date";
 import { copyNew, renameNew, saveUpload, uploadName, writeNew } from "./store";
 import { createFileTools } from "./tools";
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 /** A Trustme root with one agent, whose settings make Results writable, and a host file beside it. */
 function layout() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "trustme-files-")));
-  roots.push(root);
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const alpha = join(root, "agents", "alpha");
   for (const folder of ["files", "memory", "Results"])
     mkdirSync(join(alpha, folder), { recursive: true });

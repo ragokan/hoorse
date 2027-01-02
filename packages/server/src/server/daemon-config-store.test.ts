@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,13 +7,9 @@ import { allowedOrigins } from "./test-utils/allowed-origins.js";
 import { loadConfig, resolveReloadableConfig } from "./config.js";
 import type { PersistedConfig } from "./persisted-config.js";
 
-const homes: string[] = [];
-afterEach(async () => {
-  for (const home of homes.splice(0)) await rm(home, { recursive: true, force: true });
-});
 async function fixture(persisted: PersistedConfig = {}, env: NodeJS.ProcessEnv = {}) {
   const home = await mkdtemp(path.join(tmpdir(), "hoorse-config-reload-"));
-  homes.push(home);
+  onTestFinished(() => rm(home, { recursive: true, force: true }));
   const file = path.join(home, "config.json");
   await writeFile(file, JSON.stringify(persisted));
   const config = loadConfig(home, { env });

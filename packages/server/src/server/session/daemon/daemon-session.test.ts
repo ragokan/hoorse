@@ -1,7 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test, onTestFinished } from "bun:test";
 import { createLogger } from "../../logger.js";
 import {
   DaemonSession,
@@ -12,17 +12,9 @@ import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import type { DaemonConfigReloadResult } from "../../daemon-config-store.js";
 import { DaemonProblemStore } from "../../problem-log/store.js";
 
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 function makeHome(): string {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "daemon-session-test-")));
-  tempDirs.push(home);
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   return home;
 }
 

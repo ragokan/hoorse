@@ -1,8 +1,8 @@
 // The daemon's Board alerts: a fake plugin read, a fake clock and fake senders. Nothing here reaches Expo or a plugin.
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test, onTestFinished } from "bun:test";
 import { BoardNotificationMessageSchema } from "@hoorse/protocol/messages";
 import { createLogger } from "../logger.js";
 import { PRIVATE_FILE_MODE } from "../private-files.js";
@@ -39,14 +39,9 @@ function mine(entries: Entry[], over: Record<string, unknown> = {}) {
   return { gh: "ok", login: "mira", fetched: START, stale: false, entries, repos: 1, ...over };
 }
 
-const roots: Disposable[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) root[Symbol.dispose]();
-});
-
 function rig(options: { phones?: boolean; file?: string; initial?: unknown } = {}) {
   const home = mkdtempSync(path.join(tmpdir(), "hoorse-board-alerts-"));
-  roots.push(removeAfter(home));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   const file = options.file ?? path.join(home, "board-alerts.json");
   let clock = START;
   let answer: () => unknown = () => options.initial ?? mine([]);
@@ -89,7 +84,7 @@ function rig(options: { phones?: boolean; file?: string; initial?: unknown } = {
       },
     } satisfies BoardAlertsOptions);
   const alerts = make();
-  roots.push({ [Symbol.dispose]: () => void alerts.close() });
+  onTestFinished(() => void alerts.close());
   return {
     alerts,
     make,

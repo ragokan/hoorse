@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import {
   copyFileSync,
   existsSync,
@@ -12,11 +12,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { scripts } from "../package.json";
 
-const roots: string[] = [];
-
 function fixture(commands: (string | undefined)[]) {
   const root = mkdtempSync(path.join(tmpdir(), "run-workspaces-"));
-  roots.push(root);
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const workspaces = commands.map((_, index) => `packages/workspace-${index}`);
   mkdirSync(path.join(root, "scripts"));
   mkdirSync(path.join(root, "bin"));
@@ -66,10 +64,6 @@ function start(
     stderr: "ignore",
   });
 }
-
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
 
 for (const script of ["build", "test"]) {
   test(`root ${script} preserves arguments, status and exported overrides through the priority launcher`, async () => {

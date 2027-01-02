@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test, onTestFinished } from "bun:test";
 import { createLogger, type Logger } from "../../logger.js";
 import { decodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/binary-frames/index";
 import { FilesSession, type FilesSessionHost } from "./files-session.js";
@@ -27,17 +27,9 @@ import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { Session } from "../../session.js";
 import { DaemonConfigStore } from "../../daemon-config-store.js";
 
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 function makeDir(prefix: string): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-  tempDirs.push(dir);
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
 

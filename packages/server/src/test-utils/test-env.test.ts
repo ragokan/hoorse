@@ -1,18 +1,13 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const serverRoot = path.resolve(import.meta.dir, "../..");
-const scratch: string[] = [];
-
-afterEach(() => {
-  for (const directory of scratch.splice(0)) rmSync(directory, { recursive: true, force: true });
-});
 
 function scratchDirectory(prefix: string): string {
   const directory = mkdtempSync(path.join(tmpdir(), prefix));
-  scratch.push(directory);
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
 

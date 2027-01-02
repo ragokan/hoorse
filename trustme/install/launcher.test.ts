@@ -1,6 +1,6 @@
 // Trustme's copy of oc-plugin's compiled Claude launcher (launcher.ts), against this checkout's oc-plugin: its stamp is
 // the one the instance's plugin would want. The launchers and the Bun that builds one are small shell fakes.
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -20,11 +20,6 @@ import { installLauncher, launcherPath, type LauncherOptions } from "./launcher"
 const ocPlugin = join(import.meta.dir, "../../packages/oc-plugin");
 const wanted = launcherStamp(join(ocPlugin, "src/accounts/claude"));
 const builtName = `claude-launcher-${process.platform}-${process.arch}`;
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 /** A launcher that answers `stamp` when asked, as a compiled one does. */
 function fakeLauncher(path: string, stamp: string): void {
   mkdirSync(dirname(path), { recursive: true });
@@ -35,7 +30,7 @@ function fakeLauncher(path: string, stamp: string): void {
 function host(): LauncherOptions & { root: string } {
   // Real path: the fake Bun records its working folder as the shell sees it.
   const root = realpathSync(mkdtempSync(join(tmpdir(), "trustme-launcher-")));
-  roots.push(root);
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "checkout"));
   return {
     root,

@@ -1,14 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitFor } from "../../../../test-utils/bun.js";
 import { gitErrorText, refusedRootReason, runGit, type GitResult } from "./run.js";
-
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
 
 /** Bun reads $HOME once at start, so the guard is exercised in a process that starts with a fake one. */
 const PROBE = `
@@ -30,7 +25,7 @@ async function git(cwd: string, args: string[]) {
 
 test("a repository rooted at the home folder or above it is refused, one inside it is not", async () => {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "hoorse-git-home-")));
-  roots.push(parent);
+  onTestFinished(() => rm(parent, { recursive: true, force: true }));
   const home = join(parent, "home");
   const project = join(home, "project");
   await mkdir(project, { recursive: true });
@@ -128,7 +123,7 @@ const ISOLATED = {
 /** A temporary repository with one hook. */
 async function repoWithHook(name: string, script: string): Promise<string> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "hoorse-git-run-")));
-  roots.push(root);
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   await git(root, ["init", "-q"]);
   await writeFile(join(root, ".git", "hooks", name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
   return root;

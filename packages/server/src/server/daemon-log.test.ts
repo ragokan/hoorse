@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test, onTestFinished } from "bun:test";
 import {
   appendDaemonLogRecord,
   createDurableLog,
@@ -10,14 +10,9 @@ import {
   resolveDaemonLogFile,
 } from "./daemon-log.js";
 
-const homes: string[] = [];
-afterEach(async () => {
-  for (const home of homes.splice(0)) await rm(home, { recursive: true, force: true });
-});
-
 async function makeHome(): Promise<string> {
   const home = await mkdtemp(path.join(tmpdir(), "daemon-log-"));
-  homes.push(home);
+  onTestFinished(() => rm(home, { recursive: true, force: true }));
   return home;
 }
 

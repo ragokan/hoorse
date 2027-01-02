@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLogger } from "../logger.js";
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test, onTestFinished } from "bun:test";
 
 import { createPushNotifications } from "./index.js";
 import { PushService } from "./push-service.js";
@@ -56,12 +56,6 @@ const THROTTLED_TICKET: Ticket = {
 };
 
 const PAYLOAD = { title: "Agent finished", body: "Done" };
-
-const stops: Array<() => void> = [];
-
-afterEach(() => {
-  for (const stop of stops.splice(0)) stop();
-});
 
 function tokenFor(project: string, n: number): string {
   return `ExponentPushToken[${project}-${n}]`;
@@ -121,7 +115,7 @@ function startFakeExpo(reply: (messages: ExpoMessage[]) => ExpoReply): FakeExpo 
       return Response.json(result.body, { status: result.status });
     },
   });
-  stops.push(() => void server.stop(true));
+  onTestFinished(() => void server.stop(true));
   return {
     baseUrl: `http://127.0.0.1:${server.port}`,
     requests,
@@ -308,7 +302,7 @@ describe("push notifications through Expo", () => {
         return Response.json({ data: [OK_TICKET] });
       },
     });
-    stops.push(() => {
+    onTestFinished(() => {
       blocked.resolve(new Response(null, { status: 503 }));
       void server.stop(true);
     });
