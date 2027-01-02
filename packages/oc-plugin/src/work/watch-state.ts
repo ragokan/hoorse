@@ -127,8 +127,6 @@ function snapshotOf(value: unknown): WatchSnapshot | null {
     failed: names(value.failed),
     review,
     status: text(value.status, 60),
-    comments: count(value.comments),
-    lastCommentBy: text(value.lastCommentBy, 100),
     passed: count(value.passed),
     total: count(value.total),
     ...(text(value.head) ? { head: text(value.head)! } : {}),

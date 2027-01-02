@@ -8,18 +8,16 @@ import {
   readingToSnapshot,
   stillTrue,
   type WatchChanges,
-  type WatchSnapshot,
 } from "./watch-diff";
-import { snap as baseSnap } from "./watch-fixtures";
+import { snap as baseSnap, type SnapInput } from "./watch-fixtures";
 
 const ALL: WatchEvent[] = ["checks", "review", "comment", "merge", "close"];
 
-const snap = (over: Partial<WatchSnapshot> = {}) =>
-  baseSnap({ comments: 2, lastCommentBy: "alice", ...over });
+const snap = (over: SnapInput = {}) => baseSnap({ comments: 2, lastCommentBy: "alice", ...over });
 
 function diff(
-  prev: Partial<WatchSnapshot> | null,
-  next: Partial<WatchSnapshot>,
+  prev: SnapInput | null,
+  next: SnapInput,
   events: WatchEvent[] = ALL,
   viewer: string | null = "ragokan",
   since?: number,
@@ -27,9 +25,7 @@ function diff(
   return diffSnapshots(prev === null ? null : snap(prev), snap(next), events, viewer, since);
 }
 
-function reading(
-  over: { kind?: LinkKind; state?: Partial<LinkState>; comments?: number; by?: string | null } = {},
-) {
+function reading(over: { kind?: LinkKind; state?: Partial<LinkState> } = {}) {
   return {
     kind: over.kind ?? "pr",
     state: {
@@ -40,8 +36,6 @@ function reading(
       state: "open",
       ...over.state,
     } satisfies LinkState,
-    comments: over.comments ?? 0,
-    lastCommentBy: over.by ?? null,
   };
 }
 
@@ -54,8 +48,6 @@ test("a reading maps to a snapshot: draft is open, failed names are kept, issues
           checks: { passed: 7, total: 9, state: "fail", failed: ["Build", "Lint"] },
           review: "changes",
         },
-        comments: 4,
-        by: "alice",
       }),
     ),
   ).toEqual({
@@ -64,8 +56,6 @@ test("a reading maps to a snapshot: draft is open, failed names are kept, issues
     failed: ["Build", "Lint"],
     review: "changes",
     status: null,
-    comments: 4,
-    lastCommentBy: "alice",
     passed: 7,
     total: 9,
     pending: 2,
@@ -114,8 +104,6 @@ test("a reading maps to a snapshot: draft is open, failed names are kept, issues
       }),
     ).failed,
   ).toEqual(["a", "b", "c"]);
-  expect(readingToSnapshot(reading({ comments: -3 })).comments).toBe(0);
-  expect(readingToSnapshot(reading({ comments: Number.NaN })).comments).toBe(0);
 });
 
 test("the first reading is a baseline: nothing is reported for what already was", () => {

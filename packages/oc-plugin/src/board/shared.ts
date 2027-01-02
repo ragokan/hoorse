@@ -75,7 +75,7 @@ export interface BoardPrRef {
   checks?: ChecksSummary;
   review?: ReviewState;
   author?: string;
-  /** What an issue's card and Table rows show of it (newer plugins). */ title?: string;
+  /** What an issue's card and Table rows show of it. */ title?: string;
   added?: number;
   removed?: number;
 }
@@ -278,7 +278,7 @@ export const DEFAULT_BOARD_SOURCES: BoardSources = {
 export interface BoardSourcesResponse extends BoardSources {
   /**
    * The GitHub owners (users or organizations) the host limits the Board to, lower-cased, from its settings file. Only
-   * their items are read: `boardOwnerAllowed`. Absent when none are set, and from an older plugin.
+   * their items are read: `boardOwnerAllowed`. Absent when none are set.
    */
   owners?: string[];
   /**

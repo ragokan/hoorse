@@ -244,23 +244,6 @@ test("OpenCode Go comes before OpenDesign, keeps its figures through a failed re
   stop();
 });
 
-test("a source this version does not draw, such as the Azure costs an older plugin still answers, is left out", async () => {
-  const retired: RetiredSource = {
-    id: "azure",
-    label: "Azure",
-    unit: "usd",
-    windows: [{ label: "1d", value: 10.2 }],
-  };
-  const fake = fakeContext([async () => ({ sources: [SOURCES[0], retired] })]);
-  const stop = registerUsageSidebar(fake.context, dom);
-  await Bun.sleep(0);
-  expect(fake.store.sources.map((source) => source.id)).toEqual(["claude"]);
-  expect(mount(fake.claims[1])!().map(lines)).toEqual([
-    ["Usage", "Claude 5h %29 / 7d [warning:%80]"],
-  ]);
-  stop();
-});
-
 test("polls each minute, keeps the last figures when the server does not answer, and stops", async () => {
   const fake = fakeContext([
     async () => ({ sources: SOURCES }),

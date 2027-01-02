@@ -3,7 +3,7 @@
 // package and the app all import one copy (`hoorse-oc-plugin/work`, re-exported as
 // `@hoorse/protocol/work`). Contract: ~/.local/state/hoorse/work-card/INTERFACES.md
 
-/** The session metadata key that holds the record. Separate from `opencode-improved` so an older plugin keeps it. */
+/** The session metadata key that holds the record. */
 export const WORK_KEY = "opencode-improved.work";
 
 export const WORK_LIMITS = {
@@ -106,10 +106,7 @@ export interface WorkRecord {
   rev: number;
   links: WorkLink[];
   needs: WorkNeed[];
-  /**
-   * The newest WORK_LIMITS.resolved needs that were resolved, oldest first. Absent until one is, and
-   * from a plugin that predates it: an older reader ignores it, and a record an older plugin rewrites drops it.
-   */
+  /** The newest WORK_LIMITS.resolved needs that were resolved, oldest first. Absent until one is. */
   resolved?: WorkResolved[];
 }
 
@@ -224,7 +221,7 @@ export interface ChecksSummary {
   state: ChecksState;
   /** Names of failed checks, at most 3. */
   failed?: string[];
-  /** How many checks failed (the names above are capped at 3); absent from an older plugin. */
+  /** How many checks failed (the names above are capped at 3); absent when none did. */
   failing?: number;
 }
 
@@ -296,7 +293,7 @@ export interface LinkedWorktree {
   /**
    * The rest of a full row, for the worktrees with work of a checkout nested in a work tree (the first 8):
    * commits behind its upstream, the uncommitted lines, and the branch's pull request (null when it has none or is
-   * detached, absent when unknown). Absent from the other worktrees and from an older plugin.
+   * detached, absent when unknown). Absent from the other worktrees.
    */
   behind?: number;
   added?: number;
@@ -312,7 +309,7 @@ export interface OtherCheckout {
   name: string;
   rel: string;
   branch: string | null;
-  /** Linked worktrees folded into this repository. Absent from an older plugin and when there are none. */
+  /** Linked worktrees folded into this repository. Absent when there are none. */
   worktrees?: number;
 }
 
@@ -335,8 +332,7 @@ export interface CheckoutState {
   /**
    * The branch's total change since its merge base with the default branch (commits, uncommitted
    * and untracked lines): the number the composer's diff pill shows. Absent when it equals the
-   * uncommitted lines (no commits since the base), is empty, or the base is unknown, and from an
-   * older plugin.
+   * uncommitted lines (no commits since the base), is empty, or the base is unknown.
    */
   total?: LineTotal;
   /**
@@ -348,7 +344,7 @@ export interface CheckoutState {
   remote?: string;
   /**
    * The repository's other worktrees (linked worktrees folded into it, or, for the session's own
-   * worktree, its main working tree and siblings): how many. Absent from an older plugin and when there are none.
+   * worktree, its main working tree and siblings): how many. Absent when there are none.
    */
   worktrees?: number;
   /** Up to WORKTREE_LIST_MAX of them: the ones with uncommitted files or unpushed commits first, then the most recently used. */

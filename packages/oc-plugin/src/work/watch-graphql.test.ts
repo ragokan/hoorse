@@ -39,7 +39,7 @@ test("the query reads the viewer and every number of one repository in one docum
   ).toBe(true);
   expect(query).toContain("nameWithOwner");
   const comments =
-    "comments(last: 10, orderBy: {field: UPDATED_AT, direction: ASC}) { totalCount nodes { id author { login } createdAt updatedAt lastEditedAt } }";
+    "comments(last: 10, orderBy: {field: UPDATED_AT, direction: ASC}) { nodes { id author { login } createdAt updatedAt lastEditedAt } }";
   const reviews = "reviews(last: 20) { nodes { id author { login } state submittedAt } }";
   // The link fields graphql.ts reads, then the comments on both kinds, in every alias.
   for (const [alias, number] of [
@@ -103,8 +103,6 @@ test("a recorded pull request reads as a snapshot with its comments and failed c
         failed: ["Build", "Lint"],
         review: "changes",
         status: null,
-        comments: 3,
-        lastCommentBy: "alice",
         passed: 1,
         total: 3,
         pending: 0,
@@ -114,6 +112,9 @@ test("a recorded pull request reads as a snapshot with its comments and failed c
       },
     },
   ]);
+  expect(parsed?.readings[0]?.snapshot.thread?.map((note) => note.by)).toEqual(
+    Array(3).fill("alice"),
+  );
 });
 
 test("pending checks, a merged pull request, a draft and a closed issue", () => {
@@ -153,13 +154,12 @@ test("pending checks, a merged pull request, a draft and a closed issue", () => 
     failed: [],
     review: null,
     status: null,
-    comments: 2,
-    lastCommentBy: "bob",
     thread: expect.any(Array),
     passed: 0,
     total: 0,
   });
-  expect(by(5)?.snapshot).toMatchObject({ comments: 0, lastCommentBy: null });
+  expect(by(4)?.snapshot.thread?.map((note) => note.by)).toEqual(["alice", "bob"]);
+  expect(by(5)?.snapshot.thread).toEqual([]);
 });
 
 test("a deleted account's comment has no author, and a null alias has no reading", () => {
@@ -169,7 +169,8 @@ test("a deleted account's comment has no author, and a null alias has no reading
   ]);
   const parsed = parseWatchResponse(body, { repo: "Acme/Widget", numbers: [7, 8] });
   expect(parsed?.readings).toHaveLength(1);
-  expect(parsed?.readings[0]?.snapshot).toMatchObject({ comments: 4, lastCommentBy: null });
+  const authors = parsed?.readings[0]?.snapshot.thread?.map((note) => note.by);
+  expect(authors).toEqual(["alice", "alice", "alice", null]);
 });
 
 test("an answer without a repository, or without a viewer, is read as far as it goes", () => {
@@ -219,7 +220,7 @@ test("one gh call reads a repository, and a second repository is a second call",
     "acme/widget#2",
     "other/thing#9",
   ]);
-  expect(read.readings.get(refKey("acme/widget#2"))?.snapshot.comments).toBe(1);
+  expect(read.readings.get(refKey("acme/widget#2"))?.snapshot.thread).toHaveLength(1);
   expect(await readWatched([])).toEqual({
     readings: new Map(),
     missing: new Set(),

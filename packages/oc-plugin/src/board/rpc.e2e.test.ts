@@ -375,7 +375,7 @@ test("v2's methods and inputs pass the schemas: avatars answer their shell and r
     type: "board.policy",
     data: { code: "invalid_input" },
   });
-  // A filter is a valid input (slice F answers it); an older app's input still reads.
+  // A filter is a valid input (slice F answers it).
   const filtered = await call<BoardProjectResponse>("board.project", {
     project: "acme-co/projects/1",
     filter: { text: "checkout", labels: ["bug"], assignees: ["@none"] },
