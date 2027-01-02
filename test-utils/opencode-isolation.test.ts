@@ -8,25 +8,23 @@ import { openCodeEnvironment, startOpenCode } from "./opencode.js";
 import { startFakeModel } from "./opencode-model.js";
 import { OC_PLUGIN_ROOT } from "./opencode-plugin.js";
 import { waitFor } from "./bun.js";
+import { removeAfter } from "./remove-after.js";
 
 test("isolated Git ignores global credential helpers without invoking them", async () => {
   const root = await mkdtemp(join(tmpdir(), "opencode-git-config-"));
-  try {
-    await writeFile(
-      join(root, ".gitconfig"),
-      "[credential]\n\thelper = harness-sentinel-never-invoke\n",
-    );
-    const git = Bun.spawn(["git", "config", "--get-all", "credential.helper"], {
-      env: openCodeEnvironment(root),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [code, output] = await Promise.all([git.exited, new Response(git.stdout).text()]);
-    expect(output).toBe("");
-    expect(code).toBe(1);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  await writeFile(
+    join(root, ".gitconfig"),
+    "[credential]\n\thelper = harness-sentinel-never-invoke\n",
+  );
+  const git = Bun.spawn(["git", "config", "--get-all", "credential.helper"], {
+    env: openCodeEnvironment(root),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [code, output] = await Promise.all([git.exited, new Response(git.stdout).text()]);
+  expect(output).toBe("");
+  expect(code).toBe(1);
 });
 
 test.each(["cc-proxy", "oci"])(

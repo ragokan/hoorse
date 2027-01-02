@@ -51,7 +51,7 @@ test("isolated service replacements also exit after their caller crashes", async
 
 test("bridge CLI timeout rejects after joining the guardian instead of resolving on close", async () => {
   const { isolatedOpenCode } = await import("../packages/server/src/opencode/test-utils/isolated");
-  const fixture = await isolatedOpenCode();
+  await using fixture = await isolatedOpenCode();
   const nativeTimeout = globalThis.setTimeout;
   let expired = false;
   // Exercise the actual run()/native guardian path without waiting twenty seconds.
@@ -67,16 +67,11 @@ test("bridge CLI timeout rejects after joining the guardian instead of resolving
       return Reflect.apply(target, self, [expire, 0]);
     },
   });
-  const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(accelerated);
-  try {
-    await expect(fixture.run(["serve", "--hostname", "127.0.0.1", "--port", "0"])).rejects.toThrow(
-      "Isolated OpenCode CLI timed out",
-    );
-    expect(expired).toBe(true);
-  } finally {
-    timer.mockRestore();
-    await fixture.close();
-  }
+  using _timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(accelerated);
+  await expect(fixture.run(["serve", "--hostname", "127.0.0.1", "--port", "0"])).rejects.toThrow(
+    "Isolated OpenCode CLI timed out",
+  );
+  expect(expired).toBe(true);
 }, 30_000);
 
 for (const mode of ["restart", "cli"] as const)

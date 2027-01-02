@@ -87,16 +87,15 @@ test("waitFor caps the retry interval at the deadline and reports the last failu
 }, 15_000);
 
 test("waitFor allows Worker messages to arrive between retries", async () => {
-  const worker = new Worker("require('node:worker_threads').parentPort.postMessage('ready')", {
-    eval: true,
-  });
+  await using worker = new Worker(
+    "require('node:worker_threads').parentPort.postMessage('ready')",
+    {
+      eval: true,
+    },
+  );
   let message: unknown;
   worker.on("message", (value) => {
     message = value;
   });
-  try {
-    await waitFor(() => expect(message).toBe("ready"));
-  } finally {
-    await worker.terminate();
-  }
+  await waitFor(() => expect(message).toBe("ready"));
 });
