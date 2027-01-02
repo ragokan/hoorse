@@ -74,7 +74,7 @@ work lands. It is a second app beside Hoorse:
 | URL scheme                 | `hoorse`                               | `hoorse-beta`                                                              |
 | CLI and daemon home        | `hoorse`, `~/.hoorse`                  | `hoorse-beta`, `~/.hoorse-beta`                                            |
 | Daemon port                | `3737`                                 | `3738`, on `127.0.0.1` only                                                |
-| Version, build             | the release (0.1.14: `101140999`)      | the release's version, `1011400NN` (beta 1 of 0.1.14: `101140001`)         |
+| Version, build             | the release (0.1.15: `101150999`)      | the release's version, `1011500NN` (beta 1 of 0.1.15: `101150001`)         |
 
 A release's build ends in 999. A rebuild of the same version counts up from there (0.1.7 went to `101071000`), because Android
 and the install kits replace an app only with a higher build.
@@ -168,7 +168,7 @@ Packaging, from `packages/app`:
 - **iOS:** `scripts/package-mobile.sh ios-device --trustme [--beta-build N] [--no-sign]` writes
   `artifacts/mobile/package/ios-device-trustme/`; `--install` is refused and the script never installs on the iPad. The
   simulator build is `ios-simulator --trustme`. Build iOS in CI like Hoorse and do not unlock the iPad for an install.
-- `--trustme --beta-build N` puts Trustme on the beta train (the beta train's version, `0.1.14`, beta `N`, build `1011400NN`). `--beta`
+- `--trustme --beta-build N` puts Trustme on the beta train (the beta train's version, `0.1.15`, beta `N`, build `1011500NN`). `--beta`
   and `--trustme` are mutually exclusive, and `all --trustme` builds the simulator app and the Android APK.
 
 The web shell is the Trustme build of the app served same-origin by the Trustme daemon behind Access. Build the static

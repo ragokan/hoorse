@@ -1,6 +1,6 @@
 {
   "name": "@hoorse/cli",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "private": true,
   "description": "Hoorse CLI - control your AI coding agents from the command line",
   "license": "Apache-2.0",
@@ -18,9 +18,9 @@
     "test:unit": "bun test --isolate ./src"
   },
   "dependencies": {
-    "@hoorse/client": "0.1.14",
-    "@hoorse/protocol": "0.1.14",
-    "@hoorse/server": "0.1.14",
+    "@hoorse/client": "0.1.15",
+    "@hoorse/protocol": "0.1.15",
+    "@hoorse/server": "0.1.15",
     "commander": "^15.1.0"
   }
 }

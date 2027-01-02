@@ -2,7 +2,7 @@
 
 What each version changed, newest first.
 
-## 0.1.15 (not released)
+## 0.1.15 (2027-01-02)
 
 - **Update everything together:** the app and a computer connect only when both run the same version of Hoorse. If they differ, the app says which one to update.
 - **Finished subagents stay listed** until you or an agent archives them. They are no longer archived after ten idle minutes.

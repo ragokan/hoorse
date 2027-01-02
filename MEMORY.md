@@ -193,6 +193,8 @@ files. Trial-merge, verify the combined tree, then land.
   zsh reads `$S:r…` as the `:r` modifier, so `git push origin $S:refs/heads/main` pushes nothing. In scripts use `/bin/ls`:
   a shell alias has hidden output before. macOS's system Python lacks `tomllib`; use a Homebrew
   Python when needed.
+- NSH's `Command` keeps Escape from the `Dialog` around it: close the dialog from `onCancel`.
+- A headless web frame is the desktop idiom even at phone width. Use a simulator for iPhone pictures.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
 
 ## Devices
@@ -243,6 +245,10 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - Trustme Android install-over must compare the installed APK's signing certificate first (never uninstall on
   mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
   by the script.
+- `bun run t` and `bun run typecheck` skip Trustme's tests, and the gate's harness job is the only one that runs them. Run
+  `bun test --isolate ./trustme/<file>` and `bun check -i -p tsconfig.harness.json` after a change there.
+- The web build is split, so a module's top level can run before NSH has the app's information: read `appInfo()` when you need it, never into a
+  constant (2027-01-02: the web shell sent an empty version and its daemon refused it).
 - Trustme never says Hoorse: a text a Trustme build can show takes `APP_NAME` (`core/native/app-channel.ts`), and
   `scripts/check-release-bundle.mjs` fails a Trustme bundle with the word (`scripts/trustme-words.mjs` lists the strings
   no Trustme screen shows). Tests resolve `#trustme` to off.ts, so only the built bundle can check this.
