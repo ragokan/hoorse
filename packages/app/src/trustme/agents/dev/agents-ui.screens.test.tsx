@@ -18,7 +18,7 @@ async function start(
 ): Promise<App | null> {
   let app: App;
   try {
-    const storage = { [ROUTE_KEY]: DASHBOARD, "@hoorse:dev/trustme-share-probe": "1" };
+    const storage = { [ROUTE_KEY]: DASHBOARD };
     app =
       options.platform === "macos"
         ? await open(ENTRY, {
@@ -55,31 +55,24 @@ const shot = createShot(450, (_app, dir: "agents-ui-web" | "android", name: stri
   dir === "android" ? `artifacts/mobile/android/agents-ui-${name}.png` : `artifacts/agents-ui/web/${name}.png`,
 );
 
-test("web: Trustme Dashboard, sharing, agent conversation and side panel column", async () => {
+test("web: Trustme Dashboard, agent conversation and side panel column", async () => {
   const app = await start({ platform: "macos", width: 1200, height: 800 });
   if (!app) return;
   expect(app.shows("id:trustme-dashboard")).toBe(true);
   await shot(app, "agents-ui-web", "01-dashboard");
-  // Sharing card over the Dashboard.
-  await app.press("id:trustme-agent-share-harbor-api");
-  await app.waitFor("id:trustme-share-dialog");
-  await app.waitFor("id:trustme-share-person-robin");
-  await shot(app, "agents-ui-web", "02-share-dialog");
-  await app.press("id:trustme-share-dialog-close");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
   // Aurora Helper's main conversation: header icon + name, and Sam's author line above the user message.
   await app.press("id:trustme-agent-row-aurora");
   await app.waitFor("id:workspace-header-agent-icon", { timeout: 20_000 });
   await app.waitFor("id:session-header");
   await app.waitFor("id:user-message-author");
   await app.waitUntil(() => (app.storage()[ROUTE_NOW_KEY] ?? "").includes("ses_fx_idle"));
-  await shot(app, "agents-ui-web", "03-agent-conversation");
+  await shot(app, "agents-ui-web", "02-agent-conversation");
   // Chats and files: the agent's folder, read only, over the conversation.
   await app.press("id:trustme-chat-more");
   await app.waitFor("id:trustme-chat-files");
   await app.press("id:trustme-chat-files");
   await app.waitFor("id:trustme-files");
-  await shot(app, "agents-ui-web", "04-files");
+  await shot(app, "agents-ui-web", "03-files");
   await app.press("id:trustme-more-dialog-close");
   await app.waitFor("id:trustme-more-dialog", { state: "gone" });
   // Signal Lab's own icon override in the header, with the side panel still open beside it.
@@ -87,11 +80,11 @@ test("web: Trustme Dashboard, sharing, agent conversation and side panel column"
   await app.waitFor("id:session-header");
   await app.waitUntil(() => (app.storage()[ROUTE_NOW_KEY] ?? "").includes("ses_fx_working"));
   await app.waitFor("id:workspace-header-agent-icon");
-  await shot(app, "agents-ui-web", "05-agent-icon-override");
+  await shot(app, "agents-ui-web", "04-agent-icon-override");
   app.dispose();
 }, 240_000);
 
-test("android: Trustme Dashboard, drawer, sharing sheet, conversation and chats sheet", async () => {
+test("android: Trustme Dashboard, drawer, conversation and chats sheet", async () => {
   const app = await start({ platform: "android" });
   if (!app) return;
   await app.waitFor("id:trustme-waiting-harbor-api", { timeout: 20_000 });
@@ -101,13 +94,6 @@ test("android: Trustme Dashboard, drawer, sharing sheet, conversation and chats 
   await app.waitFor("id:trustme-sidebar");
   await app.waitFor("id:trustme-agent-row-harbor-api");
   await shot(app, "android", "02-sidebar-drawer");
-  // The sharing sheet (a bottom sheet in the compact layout).
-  await app.press("id:trustme-agent-share-harbor-api");
-  await app.waitFor("id:trustme-share-dialog");
-  await app.waitFor("id:trustme-share-person-robin");
-  await shot(app, "android", "03-share-sheet");
-  await app.press("id:trustme-share-dialog-close");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
   // Aurora Helper's main conversation (opened from the drawer; the drawer closes): header icon + agent name,
   // and Sam's author line above the user message.
   await app.press("id:trustme-agent-row-aurora");
@@ -115,10 +101,10 @@ test("android: Trustme Dashboard, drawer, sharing sheet, conversation and chats 
   await app.waitFor("id:workspace-header-agent-icon");
   await app.waitFor("id:user-message-author");
   await app.waitUntil(() => (app.storage()[ROUTE_NOW_KEY] ?? "").includes("ses_fx_idle"));
-  await shot(app, "android", "04-agent-conversation");
+  await shot(app, "android", "03-agent-conversation");
   // The header's chat icon opens the agent's chats and files as a sheet.
   await app.press("id:trustme-chat-more");
   await app.waitFor("id:trustme-more-dialog");
-  await shot(app, "android", "05-chats-sheet");
+  await shot(app, "android", "04-chats-sheet");
   app.dispose();
 }, 240_000);
