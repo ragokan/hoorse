@@ -20,8 +20,7 @@ export interface Sharing<F, O> {
 /**
  * `const shared = sharedPool(sharing)` once at the top of a test file; then, in a case,
  *
- *     const service = await shared(options);          // starts on first use, reset on every use
- *     try { ... } finally { await shared.release(service); }
+ *     await using service = await shared(options); // starts on first use, reset on every use
  *
  * Fixtures are keyed by their options, so cases with other options get their own boot, closed
  * after the file. A case that needs a boot of its own (restart, startup, config load, logs, a
@@ -37,7 +36,7 @@ export function sharedPool<F extends object, O>(sharing: Sharing<F, O>) {
     for (const result of started)
       if (result.status === "fulfilled") await sharing.close(result.value);
   });
-  async function shared(options?: O): Promise<F> {
+  async function shared(options?: O): Promise<F & AsyncDisposable> {
     const key = sharing.key ? sharing.key(options) : JSON.stringify(options ?? null);
     let started = pool.get(key);
     let fixture = started && (await started.catch(() => undefined));
@@ -49,10 +48,13 @@ export function sharedPool<F extends object, O>(sharing: Sharing<F, O>) {
     }
     handedOut.add(fixture);
     await sharing.reset(fixture);
-    return fixture;
+    return leased(fixture);
   }
+  /** The fixture as a case holds it: leaving an `await using` scope releases it. */
+  const leased = (fixture: F) =>
+    Object.assign(fixture, { [Symbol.asyncDispose]: () => shared.release(fixture) });
   /** A boot of its own, for a case that cannot share; `release` closes it. */
-  shared.fresh = (options?: O) => sharing.start(options);
+  shared.fresh = async (options?: O) => leased(await sharing.start(options));
   /** The end of a case: stop what it left running (shared), or close the service (fresh). */
   shared.release = async (fixture: F) => {
     if (!handedOut.has(fixture)) await sharing.close(fixture);

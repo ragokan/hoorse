@@ -30,6 +30,9 @@ export async function copyPlugin() {
   return {
     directory,
     stop: () => rm(root, { recursive: true, force: true }),
+    [Symbol.asyncDispose]() {
+      return this.stop();
+    },
   };
 }
 

@@ -257,6 +257,9 @@ export async function startIsolated(options: IsolatedOptions = {}) {
         await rm(root, { recursive: true, force: true });
       }
     },
+    [Symbol.asyncDispose]() {
+      return this.cleanup();
+    },
   };
 }
 

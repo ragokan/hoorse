@@ -111,7 +111,7 @@ async function refuseManagedConfig(options: OpenCodeOptions): Promise<void> {
   }
 }
 
-export interface OpenCodeService {
+export interface OpenCodeService extends AsyncDisposable {
   binary: string;
   url: string;
   password: string;
@@ -399,6 +399,10 @@ async function startOpenCodeAttempt(options: OpenCodeOptions): Promise<OpenCodeS
           stop() {
             stopped ??= owner.stop().finally(() => rm(root, { recursive: true, force: true }));
             return stopped;
+          },
+          // `this`, so a fixture that spreads the service and overrides stop() disposes through its own.
+          [Symbol.asyncDispose](this: OpenCodeService) {
+            return this.stop();
           },
         };
       }

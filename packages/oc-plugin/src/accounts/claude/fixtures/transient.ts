@@ -37,6 +37,10 @@ export async function startTransientRecovery() {
           await model.stop();
         }
       },
+      // Replaces the spread service's, which leaves the model running.
+      [Symbol.asyncDispose]() {
+        return this.close();
+      },
     };
   } catch (error) {
     original.resolve();

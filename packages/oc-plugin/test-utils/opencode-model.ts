@@ -237,6 +237,9 @@ export function startFakeModel(options: FakeModelOptions) {
       for (const gate of gates.values()) gate.resolve();
       await server.stop(true);
     },
+    [Symbol.asyncDispose]() {
+      return this.stop();
+    },
   };
 }
 

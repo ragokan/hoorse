@@ -411,6 +411,9 @@ os.execv(real,[real,*sys.argv[1:]])
         await rm(root, { recursive: true, force: true });
       }
     },
+    [Symbol.asyncDispose]() {
+      return this.close();
+    },
   };
 }
 

@@ -6,8 +6,7 @@ import { startService, type FixtureOptions } from "./fixture-service.js";
  * gets its own fake model, scripts and counts, and a Location (directory) of its own.
  *
  *     const shared = sharedServices(); // top level, once per file
- *     const service = await shared({ subagentDepth: 1 }); // in a case, for startService
- *     try { ... } finally { await shared.release(service); }
+ *     await using service = await shared({ subagentDepth: 1 }); // in a case, for startService
  *
  * A case that restarts, reads the logs, holds a gate or checks startup uses `shared.fresh`.
  */
