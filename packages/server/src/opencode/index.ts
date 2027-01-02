@@ -128,7 +128,7 @@ export class OpenCodeBridge {
   private readonly automationFolders = new Map<string, string>();
   private indexing: (() => void) | undefined;
   private lastWarm = Number.NEGATIVE_INFINITY;
-  // The limits reads (by cache key) whose last answer was 503, so the daemon says so once per change.
+  // The usage reads (by cache key) in an outage, so the daemon says so once per change.
   private readonly limitsUnavailable = new Set<string>();
   constructor(private readonly options: OpenCodeBridgeOptions = {}) {
     this.connection = new OpenCodeConnection(options);
@@ -205,12 +205,19 @@ export class OpenCodeBridge {
         key,
         async () => {
           const { payload } = await this.forward(permissions, input, undefined, clientId, scope);
-          // The plugin answers 200 when the OpenDesign account API failed, marked `failed`.
-          const output = field(field(payload.body, "data"), "output");
-          if (payload.status === 200 && field(output, "failed") !== true) {
-            if (this.limitsUnavailable.delete(key))
+          // The plugin answers 200 when the OpenDesign account API failed, with why in `failed`.
+          const failed = field(field(field(payload.body, "data"), "output"), "failed");
+          if (payload.status === 200 && failed === undefined) {
+            if (this.limitsUnavailable.delete(key) && route === OPENCODE_GO)
               this.say("OpenCode usage limits are available again");
             return payload;
+          }
+          if (typeof failed === "string" && !this.limitsUnavailable.has(key)) {
+            this.limitsUnavailable.add(key);
+            this.options.logger?.warn(
+              { module: "opencode" },
+              `opendesign quota read failed (${failed})`,
+            );
           }
           if (route === OPENCODE_GO && payload.status === 503 && !this.limitsUnavailable.has(key)) {
             this.limitsUnavailable.add(key);

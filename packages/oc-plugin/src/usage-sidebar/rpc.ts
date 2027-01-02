@@ -27,7 +27,7 @@ export const usageSidebarMethods = {
   /** The OpenDesign card's reading (`readOpenDesignCard`); quota is null without an account. */
   "opendesign.usage.get": {
     input: { type: "object", additionalProperties: false },
-    output: answer<{ quota: OpenDesignQuota | null; failed?: true }>(),
+    output: answer<{ quota: OpenDesignQuota | null; failed?: string }>(),
   },
 } as const;
 

@@ -1,6 +1,5 @@
 import type { Plugin } from "@opencode/plugin";
 import { poolUsed } from "cc-proxy/control";
-import { Effect } from "effect";
 import type { RpcContribution } from "../index";
 import { area } from "../runtime/rpc";
 import { resolvePool } from "../accounts/claude/proxy-rpc";
@@ -78,7 +77,7 @@ export function createUsageSidebarRpc(
       return { quota: await readers.openKodo.get() };
     },
     async "opendesign.usage.get"() {
-      return readOpenDesignCard((message) => Effect.runSync(Effect.logWarning(message)));
+      return readOpenDesignCard();
     },
   });
 }

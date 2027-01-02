@@ -360,38 +360,25 @@ describe("the real chain: config file, host check and request", () => {
   });
 });
 
-/** The card's reading from a server standing in for the account API, and what it logged. */
-async function card(apiUrl: string) {
-  const lines: string[] = [];
-  const reading = await readOpenDesignCard(
-    (line) => lines.push(line),
-    async () => ({ controlKey: KEY, apiUrl }),
-  );
-  return { reading, lines };
-}
+/** The card's reading from a server standing in for the account API. */
+const card = (apiUrl: string) => readOpenDesignCard(async () => ({ controlKey: KEY, apiUrl }));
 
 it("answers the card with no quota, without asking the account API, when the config is missing", async () => {
-  const lines: string[] = [];
-  const reading = await readOpenDesignCard(
-    (line) => lines.push(line),
-    async () => {
-      throw new OpenDesignUnavailable("no config");
-    },
-  );
-  expect({ reading, lines }).toEqual({ reading: { quota: null }, lines: [] });
+  const reading = await readOpenDesignCard(async () => {
+    throw new OpenDesignUnavailable("no config");
+  });
+  expect(reading).toEqual({ quota: null });
 });
 
-it("times out a server that never answers, without logging the key", async () => {
+it("times out a server that never answers, without answering the key", async () => {
   await using api = fakeAccountApi(() => {});
   const started = Date.now();
-  const { reading, lines } = await card(api.origin);
-  expect(reading).toEqual({ quota: null, failed: true });
+  const reading = await card(api.origin);
+  expect(reading).toEqual({ quota: null, failed: "request failed" });
   expect(Date.now() - started).toBeLessThan(15_000);
-  expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
-  expect(lines.join()).not.toContain(KEY);
 }, 20_000);
 
-it("never writes the key to the log, even when an error message carries it", async () => {
+it("never answers the key, even when an error message carries it", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = Object.assign(
     async () => {
@@ -400,9 +387,7 @@ it("never writes the key to the log, even when an error message carries it", asy
     { preconnect: originalFetch.preconnect },
   );
   try {
-    expect((await card(REAL_ORIGIN)).lines).toEqual([
-      "opendesign quota read failed (request failed)",
-    ]);
+    expect(await card(REAL_ORIGIN)).toEqual({ quota: null, failed: "request failed" });
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -433,16 +418,13 @@ it("refuses a body that lies about its size: no content-length, over the cap", a
   ).rejects.toThrow(/too large/);
 });
 
-it("follows no redirect: the second server gets nothing and the log stays free of the key", async () => {
+it("follows no redirect: the second server gets nothing", async () => {
   await using second = fakeAccountApi((_seen, reply) => reply(200, {}));
   using first = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: () => Response.redirect(`${second.origin}/elsewhere`, 302),
   });
-  const { reading, lines } = await card(first.url.origin);
-  expect(reading).toEqual({ quota: null, failed: true });
+  expect(await card(first.url.origin)).toEqual({ quota: null, failed: "request failed" });
   expect(second.seen.length).toBe(0);
-  expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
-  expect(lines.join()).not.toContain(KEY);
 });
