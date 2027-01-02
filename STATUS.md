@@ -6,8 +6,8 @@ history keeps earlier states.
 
 ## 0.1.14 (2027-01-01)
 
-Hoorse 0.1.14 (build `101141000`) and Hoorse Beta 76 (`101140076`) come from one commit, `4f9af61f`, after a full gate. Both are on the three Macs and the
-S25, and both daemons are on 0.1.14. The iPad was locked: it has Hoorse 0.1.12 and Beta 73 until it is unlocked for the install. The plugin did not
+Hoorse 0.1.14 (build `101141000`) and Hoorse Beta 76 (`101140076`) come from one commit, `4f9af61f`, after a full gate. Both are on the three Macs, the
+iPad (a day later, it was locked) and the S25, and both daemons are on 0.1.14. The plugin did not
 change, so `hoorse-live` stays at `74e04ff2` and no OpenCode was restarted. Trustme stays on 0.1.11. 0.1.14 shipped twice that day: the first build
 (`101140999`, Beta 75) had no new themes, and `v0.1.14` on GitHub moved to the second.
 
