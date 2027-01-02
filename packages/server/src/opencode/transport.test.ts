@@ -950,6 +950,42 @@ test("a restarted daemon answers the Claude pool's quota from the stored reading
   );
 });
 
+test("OpenDesign's reading is stored per account, answers a failed read marked stale, and hides with none", async () => {
+  const { openCodeRpcMethods } = await import("@hoorse/protocol/opencode-rpc-methods");
+  const path = "/api/rpc/opencode-improved/opendesign.usage.get";
+  const quota = { plan: "go", observedAt: 1, windows: [], stale: false };
+  let account = "first";
+  let failing = true;
+  await withBridge(
+    async ({ native, bridge }) => {
+      bridge.openDesignAccount = async () => account;
+      const read = async () => {
+        const request = call({ method: "POST", path, body: { input: {} } });
+        return field(field((await bridge.call(VIEWER, request)).payload.body, "data"), "output");
+      };
+      // Nothing stored: the failed answer passes, its quota null, and the next read asks again.
+      expect(await read()).toEqual({ quota: null, failed: true });
+      failing = false;
+      expect(await read()).toEqual({ quota });
+      expect(await read()).toEqual({ quota });
+      expect(callsTo(native, path)).toBe(2);
+      failing = true;
+      tick(USAGE_MAX_AGE_MS);
+      expect(await read()).toEqual({ quota: { ...quota, stale: true } });
+      account = "second";
+      expect(await read()).toEqual({ quota: null, failed: true });
+    },
+    {
+      usageCache: await openUsageCache(),
+      rpcMethods: openCodeRpcMethods,
+      script: (asked) =>
+        asked === path
+          ? Response.json({ output: failing ? { quota: null, failed: true } : { quota } })
+          : undefined,
+    },
+  );
+});
+
 test("a failed usage read answers the last stored reading, and an answer that is not stored is not kept", async () => {
   let failing = true;
   await withBridge(

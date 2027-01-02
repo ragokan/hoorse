@@ -31,6 +31,7 @@ export const openCodeRpcMethods = {
 
   "ccproxy.quota.get": { permissions: ["daemon.read"], folder: "control" },
   "openkodo.usage.get": { permissions: ["daemon.read"], folder: "control" },
+  "opendesign.usage.get": { permissions: ["daemon.read"], folder: "control" },
   // Check can renew a login, so it needs manage. cc-proxy itself bounds it at about a minute.
   "ccproxy.accounts.check": {
     permissions: ["daemon.manage"],

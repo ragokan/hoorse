@@ -46,8 +46,8 @@ failing the read leaves the meter on its no-data state; the next of those events
 ### Removed requests
 
 The daemon keeps no list of retired requests. A request it no longer takes (`sessions.pins.*`,
-`sessions.done.*`, `opencode.service.*`, `azure.costs.get.request`, `shutdown_server_request`,
-`session.events.set_subscription.request`) fails schema validation like any unknown one and gets
+`sessions.done.*`, `opencode.service.*`, `azure.costs.get.request`, `usage.opendesign.get.request`,
+`shutdown_server_request`, `session.events.set_subscription.request`) fails schema validation like any unknown one and gets
 `unknown_schema`; the socket stays open and the daemon keeps running. The sender shows a version
 mismatch. Their `shutdown_requested` and `daemon_config_changed` statuses were retired too. A usage pin
 saved for Azure no longer matches the pin schema and is dropped when the preferences load.
@@ -226,11 +226,6 @@ No key means no supported icon in that snapshot. A null PNG always carries `retr
 it can mean a stale key, a busy converter or a failed conversion, so refresh the snapshot before retrying
 rather than caching the miss. If a host does not recognize a snapshot RPC, keep the connection open
 and prompt for a host update. See [machine](machine.md#wire).
-
-`usage.opendesign.get.request` (`daemon.read`) makes the OpenDesign account API call in the daemon,
-so the key stays on the host and only credits and reset times travel. The app shows no card if the
-host has no account or no read has succeeded; a refusal counts as a failed read. See
-[accounts](accounts.md#opendesign).
 
 Git reads and actions use the daemon's `git.*.request` / `git.*.response` pair
 (`packages/protocol/src/git.ts`): reads (`git.status`, `git.diff`, `git.branches`, `git.commits`,

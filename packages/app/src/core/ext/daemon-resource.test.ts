@@ -9,12 +9,11 @@ describe("ext daemon", () => {
   const refused = () =>
     Object.assign(new Error("Unknown request type"), { name: "DaemonRpcError", code: "unknown_schema" });
 
-  function daemonWith(replies: { snapshot: unknown; list: unknown; opendesign: unknown }) {
+  function daemonWith(replies: { snapshot: unknown; list: unknown }) {
     const client = {
       isConnected: true,
       getMachineSnapshot: async () => replies.snapshot as never,
       listMachines: async () => replies.list as never,
-      getOpenDesignUsage: async () => replies.opendesign as never,
     };
     return liveExtDaemon(() => client as unknown as DaemonClient);
   }
@@ -29,28 +28,24 @@ describe("ext daemon", () => {
   }
 
   describe("liveExtDaemon", () => {
-    test("lets a client refusal propagate for snapshot, list and quota", async () => {
+    test("lets a client refusal propagate for snapshot and list", async () => {
       const client = {
         isConnected: true,
         getMachineSnapshot: async () => { throw refused(); },
         listMachines: async () => { throw refused(); },
-        getOpenDesignUsage: async () => { throw refused(); },
       };
       const daemon = liveExtDaemon(() => client as unknown as DaemonClient);
       expect(await thrownCode(daemon.getMachineSnapshot("memory"))).toBe("unknown_schema");
       expect(await thrownCode(daemon.listMachines())).toBe("unknown_schema");
-      expect(await thrownCode(daemon.getOpenDesignUsage())).toBe("unknown_schema");
     });
 
-    test("passes the current replies through, a null snapshot and a null quota included", async () => {
+    test("passes the current replies through, a null snapshot included", async () => {
       const daemon = daemonWith({
         snapshot: { kind: "snapshot", snapshot: null },
         list: { kind: "machines", machines: [] },
-        opendesign: { kind: "quota", quota: null },
       });
       expect(await daemon.getMachineSnapshot("memory")).toEqual({ kind: "snapshot", snapshot: null });
       expect(await daemon.listMachines()).toEqual({ kind: "machines", machines: [] });
-      expect(await daemon.getOpenDesignUsage()).toEqual({ kind: "quota", quota: null });
     });
   });
 });

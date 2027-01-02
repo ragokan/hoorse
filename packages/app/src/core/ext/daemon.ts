@@ -7,7 +7,6 @@
 import type { DaemonClient } from "../client/daemon-client";
 import type { MachineEntry, MachineIconResult, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import type { DaemonLogsListResponse, ProblemLogTarget } from "@hoorse/protocol/messages";
-import type { OpenDesignQuota } from "@hoorse/protocol/opendesign";
 import type { HostStore } from "../stores/host-store";
 
 export type { MachineEntry, MachineIconResult, MachineSnapshot, MachineSort };
@@ -18,9 +17,6 @@ export type MachineSnapshotReply = { kind: "snapshot"; snapshot: MachineSnapshot
 export type MachineListReply = { kind: "machines"; machines: MachineEntry[] };
 /** `machine.remote.snapshot`: a Mac a host reads over SSH, or why there is no snapshot. */
 export type RemoteMachineSnapshotReply = { snapshot: MachineSnapshot | null; reason: string | null };
-
-/** `usage.opendesign.get`: the host's OpenDesign quota, null where the host has no OpenDesign account. */
-export type OpenDesignUsageReply = { kind: "quota"; quota: OpenDesignQuota | null };
 
 /** `daemon.get_status` (pid, listen, addresses…) plus the hello's serverId and version. */
 export interface DaemonStatus {
@@ -48,7 +44,6 @@ export interface ExtDaemon {
   getMachineSnapshot(sort: MachineSort): Promise<MachineSnapshotReply>;
   listMachines(): Promise<MachineListReply>;
   getRemoteMachineSnapshot(remote: string, sort: MachineSort): Promise<RemoteMachineSnapshotReply>;
-  getOpenDesignUsage(options?: { refresh?: boolean }): Promise<OpenDesignUsageReply>;
   getMachineIcon(key: string): Promise<MachineIconResult>;
   getDaemonStatus(): Promise<DaemonStatus>;
   restartServer(reason?: string): Promise<unknown>;
@@ -80,7 +75,6 @@ export function liveExtDaemon(client: () => DaemonClient | null): ExtDaemon {
     getMachineSnapshot: (sort) => require().getMachineSnapshot(sort) as Promise<MachineSnapshotReply>,
     listMachines: () => require().listMachines() as Promise<MachineListReply>,
     getRemoteMachineSnapshot: (remote, sort) => require().getRemoteMachineSnapshot(remote, sort) as Promise<RemoteMachineSnapshotReply>,
-    getOpenDesignUsage: (options) => require().getOpenDesignUsage(options) as Promise<OpenDesignUsageReply>,
     getMachineIcon: (key) => require().getMachineIcon(key) as Promise<MachineIconResult>,
     getDaemonStatus: async () => {
       const current = require();

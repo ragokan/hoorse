@@ -314,7 +314,6 @@ describe("a household member", () => {
       member.reloadDaemonConfig(),
       member.createDirectory({ cwd: own, parentPath: ".", name: "made" }),
       member.listMachines(),
-      member.getOpenDesignUsage(),
       member.observeConnectedClients().ready,
       member.restartServer("test", undefined, { timeout: 3_000 }),
     ];

@@ -238,8 +238,9 @@ Serve from the validated file descriptor: checking a path then reopening it admi
 swap. See `packages/server/src/server/file-download/token-store.ts` and
 `packages/server/src/server/bootstrap.ts`.
 
-The daemon reads OpenDesign's account API with the control key in `~/.amr/config.json` and sends
-it to that one host only; nothing of it reaches the app or the log
+oc-plugin reads OpenDesign's account API with the control key in `~/.amr/config.json` and sends
+it to that one host only; the daemon reads the file only to name the account in its usage cache.
+Nothing of the key reaches the app, the cache or the log
 ([accounts](accounts.md#opendesign)).
 
 A native OpenCode password grants full service access. Same-user processes and hostile same-user

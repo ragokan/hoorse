@@ -1,24 +1,19 @@
-// The host's OpenDesign quota: the daemon reads the
-// account API itself over `usage.opendesign.get` and sends only credits and reset times, so nothing
-// here reads `~/.amr/config.json` or calls amr-api. The value reads
+// The host's OpenDesign quota: oc-plugin reads the account API (`opendesign.usage.get`) and answers only
+// credits and reset times, so nothing here reads `~/.amr/config.json` or calls amr-api. The daemon keeps
+// the answer in its usage cache. The value reads
 // while a surface shows it (`retainWhileAppDataActive`) and keeps the last reading through a failed read.
 import type { OpenDesignQuota, OpenDesignWindow } from "@hoorse/protocol/opendesign";
+import { OpenDesignUsageReply } from "@hoorse/protocol/app-validation";
 import type { UsagePreferences } from "./preferences";
-import { extDaemon } from "../daemon";
 import { ExtResource, HostResources, perHost, type ReadState } from "../resource";
 import type { HostStore } from "../../stores/host-store";
 
 /**
- * What the daemon said about this host's OpenDesign account. `hidden` covers a host without an account
- * and an account whose every read has failed (the daemon answers null until one reading has succeeded):
- * nothing is shown in each case, and never an empty card.
+ * What the host said about its OpenDesign account. `hidden` covers a host without an account and an
+ * account whose every read has failed (the quota is null until one reading has succeeded): nothing is
+ * shown in each case, and never an empty card.
  */
 export type OpenDesignUsage = { kind: "hidden" } | { kind: "quota"; quota: OpenDesignQuota };
-
-function usageOf(reply: Awaited<ReturnType<ReturnType<typeof extDaemon>["getOpenDesignUsage"]>>): OpenDesignUsage {
-  if (reply.quota === null) return { kind: "hidden" };
-  return { kind: "quota", quota: reply.quota };
-}
 
 /** The host's OpenDesign quota: a read with a retained value. */
 export class OpenDesignSource {
@@ -27,11 +22,13 @@ export class OpenDesignSource {
   private manual = false;
 
   constructor(readonly host: HostStore) {
-    this.resource = new ExtResource("OpenDesign quota", async () => {
+    this.resource = new ExtResource("OpenDesign quota", async (signal) => {
       if (!host.connected()) throw Object.assign(new Error("Host is not connected"), { code: "not_connected" });
       const refresh = this.manual;
       this.manual = false;
-      return usageOf(await extDaemon(host).getOpenDesignUsage({ refresh }));
+      const { output } = await host.api.native<{ output: unknown }>("POST", "/api/rpc/opencode-improved/opendesign.usage.get", { body: { input: {} }, signal, refresh });
+      const { quota } = OpenDesignUsageReply.assert(output);
+      return quota === null ? { kind: "hidden" } : { kind: "quota", quota };
     });
     this.bound = new HostResources(host, [this.resource]);
   }

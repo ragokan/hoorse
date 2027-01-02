@@ -22,7 +22,7 @@ import type { HostStore } from "../../stores/host-store";
 import type { McpEdit } from "../config";
 import type { OpenCodeCall, OpenCodeCallResult } from "../../transport";
 import type { Project } from "../../types";
-import { setExtDaemon, type DaemonStatus, type ExtDaemon, type HostLogsListing, type OpenDesignUsageReply, type RemoteMachineSnapshotReply } from "../daemon";
+import { setExtDaemon, type DaemonStatus, type ExtDaemon, type HostLogsListing, type RemoteMachineSnapshotReply } from "../daemon";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -50,7 +50,7 @@ export function fixtureOpenCodeLimits() {
     },
   };
 }
-/** A host's OpenDesign coding-plan reading (`usage.opendesign.get`): the 5-hour and 7-day windows in credits. */
+/** A host's OpenDesign coding-plan reading (`opendesign.usage.get`): the 5-hour and 7-day windows in credits. */
 export function fixtureOpenDesignQuota(): OpenDesignQuota {
   return OpenDesignQuotaSchema.assert({
     plan: "go",
@@ -62,6 +62,8 @@ export function fixtureOpenDesignQuota(): OpenDesignQuota {
     ],
   });
 }
+
+type OpenDesignUsageReply = { kind: "quota"; quota: OpenDesignQuota | null };
 
 /** A plugin policy refusal as the plugin answers it (`{ message, data: { code } }`). */
 export class FixtureRefusal extends Error {
@@ -259,8 +261,8 @@ export class FakeExtDaemon implements ExtDaemon {
   /** The destinations `machine.remote.snapshot` was asked for, in order. */
   readonly remoteCalls: string[] = [];
   /**
-   * `usage.opendesign.get` answers: `{ kind: "quota", quota }` (null: no OpenDesign account on the host)
-   * or `"error"` (the read fails, a refusal included, as the live boundary throws it).
+   * `opendesign.usage.get` answers: `{ kind: "quota", quota }` (null: no OpenDesign account on the host)
+   * or `"error"` (the read fails).
    */
   opendesign: OpenDesignUsageReply | "error";
   /** The plugin's cc-proxy pool (`ccproxy.quota.get`, answered by the ext's RPC handler). */
@@ -315,7 +317,7 @@ export class FakeExtDaemon implements ExtDaemon {
     if (!answer) throw Object.assign(new Error(`${remote} is not in this host's machines`), { code: "invalid_request" });
     return { snapshot: answer.snapshot ? clone(answer.snapshot) : null, reason: answer.reason };
   }
-  /** `usage.opendesign.get`: the daemon's own reading, or its refusals. */
+  /** The plugin's `opendesign.usage.get`, as the daemon answers it. */
   openDesignReads = 0;
   openDesignRefreshes = 0;
   async getOpenDesignUsage(options?: { refresh?: boolean }): Promise<OpenDesignUsageReply> {
@@ -632,8 +634,12 @@ export function withExtFixtures(core: Core, options: { now?: number } = {}): Map
           throw error;
         }
       });
-      // Project edits show in the core fixture's project list; automations are ext routes.
+      // Project edits show in the core fixture's project list; OpenDesign and automations are ext routes.
       transport.addRoute(async (call, next) => {
+        if (call.path === "/api/rpc/opencode-improved/opendesign.usage.get") {
+          const { quota } = await created.daemon.getOpenDesignUsage({ refresh: call.refresh });
+          return json({ output: { quota } });
+        }
         if (call.method === "GET" && call.path === "/api/project") {
           const result = await next();
           return result.body.encoding === "json" ? json(created.editedProjects(result.body.data as Project[])) : result;

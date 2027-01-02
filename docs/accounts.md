@@ -3,7 +3,7 @@
 Claude accounts live in [cc-proxy](https://github.com/ragokan/cc-proxy), inside hoorse-oc-plugin (oc-plugin).
 Hoorse reads the Claude pool through the plugin's `ccproxy.*` RPCs. Claude Code and OpenCode own
 their respective credentials; Hoorse does not select accounts. For OpenAI models see [OpenAI](#openai).
-OpenDesign quota comes from the Hoorse daemon itself, through `usage.opendesign.get`. OpenCode Go quota comes from OpenCode's native `experimental.usage.limits` at the host's control folder, read by the app through the tunnel it already has, so no Hoorse message carries it.
+OpenDesign quota comes from oc-plugin's `opendesign.usage.get`, which the daemon caches. OpenCode Go quota comes from OpenCode's native `experimental.usage.limits` at the host's control folder, read by the app through the tunnel it already has, so no Hoorse message carries it.
 
 ## Claude pool
 
@@ -202,20 +202,20 @@ The sidebar meter and the Usage modal show the host's OpenDesign 5-hour and 7-da
 account API reports them. Credits are the real unit: the API returns no dollar rate, so nothing
 shows dollars.
 
-The daemon reads the account **control key** from `~/.amr/config.json`, which the OpenDesign
+oc-plugin reads the account **control key** from `~/.amr/config.json`, which the OpenDesign
 desktop app owns, and sends it only to `https://amr-api.open-design.ai`. The runtime key
-(`sk-amr-…`) is never read: it has no usage endpoints. The daemon reads the file on each read and
-keeps the key in memory only while the request runs. Only credits and reset times leave the daemon,
-and the RPC reply has no field for anything else. The key is not logged: a failed read logs one line
-per outage built from the daemon's own words, never an error's message, because a transport error
-can quote the request it was sending.
+(`sk-amr-…`) is never read: it has no usage endpoints. The plugin reads the file on each read and
+keeps the key in memory only while the request runs. Only credits and reset times leave the host,
+and the reply has no field for anything else. The key is not logged: a failed read logs a line built
+from the plugin's own words, never an error's message, because a transport error can quote the
+request it was sending.
 
-The daemon prefers `profiles.prod` and otherwise takes the first profile whose `apiUrl` is
+The reader prefers `profiles.prod` and otherwise takes the first profile whose `apiUrl` is
 `https://amr-api.open-design.ai`. A profile that names any other host is skipped, and the request is
 built from that constant origin, so an edited config cannot redirect the key. A host with no usable
 profile, which is every machine without the desktop app, answers `null` and the app shows nothing:
-no card and no error. So does a host whose reads have all failed, because the daemon answers `null`
-until one reading has succeeded.
+no card and no error. So does a host whose reads have all failed, because the quota is `null` until
+one reading has succeeded.
 
 The app does not poll: it reads when a surface showing the card mounts and when a card's Refresh or
 Usage's Refresh all runs, so a card left open keeps the figure it read. The daemon keeps the reading
@@ -224,9 +224,10 @@ API read at a time however many devices ask, a stored reading under 5 minutes ol
 and a Refresh accepts one under a minute old.
 
 When a read fails after a good one, the daemon serves the stored reading with `stale: true` and the card
-marks it "Showing last known quota". A stored reading belongs to one control key, named by a hash of
-it (the key itself is never stored), so one account's windows are never shown for another. While the
-config is missing the feature is hidden and nothing is read.
+marks it "Showing last known quota". The plugin marks a failed read `failed`, so the daemon never
+stores it. A stored reading belongs to one control key, named by a hash of it (the daemon reads the
+config for that name only, and never stores the key), so one account's windows are never shown for
+another. While the config is missing the feature is hidden.
 
 The account API is read with `GET` only. Requests carry `User-Agent: vela-cli`, as the desktop app
-sends. `packages/server/src/opendesign/quota.ts` owns the config check and the request.
+sends. `packages/oc-plugin/src/usage-sidebar/opendesign.ts` owns the config check and the request.

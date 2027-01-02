@@ -15,7 +15,7 @@
 // Storage "@hoorse:dev/usage-grants": "read-only" drops `daemon.manage`.
 // "Build box" stays down when the host filter retries it on opening; Storage "@hoorse:dev/usage-hosts":
 //   "reconnects" lets that retry bring it online.
-// Storage "@hoorse:dev/usage-opendesign": what studio's daemon answers `usage.opendesign.get`: "quota" a
+// Storage "@hoorse:dev/usage-opendesign": what studio's host answers `opendesign.usage.get`: "quota" a
 //   reading (the Claude pool's fixture host has the key), "hidden" null (no OpenDesign account on the host),
 //   "error" a failing read, "stale" a reading the daemon
 //   marks last known (`stale: true`), "reopen" a reading that is gone from the second read on. Default "hidden".

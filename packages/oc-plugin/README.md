@@ -160,7 +160,8 @@ OpenKodo   5h %0  / 7d %28
   `~/.amr/config.json`, which is sent only to `amr-api.open-design.ai`.
 - **OpenKodo**: the plan's 5-hour and weekly windows, read with the key in
   `~/.config/opencode-improved/openkodo-key` (the key alone; keep the file at mode 0600), which is sent
-  only to `api.openkodo.ai`. Hoorse reads the same figures with `openkodo.usage.get`.
+  only to `api.openkodo.ai`. Hoorse reads the same figures with `openkodo.usage.get`, and OpenDesign's
+  credits and reset times with `opendesign.usage.get`.
 
 A source the host lacks has no line, and a section without lines is hidden. From 70% used a figure
 shows in the theme's warning color, and above 90% in its error color. The server part answers

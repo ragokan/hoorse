@@ -1,6 +1,7 @@
 // The `usage.sidebar.get` method, shared by the server part that answers it and the TUI that asks, and
-// `openkodo.usage.get`, which Hoorse reads.
+// `openkodo.usage.get` and `opendesign.usage.get`, which Hoorse reads.
 import { answer } from "../runtime/rpc";
+import type { OpenDesignQuota } from "./opendesign";
 import type { OpenKodoQuota } from "./openkodo";
 
 /** One line of the TUI's Usage section: a source and its windows, each a percent used. */
@@ -22,6 +23,11 @@ export const usageSidebarMethods = {
   "openkodo.usage.get": {
     input: { type: "object", additionalProperties: false },
     output: answer<{ quota: OpenKodoQuota | null }>(),
+  },
+  /** The OpenDesign card's reading (`readOpenDesignCard`); quota is null without an account. */
+  "opendesign.usage.get": {
+    input: { type: "object", additionalProperties: false },
+    output: answer<{ quota: OpenDesignQuota | null; failed?: true }>(),
   },
 } as const;
 

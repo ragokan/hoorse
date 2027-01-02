@@ -9,7 +9,6 @@ import {
   MachineRemoteSnapshotRequest,
   MachineRemoteSnapshotResponse,
 } from "./machine.js";
-import { OpenDesignUsageRequest, OpenDesignUsageResponse } from "./opendesign.js";
 import { GitInboundSchemas, GitOutboundSchemas } from "./git.js";
 import { ProblemEntrySchema } from "./problem-log.js";
 import { OpenCodeInboundSchemas, OpenCodeOutboundSchemas } from "./opencode/index.js";
@@ -295,7 +294,6 @@ export const SessionInboundMessageSchema = type.or(
   MachineIconRequest,
   MachineListRequest,
   MachineRemoteSnapshotRequest,
-  OpenDesignUsageRequest,
   ...GitInboundSchemas,
   DaemonConfigReloadRequestSchema,
   DaemonLogsListRequestSchema,
@@ -557,7 +555,6 @@ export const SessionOutboundMessageSchema = type.or(
   MachineIconResponse,
   MachineListResponse,
   MachineRemoteSnapshotResponse,
-  OpenDesignUsageResponse,
   ...GitOutboundSchemas,
   DaemonConfigReloadResponseSchema,
   DaemonLogsListResponseSchema,
@@ -682,7 +679,6 @@ const SESSION_INBOUND_TAGS = {
   "git.sync.request": true,
   "git.worktree.unreachable.request": true,
   "machine.snapshot.request": true,
-  "usage.opendesign.get.request": true,
   "opencode.call.cancel.request": true,
   "opencode.call.request": true,
   "opencode.events.subscribe.request": true,

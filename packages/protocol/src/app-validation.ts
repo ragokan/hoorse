@@ -4,6 +4,7 @@
 // schema parser (docs/protocol-validation.md).
 import "@hoorse/protocol/arktype.config";
 import { type } from "arktype";
+import { OpenDesignQuotaSchema } from "./opendesign.js";
 
 /**
  * A copy of a parsed value without a `__proto__` key at any depth. Zod's records and loose objects dropped
@@ -93,6 +94,11 @@ export const OpenCodeLimitsReply = type({
 /** oc-plugin's `openkodo.usage.get`: OpenKodo's 5-hour and weekly windows as Go meters, null without a key. */
 export const OpenKodoUsageReply = type({
   quota: type({ rolling: OpenCodeMeter, weekly: OpenCodeMeter, "+": "ignore" }).or("null"),
+  "+": "ignore",
+});
+/** oc-plugin's `opendesign.usage.get`: the OpenDesign card's reading, null without an account. */
+export const OpenDesignUsageReply = type({
+  quota: OpenDesignQuotaSchema.or("null"),
   "+": "ignore",
 });
 // A pin names a usage source's window: Claude, OpenCode, OpenDesign and OpenKodo have two. A pin stored for the removed

@@ -274,7 +274,7 @@ describe("OpenDesign usage", () => {
       // A read the daemon refuses by name (unknown_schema) is a failed read like any other: the last
       // reading stays, in the error phase, rather than a fresh ready answer.
       ext.daemon.getOpenDesignUsage = async () => {
-        throw Object.assign(new Error("Unknown request type: usage.opendesign.get.request"), {
+        throw Object.assign(new Error("Unknown request type"), {
           name: "DaemonRpcError",
           code: "unknown_schema",
         });
