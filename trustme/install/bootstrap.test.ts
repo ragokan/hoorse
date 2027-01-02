@@ -192,6 +192,9 @@ describe("trustme instance bootstrap", () => {
       };
       const path = instanceOptionsFrom(opts, generator, "pw").path;
       expect(String(path).split(":")).toContain(join(opts.home, ".bun/bin"));
+      // A new host runs Trustme's own OpenCode binary, never the host's: an upgrade there doesn't move the instance.
+      const fresh = instanceOptionsFrom({ ...opts, opencode: undefined }, generator, "pw");
+      expect(fresh.opencode).toBe(join(opts.root, "opencode/bin/opencode"));
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

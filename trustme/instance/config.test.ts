@@ -62,6 +62,9 @@ test("opencode.json loads opencode-improved and Trustme's plugin from local path
     "-opencode.tools",
   ]);
   expect(config.experimental.subagent_depth).toBe(1);
+  // Nothing from the host's providers.json: no provider entries, and the image model by name only.
+  expect(config.providers).toBeUndefined();
+  expect(config.experimental.image_generate.model).toBe(IMAGE_MODEL);
   // Plugins come from local checkouts only: nothing is fetched by URL.
   expect(JSON.stringify(config)).not.toMatch(/https?:|git\+|github/);
 });
@@ -305,94 +308,6 @@ test("writeInstance writes private folders and files, and keeps the service pass
     expect(JSON.parse(await readFile(service, "utf8")).password).toBe(password);
   } finally {
     await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("the command loads opencode-improved from Trustme's own checkout, never the host's live one", async () => {
-  const home = await mkdtemp(join(tmpdir(), "trustme-home-"));
-  try {
-    const root = join(home, ".trustme");
-    const run = spawnSync(
-      process.execPath,
-      [join(import.meta.dir, "config.ts"), "--root", root, "--checkout", join(root, "hoorse")],
-      {
-        env: { ...process.env, HOME: home },
-        encoding: "utf8",
-      },
-    );
-    expect(run.status).toBe(0);
-    const config = JSON.parse(
-      await readFile(join(instancePaths(root).configDir, "opencode.json"), "utf8"),
-    );
-    expect(config.plugins[0].package).toBe(join(root, "hoorse", "packages", "oc-plugin"));
-    expect(config.plugins[2]).toBe("-opencode.tool.cross-session");
-    // Trustme's own OpenCode binary, never the host's: an upgrade there doesn't move the instance.
-    const plist = await readFile(instancePaths(root).plist, "utf8");
-    expect(plist).toContain(
-      `<string>${join(root, "opencode", "bin", "opencode")}</string><string>serve</string>`,
-    );
-    expect(plist).not.toContain(".opencode/bin");
-    expect(config.plugins[1].package).toBe(join(root, "hoorse", "trustme", "opencode-plugin"));
-    expect(config.plugins[1].options).toEqual({
-      root,
-      ardiaBinary: join(home, ".local", "bin", "ardia"),
-      ardiaHome: home,
-    });
-    expect(config.experimental.image_generate.model).toBe(IMAGE_MODEL);
-    expect(config.providers).toBeUndefined();
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
-});
-
-test("the command passes the browser person and reads the host image provider into the config", async () => {
-  const home = await mkdtemp(join(tmpdir(), "trustme-flags-"));
-  try {
-    const root = join(home, ".trustme");
-    const checkout = join(root, "hoorse");
-    await Bun.write(
-      join(root, "providers.json"),
-      JSON.stringify({
-        aigateway: {
-          baseURL: "https://image.example.test/openai/v1",
-          apiKey: "fixture-image-key",
-        },
-      }),
-    );
-    const run = spawnSync(
-      process.execPath,
-      [
-        join(import.meta.dir, "config.ts"),
-        "--root",
-        root,
-        "--checkout",
-        checkout,
-        "--browser-person",
-        "alex",
-        "--ardia-home",
-        join(home, "owner"),
-        "--ardia-binary",
-        join(home, "owner", "bin", "ardia"),
-      ],
-      { env: { ...process.env, HOME: home }, encoding: "utf8" },
-    );
-    expect(run.status).toBe(0);
-    const config = JSON.parse(
-      await readFile(join(instancePaths(root).configDir, "opencode.json"), "utf8"),
-    );
-    expect(config.plugins[1].options).toMatchObject({
-      root,
-      browserPerson: "alex",
-      ardiaBinary: join(home, "owner", "bin", "ardia"),
-      ardiaHome: join(home, "owner"),
-      imageProvider: "aigateway",
-    });
-    expect(config.providers.aigateway.settings).toEqual({
-      baseURL: "https://image.example.test/openai/v1",
-      apiKey: "fixture-image-key",
-    });
-  } finally {
-    await rm(home, { recursive: true, force: true });
   }
 });
 
