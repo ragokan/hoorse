@@ -172,7 +172,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
       join(root, "daemon", "agents.json"),
       JSON.stringify({
         agents: {
-          [targetDir]: { private: false, sharedWith: [], mainSessionId: targetSession.id },
+          [targetDir]: { sharedWith: [], mainSessionId: targetSession.id },
         },
       }),
     );

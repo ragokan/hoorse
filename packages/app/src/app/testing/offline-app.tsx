@@ -132,8 +132,8 @@ async function start() {
 /** The household daemon's two reads the Dashboard needs (trustme.people.list, trustme.agents.list). */
 function installHousehold(transport: FakeTransport, me: string) {
   const people = [
-    { id: "alex", name: "Alex", seesAll: true },
-    { id: "robin", name: "Robin", seesAll: false },
+    { id: "alex", name: "Alex" },
+    { id: "robin", name: "Robin" },
   ];
   const agents: AgentView[] = [
     { directory: FOLDERS.aurora, name: "Aurora Helper", icon: { color: "orange" }, owner: "alex", sharedWith: ["robin"], mainSessionId: fixtureIds.idle, activity: { running: false, needsYou: 0, unread: 0 } },

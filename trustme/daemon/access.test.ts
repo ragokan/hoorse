@@ -18,7 +18,7 @@ async function fixture() {
       access: { team: TEAM, aud: [AUD] },
       local: "alex",
       people: [
-        { id: "alex", name: "Alex", email: "Alex@Example.test", seesAll: true },
+        { id: "alex", name: "Alex", email: "Alex@Example.test" },
         { id: "sam", name: "Sam", email: "sam@example.test" },
         { id: "robin", name: "Robin", serviceTokens: ["token-robin.access"] },
       ],

@@ -10,7 +10,7 @@ const body = {
   // 43 base64url characters of a 32-byte key (all zero bits).
   e2eePublicKey: "A".repeat(43),
   daemonVersion: "1.2.3",
-  me: { id: "sam", name: "Sam", seesAll: false },
+  me: { id: "sam", name: "Sam" },
 };
 
 const answer = (status: number, json: unknown = body) =>

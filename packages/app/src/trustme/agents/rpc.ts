@@ -1,4 +1,4 @@
-// The agents' and people's calls (docs/trustme.md). Each reply is checked, since the server may be older or newer.
+// The agents' and people's calls (docs/trustme.md). Each reply is checked against malformed data.
 import type { AgentView } from "@hoorse/protocol/trustme/views";
 import type { OpenCodeApi } from "../../core";
 import { parsePersonView, type PeopleListPayload } from "../people/types";
@@ -7,7 +7,7 @@ import { parseAgentView, type ShareAgentInput } from "./types";
 
 /**
  * The agents the caller sees. The list is read again on every change, so the app names the pictures it already has, in
- * `held`, and the daemon sends only the others. A daemon before 0.1.11 names none and sends them all.
+ * `held`, and the daemon sends only the others.
  */
 export async function readAgentsList(api: OpenCodeApi, held: readonly AgentView[] = [], signal?: AbortSignal): Promise<AgentView[]> {
   const pictures = new Map(held.flatMap(({ icon }) => (icon?.picture && icon.override ? [[icon.picture, icon.override] as const] : [])));

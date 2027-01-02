@@ -1,5 +1,5 @@
 // What the Trustme daemon's `trustme.*` RPCs answer with, as the daemon writes it and the app reads it. The app still
-// checks each reply (its parsers keep only these fields), since its server may be older or newer.
+// checks each reply, so a malformed one can't break a screen (its parsers keep only these fields).
 
 /** An uploaded profile picture's limit. */
 export const AVATAR_MAX_BYTES = 96 * 1024;

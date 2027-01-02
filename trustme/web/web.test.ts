@@ -31,11 +31,10 @@ const HOSTNAME = "trustme-test-host";
 /** On the Dashboard with the host there or away. */
 const DASHBOARD = "Coming up";
 const DAEMON_VERSION = "0.1.0";
-const PERSON = { id: "alex", name: "Alex", seesAll: true };
+const PERSON = { id: "alex", name: "Alex" };
 const AGENT = {
   directory: "/srv/agents/garden",
   name: "Garden Planner",
-  private: false,
   sharedWith: [],
 };
 const AGENTS_LIST_PATH = "/api/rpc/opencode-improved/trustme.agents.list";

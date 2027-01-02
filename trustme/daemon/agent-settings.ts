@@ -109,7 +109,7 @@ export class AgentSettings {
     return rows;
   }
 
-  /** Writes one row's fields into agents.json, keeping every other key (private, mainSessionId, other agents). */
+  /** Writes one row's fields into agents.json, keeping every other key (mainSessionId, other agents). */
   private writeRow(directory: string, fields: Json) {
     changeAgents(this.rulesFile, (agents) => {
       const next = { ...record(agents[directory]), ...fields };
