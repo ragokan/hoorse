@@ -218,18 +218,6 @@ function copyPrompt(item: QueuedPrompt) {
   };
 }
 
-/** Aborts with the first of the signals; `dispose` stops listening. */
-function joinSignals(...signals: AbortSignal[]) {
-  const controller = new AbortController();
-  const offs = signals.map((source) => {
-    const abort = () => controller.abort(source.reason);
-    if (source.aborted) abort();
-    else source.addEventListener("abort", abort);
-    return () => source.removeEventListener("abort", abort);
-  });
-  return { signal: controller.signal, dispose: () => offs.forEach((off) => off()) };
-}
-
 /**
  * OpenCode 2.3 has no inbox reorder operation. Like Desktop, admit replacements with resume:false
  * before cancelling originals. Once accepted, the draft resolves independently of the durable
@@ -241,10 +229,9 @@ export function queueFirstAdmission(host: HostStore, cleanup: QueueCleanupTask) 
     await cleanup.ready;
     if (untracked(cleanup.state).pending) throw new Error("Finish the previous queue cleanup before queueing first.");
     const bound = new AbortController();
-    const joined = joinSignals(bound.signal, options.signal);
+    const signal = AbortSignal.any([bound.signal, options.signal]);
     const timeout = setTimeout(() => bound.abort(new Error("Queue first timed out. Retry to finish.")), 60_000);
     try {
-      const signal = joined.signal;
       const pending = await host.api.listInbox(input.sessionID, signal);
       if (pending.some((item) => item.delivery === "queue" && item.type !== "user" && item.type !== "synthetic"))
         throw new Error("A queued control action must finish before queueing first.");
@@ -281,7 +268,6 @@ export function queueFirstAdmission(host: HostStore, cleanup: QueueCleanupTask) 
       });
     } finally {
       clearTimeout(timeout);
-      joined.dispose();
     }
   };
 }
