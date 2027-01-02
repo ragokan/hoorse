@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLogger } from "../../packages/server/src/server/logger";
 import { DEVICE_WS_PATH, Devices } from "./devices";
 import { createTrustmeExtension } from "./extension";
+import { rpcOf, startExtension } from "./test-support";
 
 const HOST = "https://trustme.example.test";
 
@@ -40,44 +40,10 @@ async function signedInHousehold() {
   );
   const disconnected: string[] = [];
   const extension = createTrustmeExtension({ root });
-  const missing = {
-    requestId: "",
-    status: 404,
-    headers: {},
-    body: { encoding: "empty" as const },
-    error: null,
-  };
-  await extension.start!({
-    hoorseHome: join(root, "daemon"),
-    serverId: "srv",
-    daemonVersion: "0.0.0",
-    e2eePublicKey: null,
-    bridge: {
-      async forward() {
-        return { type: "opencode.call.response" as const, payload: missing };
-      },
-      publish() {},
-      observeEvents() {
-        return () => {};
-      },
-    },
-    logger: createLogger({ level: "silent" }),
+  await startExtension(extension, root, {
     disconnect: (principalId) => disconnected.push(principalId),
   });
-  const rpc = async (principalId: string, method: string, input: unknown = {}) => {
-    const reply: { status: number; body: { output?: Output; error?: string } } = JSON.parse(
-      JSON.stringify(
-        await extension.openCodeScope!(principalId)!.answer!({
-          type: "opencode.call.request",
-          requestId: "r",
-          method: "POST",
-          path: `/api/rpc/opencode-improved/${method}`,
-          body: { input },
-        }),
-      ),
-    );
-    return reply;
-  };
+  const rpc = rpcOf<Output>(extension);
   return { root, agent, extension, rpc, disconnected };
 }
 

@@ -5,12 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentSettings } from "./agent-settings";
 import type { AgentTrashBackend } from "./agent-trash";
-import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
-import { createLogger } from "../../packages/server/src/server/logger";
 import { AgentError } from "./agents";
 import { createTrustmeExtension } from "./extension";
 import { openCodeProjects, type ProjectBackend, type ProjectIcon } from "./opencode";
 import { People } from "./people";
+import { rpc, startExtension } from "./test-support";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -615,41 +614,9 @@ test("the extension answers the settings RPCs as the connection's person", async
   const { root } = await household();
   const published: unknown[] = [];
   const extension = createTrustmeExtension({ root });
-  const bridge: DaemonExtensionContext["bridge"] = {
-    async forward() {
-      return {
-        type: "opencode.call.response" as const,
-        payload: {
-          requestId: "",
-          status: 404,
-          headers: {},
-          body: { encoding: "empty" as const },
-          error: null,
-        },
-      };
-    },
-    publish: (event: unknown) => published.push(event),
-    observeEvents: () => () => undefined,
-  };
-  await extension.start!({
-    hoorseHome: join(root, "daemon"),
-    serverId: "srv",
-    daemonVersion: "0.0.0",
-    e2eePublicKey: null,
-    bridge,
-    logger: createLogger({ level: "silent" }),
-    disconnect() {},
-  });
+  await startExtension(extension, root, { publish: (event) => published.push(event) });
   const sam = extension.openCodeScope!("sam")!;
   const robin = extension.openCodeScope!("robin")!;
-  const rpc = (scope: typeof sam, method: string, input: unknown = {}) =>
-    scope.answer!({
-      type: "opencode.call.request",
-      requestId: "r",
-      method: "POST",
-      path: `/api/rpc/opencode-improved/${method}`,
-      body: { input },
-    });
   const created: {
     status: number;
     body: { output: { agent: { directory: string; owner: string } } };

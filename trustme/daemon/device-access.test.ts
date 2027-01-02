@@ -2,14 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLogger } from "../../packages/server/src/server/logger";
 import {
   HAND_OFF_ASK_ATTRIBUTE,
   handOffScript,
 } from "../../packages/app/src/trustme/connect/hand-off";
-import { AccessCerts } from "./access";
 import { ACCESS_BODY_MAX, ACCESS_SIGN_IN_PATH } from "./device-access";
 import { createTrustmeExtension } from "./extension";
+import { accessSigner, rpcOf, startExtension } from "./test-support";
 
 const HOST = "trustme.example.test";
 const TEAM = "household.cloudflareaccess.com";
@@ -84,76 +83,15 @@ async function household() {
     }),
   );
   await writeFile(join(root, "daemon", "agents.json"), JSON.stringify({ agents: {} }));
-  const keys = await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: "SHA-256",
-    },
-    true,
-    ["sign", "verify"],
-  );
-  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  const certs = new AccessCerts(
-    (team) => `https://${team}/certs`,
-    Object.assign(async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] }), {
-      preconnect: () => {},
-    }),
-  );
-  const sign = async (email: string) => {
-    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const now = Math.floor(Date.now() / 1000);
-    const head = `${part({ alg: "RS256", kid: "k1" })}.${part({ iss: `https://${TEAM}`, aud: ["aud"], exp: now + 3600, nbf: now - 10, email })}`;
-    const signature = await crypto.subtle.sign(
-      "RSASSA-PKCS1-v1_5",
-      keys.privateKey,
-      new TextEncoder().encode(head),
-    );
-    return `${head}.${Buffer.from(signature).toString("base64url")}`;
-  };
+  const { certs, signIn } = await accessSigner();
+  const sign = signIn(TEAM, "aud");
   const extension = createTrustmeExtension({ root, certs });
-  await extension.start!({
-    hoorseHome: join(root, "daemon"),
-    serverId: "srv",
-    daemonVersion: "0.0.0",
-    e2eePublicKey: null,
-    bridge: {
-      async forward() {
-        return {
-          type: "opencode.call.response" as const,
-          payload: {
-            requestId: "",
-            status: 404,
-            headers: {},
-            body: { encoding: "empty" as const },
-            error: null,
-          },
-        };
-      },
-      publish() {},
-      observeEvents() {
-        return () => {};
-      },
-    },
-    logger: createLogger({ level: "silent" }),
-    disconnect() {},
-  });
+  await startExtension(extension, root);
   const devicesOf = async (principalId: string) => {
-    const reply: {
-      body: { output: { devices: { name: string; platform: string; current: boolean }[] } };
-    } = JSON.parse(
-      JSON.stringify(
-        await extension.openCodeScope!(principalId)!.answer!({
-          type: "opencode.call.request",
-          requestId: "r",
-          method: "POST",
-          path: "/api/rpc/opencode-improved/trustme.devices.list",
-          body: { input: {} },
-        }),
-      ),
-    );
-    return reply.body.output.devices;
+    const reply = await rpcOf<{
+      devices: { name: string; platform: string; current: boolean }[];
+    }>(extension)(principalId, "trustme.devices.list");
+    return reply.body.output!.devices;
   };
   // As cloudflared hands a request to the daemon: plain HTTP to loopback, the tunnel's host name, Access's assertion.
   const call = (

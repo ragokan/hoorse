@@ -3,9 +3,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
-import { createLogger } from "../../packages/server/src/server/logger";
 import { createTrustmeExtension } from "./extension";
+import { rpcOf, startExtension } from "./test-support";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -45,45 +44,8 @@ async function start() {
   );
   const published: { type: string }[] = [];
   const extension = createTrustmeExtension({ root });
-  const bridge: DaemonExtensionContext["bridge"] = {
-    async forward() {
-      return {
-        type: "opencode.call.response" as const,
-        payload: {
-          requestId: "",
-          status: 404,
-          headers: {},
-          body: { encoding: "empty" as const },
-          error: null,
-        },
-      };
-    },
-    publish: (event: { type: string }) => published.push(event),
-    observeEvents: () => () => undefined,
-  };
-  await extension.start!({
-    hoorseHome: join(root, "daemon"),
-    serverId: "srv",
-    daemonVersion: "0.0.0",
-    e2eePublicKey: null,
-    bridge,
-    logger: createLogger({ level: "silent" }),
-    disconnect() {},
-  });
-  const rpc = async (who: string, method: string, input: unknown = {}) => {
-    const reply: { status: number; body: { output?: unknown; error?: string } } = JSON.parse(
-      JSON.stringify(
-        await extension.openCodeScope!(who)!.answer!({
-          type: "opencode.call.request",
-          requestId: "r",
-          method: "POST",
-          path: `/api/rpc/opencode-improved/${method}`,
-          body: { input },
-        }),
-      ),
-    );
-    return reply;
-  };
+  await startExtension(extension, root, { publish: (event) => published.push(event) });
+  const rpc = rpcOf(extension);
   const ids = async (who: string) => {
     const listed: { cards: { id: string; directory: string }[] } = JSON.parse(
       JSON.stringify((await rpc(who, "trustme.cards.list")).body.output),

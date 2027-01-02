@@ -5,7 +5,6 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLogger } from "../../packages/server/src/server/logger";
 import { AccessCerts } from "./access";
 import { AgentError } from "./agents";
 import { BusyCalls } from "./busy";
@@ -14,6 +13,7 @@ import { GoogleConnections } from "./google";
 import { People } from "./people";
 import { updateProfile } from "./profile";
 import { Providers } from "./providers";
+import { accessSigner, openCodeResponse, rpcOf, startExtension } from "./test-support";
 
 const TEAM = "household.cloudflareaccess.com";
 const AUD = "aud-fixture";
@@ -446,39 +446,6 @@ test("Google: an expired sign-in asks to reconnect; a disconnect Google can't he
 
 // ---- the extension: routing, Archived agents, the consent answer on the tunnel host -----------
 
-async function signer() {
-  const keys = await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: "SHA-256",
-    },
-    true,
-    ["sign", "verify"],
-  );
-  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  const certs = new AccessCerts(
-    (team) => `https://${team}/certs`,
-    Object.assign(async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] }), {
-      preconnect: () => {},
-    }),
-  );
-  const sign = async (email: string) => {
-    const now = Math.floor(Date.now() / 1000);
-    const claims = { iss: `https://${TEAM}`, aud: [AUD], exp: now + 600, nbf: now - 60, email };
-    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const head = `${part({ alg: "RS256", kid: "k1" })}.${part(claims)}`;
-    const signature = await crypto.subtle.sign(
-      "RSASSA-PKCS1-v1_5",
-      keys.privateKey,
-      new TextEncoder().encode(head),
-    );
-    return `${head}.${Buffer.from(signature).toString("base64url")}`;
-  };
-  return { certs, sign };
-}
-
 async function started(root: string, certs?: AccessCerts) {
   const notes = join(root, "agents", "notes");
   await mkdir(notes, { recursive: true });
@@ -496,52 +463,16 @@ async function started(root: string, certs?: AccessCerts) {
   );
   const extension = createTrustmeExtension({ root, ...(certs ? { certs } : {}) });
   const projects = {
-    requestId: "",
-    status: 200,
-    headers: {},
-    body: {
-      encoding: "json" as const,
-      data: {
-        output: [
-          {
-            canonical: notes,
-            name: "Notes",
-            icon: { override: "data:image/png;base64,AAAA", color: "#336699" },
-          },
-        ],
+    output: [
+      {
+        canonical: notes,
+        name: "Notes",
+        icon: { override: "data:image/png;base64,AAAA", color: "#336699" },
       },
-    },
-    error: null,
+    ],
   };
-  await extension.start!({
-    hoorseHome: join(root, "daemon"),
-    serverId: "srv",
-    daemonVersion: "0.0.0",
-    e2eePublicKey: null,
-    bridge: {
-      async forward() {
-        return { type: "opencode.call.response" as const, payload: projects };
-      },
-      publish() {},
-      observeEvents: () => () => undefined,
-    },
-    logger: createLogger({ level: "silent" }),
-    disconnect() {},
-  });
-  const rpc = async (principal: string, method: string, input: unknown = {}) => {
-    const reply: { status: number; body: { output?: unknown; error?: string } } = JSON.parse(
-      JSON.stringify(
-        await extension.openCodeScope!(principal)!.answer!({
-          type: "opencode.call.request",
-          requestId: "r",
-          method: "POST",
-          path: `/api/rpc/opencode-improved/${method}`,
-          body: { input },
-        }),
-      ),
-    );
-    return reply;
-  };
+  await startExtension(extension, root, { forward: async () => openCodeResponse(projects) });
+  const rpc = rpcOf(extension);
   return { extension, rpc, notes };
 }
 
@@ -586,7 +517,8 @@ test("the Settings RPCs answer each person about themselves; Archived agents car
 test("Google's answer is taken on the tunnel host only for the household member who started it", async () => {
   const { root } = await household();
   await withGoogleClient(root);
-  const { certs, sign } = await signer();
+  const { certs, signIn } = await accessSigner();
+  const sign = signIn(TEAM, AUD);
   const { extension, rpc } = await started(root, certs);
   const { url }: { url: string } = JSON.parse(
     JSON.stringify((await rpc("sam", "trustme.google.connect")).body.output),

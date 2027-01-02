@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
-import { createLogger } from "../../packages/server/src/server/logger";
 import { Agents, AgentError, canSee, type AgentsBackend } from "./agents";
 import { createTrustmeExtension } from "./extension";
 import { People } from "./people";
+import { rpc, startExtension } from "./test-support";
 
 async function household() {
   const root = await mkdtemp(join(tmpdir(), "trustme-agents-"));
@@ -316,25 +316,9 @@ test("the extension answers the agents RPCs as the connection's person and stamp
         };
       },
     };
-    await extension.start!({
-      hoorseHome: join(h.root, "daemon"),
-      serverId: "srv",
-      daemonVersion: "0.0.0",
-      e2eePublicKey: null,
-      bridge,
-      logger: createLogger({ level: "silent" }),
-      disconnect() {},
-    });
+    await startExtension(extension, h.root, bridge);
     const robin = extension.openCodeScope!("robin")!;
     const owner = extension.openCodeScope!("owner")!;
-    const rpc = (scope: typeof robin, method: string, input: unknown = {}) =>
-      scope.answer!({
-        type: "opencode.call.request",
-        requestId: "r",
-        method: "POST",
-        path: `/api/rpc/opencode-improved/${method}`,
-        body: { input },
-      });
     expect(await rpc(robin, "trustme.agents.list")).toEqual({
       status: 200,
       body: {

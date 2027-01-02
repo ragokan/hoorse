@@ -31,9 +31,9 @@ import { BunWebSocket } from "../../packages/server/src/server/test-utils/bun-we
 import { git } from "../../packages/server/src/server/test-utils/git-daemon";
 import { isolatedOpenCode } from "../../packages/server/src/opencode/test-utils/isolated";
 import { awaitActivePlugins } from "../../test-utils/opencode";
-import { AccessCerts } from "./access";
 import { Devices } from "./devices";
 import { createTrustmeExtension } from "./extension";
+import { accessSigner } from "./test-support";
 
 const TUNNEL = "trustme.example.test";
 const TEAM = "household.cloudflareaccess.com";
@@ -106,34 +106,8 @@ async function household() {
     }),
   );
 
-  const keys = await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: "SHA-256",
-    },
-    true,
-    ["sign", "verify"],
-  );
-  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  const certs = new AccessCerts(
-    (team) => `https://${team}/certs`,
-    Object.assign(async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] }), {
-      preconnect: () => {},
-    }),
-  );
-  const sign = async (email: string) => {
-    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const now = Math.floor(Date.now() / 1000);
-    const head = `${part({ alg: "RS256", kid: "k1" })}.${part({ iss: `https://${TEAM}`, aud: ["aud"], exp: now + 3600, nbf: now - 10, email })}`;
-    const signature = await crypto.subtle.sign(
-      "RSASSA-PKCS1-v1_5",
-      keys.privateKey,
-      new TextEncoder().encode(head),
-    );
-    return `${head}.${Buffer.from(signature).toString("base64url")}`;
-  };
+  const { certs, signIn } = await accessSigner();
+  const sign = signIn(TEAM, "aud");
 
   const restarts: unknown[] = [];
   const hoorseHome = join(root, "daemon");

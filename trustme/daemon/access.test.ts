@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AccessCerts, verifyAccess } from "./access";
+import { verifyAccess } from "./access";
 import { People } from "./people";
+import { accessSigner } from "./test-support";
 
 const TEAM = "household.cloudflareaccess.com";
 const AUD = "aud-fixture";
@@ -23,40 +24,9 @@ async function fixture() {
       ],
     }),
   );
-  const keys = await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: "SHA-256",
-    },
-    true,
-    ["sign", "verify"],
-  );
-  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
   let fetches = 0;
   let now = 1_000_000;
-  const certs = new AccessCerts(
-    (team) => `https://${team}/certs`,
-    Object.assign(
-      async () => {
-        fetches++;
-        return Response.json({ keys: [{ ...jwk, kid: "k1" }] });
-      },
-      { preconnect: () => {} },
-    ),
-    () => now,
-  );
-  const sign = async (claims: Record<string, unknown>, kid = "k1") => {
-    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const head = `${part({ alg: "RS256", kid })}.${part(claims)}`;
-    const signature = await crypto.subtle.sign(
-      "RSASSA-PKCS1-v1_5",
-      keys.privateKey,
-      new TextEncoder().encode(head),
-    );
-    return `${head}.${Buffer.from(signature).toString("base64url")}`;
-  };
+  const { certs, sign } = await accessSigner({ now: () => now, onFetch: () => fetches++ });
   const base = { iss: `https://${TEAM}`, aud: [AUD], exp: 2_000, nbf: 900 };
   return {
     dir,
