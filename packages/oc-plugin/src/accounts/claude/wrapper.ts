@@ -54,8 +54,8 @@ const OWNED = /^oc-cc-proxy-(\d+)-/;
 
 /**
  * Remove this user's wrapper folders whose process is provably gone: it was killed, so its own exit
- * did not remove the folder. A folder from before names no PID, so nothing says whose it is and it
- * stays. A reused PID only keeps a stale folder, never removes a live one.
+ * did not remove the folder. A folder that names no PID stays: nothing says whose it is. A reused
+ * PID only keeps a stale folder, never removes a live one.
  */
 export function sweepStaleWrappers(root: string) {
   let names: string[];

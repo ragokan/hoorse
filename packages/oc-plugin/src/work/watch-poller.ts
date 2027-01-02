@@ -301,7 +301,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
           updated: now,
         };
       }
-      // `updated` is about when the last snapshot was taken: what an older one is judged by.
+      // `updated` is about when the last snapshot was taken: what one without comments is judged by.
       const diff = diffSnapshots(
         state.snapshot,
         reading.snapshot,

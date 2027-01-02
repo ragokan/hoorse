@@ -101,19 +101,6 @@ function notesOf(connection: unknown, reviews: boolean): WatchNote[] | undefined
   });
 }
 
-/** When the newest of a pull request's check runs started; undefined without any. */
-function lastRun(node: Record<string, unknown>): number | undefined {
-  const rollup = node.statusCheckRollup;
-  const contexts = isRecord(rollup) ? rollup.contexts : undefined;
-  const nodes = isRecord(contexts) && Array.isArray(contexts.nodes) ? contexts.nodes : [];
-  let newest: number | undefined;
-  for (const entry of nodes) {
-    const started = isRecord(entry) ? Date.parse(text(entry.startedAt) ?? "") : Number.NaN;
-    if (started > (newest ?? 0)) newest = started;
-  }
-  return newest;
-}
-
 /** The errors GitHub attached to one alias of the answer (by `path`), as plain objects. */
 function errorsFor(body: Record<string, unknown>, alias: string): Record<string, unknown>[] {
   const errors = Array.isArray(body.errors) ? body.errors : [];
@@ -177,7 +164,6 @@ export function parseWatchResponse(
         thread: notesOf(node.comments, false),
         reviews: notesOf(node.reviews, true),
         head: text(node.headRefOid) ?? undefined,
-        ran: lastRun(node),
       }),
     });
   });
