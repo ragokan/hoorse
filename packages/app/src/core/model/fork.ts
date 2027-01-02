@@ -5,6 +5,7 @@ import type { AssistantTool, MessageInfo, SessionInfo } from "../types";
 import { preparePromptFile, type PreparedPromptFile } from "./prompt-files";
 import { recoverMessageContent, type ReadMessageIndex } from "./message-index";
 import { APP_NAME } from "../native/app-channel";
+import { sessionOrigin } from "./rows";
 
 /** The fork menu's refusal when the reply is not in the loaded messages. */
 export const FORK_REPLY_UNAVAILABLE = "That reply is no longer available. Refresh the session before forking.";
@@ -149,7 +150,9 @@ export function transcriptEntries(message: MessageInfo, cwd: string, describe: T
   if (message.type === "user") {
     const text = message.text.trim();
     const files = (message.files ?? []).map((file) => `[Attachment: ${file.name || "File"}]`);
-    return [text ? `[User] ${text}` : "", ...files].filter(Boolean);
+    // Another chat's message is a user message OpenCode took from an agent: the fork must not read it as the user's words.
+    const author = sessionOrigin(message.metadata) ? "Another chat" : "User";
+    return [text ? `[${author}] ${text}` : "", ...files].filter(Boolean);
   }
   if (message.type !== "assistant") return [];
   return message.content.flatMap((part) => {

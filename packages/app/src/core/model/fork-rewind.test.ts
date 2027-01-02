@@ -61,6 +61,11 @@ describe("transcript entries", () => {
     expect(transcriptEntries({ id: "k", type: "skill", skill: "x", name: "review", text: "", time: { created: 1 } } as MessageInfo, "/w")).toEqual(["[Skill] review"]);
     expect(transcriptEntries(idle("i"), "/w")).toEqual([]);
   });
+  test("another chat's message is not written as the user's", () => {
+    const message = user("p", "Rebase first", { metadata: { sessionOrigin: { sessionID: "ses_other" } } });
+    expect(transcriptEntries(message, "/w")).toEqual(["[Another chat] Rebase first"]);
+  });
+
   test("assistant parts keep their order; tools use the describer", () => {
     const tool = { type: "tool", id: "t", name: "shell", state: { status: "error", input: {}, error: { type: "x", message: "m" } }, time: { created: 1 } };
     const message = assistant("a", [{ type: "reasoning", text: "hm" }, tool, { type: "text", text: " Done. " }, { type: "text", text: " " }]);
