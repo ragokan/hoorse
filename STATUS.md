@@ -4,17 +4,24 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## Next: 0.1.15 (on `beta/0.1.15`, not released)
+## 0.1.15 (2027-01-02)
 
-Less code with the same features, on the maintainer's word that old versions and fallbacks can go. Nothing of it runs on a device yet. The
+Hoorse 0.1.15 (build `101150999`), Hoorse Beta 77 (`101150077`) and all of Trustme (`101150077`) come from one commit, `1686b48d`, after a full gate and
+a green run on GitHub. Hoorse and the beta are on the three Macs, the iPad and the S25; Trustme is on its server, two Macs and the S25.
+`hoorse-live` is at the same commit on each Mac, each Mac's `opencode.jsonc` has its two edits, and OpenCode was restarted once on each (down about
+5 seconds). GitHub has it as `v0.1.15`.
+
+Less code with the same features, on the maintainer's word that old versions and fallbacks can go: 21,539 fewer lines of TypeScript. The
 [changelog](CHANGELOG.md) has what people notice; each area's report and the decisions are in `~/coding/hoorse-research/research/loc-2027-01-02`.
 
-- **Everything ships together:** app, daemon and plugin on every Mac, every device, and Trustme's server with its apps.
-- **Each Mac's `opencode.jsonc` needs two edits** with the plugin: remove `"-opencode.tool.cross-session"` from `plugins`, and set `media.image`
-  `max_width` and `max_height` to 1568 ([template](scripts/opencode/opencode.jsonc.in)). Agents may message other chats without asking, the
-  maintainer's word: no permission rule.
-- **To try by hand:** a message between two real chats, a Mac app driving its own daemon through the new CLI, an app that meets a computer on
-  another version, one helper's icon on Trustme's host, and connecting Google there.
+- **App, daemon and plugin must be the same version.** A device that missed an update can't connect until it has it.
+- **Agents may message other chats** and start new ones with OpenCode's own tools, without asking: no permission rule, the maintainer's word.
+  Trustme's helpers keep those tools off.
+- **Tried for real:** a message between two real chats.
+- **Not tried by hand:** the new look on the iPad and the S25, an app that meets a computer on another version, a helper's icon on Trustme's host, and
+  connecting Google there.
+- **Known, not fixed:** on the iPad the sidebar reports itself open while hidden at launch, so it takes two taps, and a long host and project line can overlap in its
+  sidebar.
 
 ## 0.1.14 (2027-01-01)
 
