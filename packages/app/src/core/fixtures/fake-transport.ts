@@ -13,7 +13,6 @@ import type {
   DirectoryListing,
   DirectorySuggestions,
   DirectorySuggestionsInput,
-  DownloadTokenResponse,
   EventDemand,
   EventFrame,
   EventsHandle,
@@ -198,8 +197,6 @@ export class FakeTransport implements HostTransport {
   private readonly mtimes = new Map<string, number>();
   private readonly revisions = new Map<string, number>();
   private readonly watchers = new Set<{ file: string; notify(): void }>();
-  /** Issued download tokens → absolute path. */
-  readonly downloadTokens = new Map<string, string>();
   /** Background jobs (`experimental.job.list`): shells, subagents, images, videos, scripts. */
   jobs: FakeJob[] = [];
   /** Shells by id (`shell.get`, `shell.output`). */
@@ -616,33 +613,6 @@ export class FakeTransport implements HostTransport {
       .slice(0, input.limit ?? 50)
       .map(({ path, kind }) => ({ path, kind }));
     return { directories: entries.filter((entry) => entry.kind === "directory").map((entry) => entry.path), entries, error: null };
-  }
-
-  async requestDownloadToken(cwd: string, path: string): Promise<DownloadTokenResponse> {
-    await this.fileLatency();
-    const file = this.resolve(cwd, path);
-    const bytes = this.fileAt(file);
-    const failed = (error: string): DownloadTokenResponse => ({
-      cwd,
-      path,
-      token: null,
-      fileName: null,
-      mimeType: null,
-      size: null,
-      error,
-    });
-    if (bytes === undefined) return failed(this.isDirectory(file) ? "Requested path is not a file" : "Requested path does not exist");
-    const token = `fxdl_${createMessageID().slice(-16)}`;
-    this.downloadTokens.set(token, file);
-    return {
-      cwd,
-      path: this.relative(cwd, file),
-      token,
-      fileName: file.slice(file.lastIndexOf("/") + 1),
-      mimeType: sniffFileType(file, bytes).mimeType,
-      size: bytes.length,
-      error: null,
-    };
   }
 
   async subscribeFile(input: { cwd: string; path: string }, onUpdate: (version: FileVersion) => void): Promise<FileSubscription> {

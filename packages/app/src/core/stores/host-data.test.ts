@@ -356,21 +356,6 @@ describe("files", () => {
       expect((await files.find(root, "logo.png", { matchMode: "suffix" })).map((entry) => entry.path)).toEqual(["test/fixtures/logo.png"]);
     });
 
-    test("issues a download token (no HTTP URL on the fixture host)", async () => {
-      const { files, fake } = setup();
-      const download = await files.downloadToken(root, "test/fixtures/logo.png");
-      expect(download).toMatchObject({ fileName: "logo.png", mimeType: "image/png", size: 155, path: "test/fixtures/logo.png", url: null });
-      expect(fake.downloadTokens.get(download.token)).toBe(`${root}/test/fixtures/logo.png`);
-      await expect(files.downloadToken(root, "nope.png")).rejects.toThrow("Requested path does not exist");
-    });
-
-    test("builds the download URL from the host's HTTP origin", async () => {
-      const fake = new FakeTransport(buildFixture(Date.now()));
-      const files = createFilesApi(Object.assign(Object.create(fake), { downloadBaseUrl: () => "http://127.0.0.1:3737" }));
-      const download = await files.downloadToken(root, "README.md");
-      expect(download.url).toBe(`http://127.0.0.1:3737/api/files/download?token=${download.token}`);
-    });
-
     test("watches a file: edits, deletion and re-creation arrive as versions and tree changes", async () => {
       const { files, fake, changes } = setup();
       const versions: FileVersion[] = [];

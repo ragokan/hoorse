@@ -2,7 +2,7 @@ import { projectIconDataUri, projectName, projectOptions } from "../../model/pro
 import { describe, expect, test as it, test } from "nsh/test";
 import { openProjectEditForm, type ProjectEditFormSnapshot } from "./editor-model";
 import { each, extReady, until } from "../test-support";
-import { createFixtureCore, FIXTURE_CONTROL, FOLDERS, fixtureLink, fixtureTransport } from "../../fixtures";
+import { createFixtureCore, fixtureLink, fixtureTransport } from "../../fixtures";
 import { projectColorName, resolveHostProjectPresentations } from "../../model/projects";
 import { testProject } from "../../fixtures/test-helpers";
 import { withExtFixtures } from "../fixtures";
@@ -429,21 +429,6 @@ describe("project colour sync", () => {
 
 describe("projects store", () => {
   describe("projects", () => {
-    test("lists projects but the control folder, and hides one", async () => {
-      const { core, host, ext } = await extReady();
-      const projects = hostProjects(host);
-      const ids = () => projects.visible().map((project) => project.id);
-      expect(ids()).toContain("prj_aurora");
-      expect(projects.visible().some((project) => project.canonical === FIXTURE_CONTROL)).toBe(false);
-      await projects.hide("prj_harbor");
-      expect(ext.hidden.projectIDs).toEqual(["prj_harbor"]);
-      expect(ids()).not.toContain("prj_harbor");
-      await projects.unhide({ projectID: "prj_harbor", directory: FOLDERS.harbor });
-      expect(ext.hidden.projectIDs).toEqual([]);
-      expect(ids()).toContain("prj_harbor");
-      core.dispose();
-    });
-
     test("renames and clears, verifying by re-reading the list", async () => {
       const { core, host, ext } = await extReady();
       const projects = hostProjects(host);

@@ -20,7 +20,6 @@ import { APP_NAME } from "../native/app-channel";
 import { MIN_DAEMON_VERSION } from "../version";
 import {
   daemonTransport,
-  httpOriginOf,
   type EventDemand,
   type EventFrame,
   type EventsHandle,
@@ -434,7 +433,6 @@ export class HostConnection implements HostLink {
     createDirectory: (input) => this.forward((inner) => inner.createDirectory(input)),
     deleteEntry: (input) => this.forward((inner) => inner.deleteEntry(input)),
     getDirectorySuggestions: (input) => this.forward((inner) => inner.getDirectorySuggestions(input)),
-    requestDownloadToken: (cwd, path) => this.forward((inner) => inner.requestDownloadToken(cwd, path)),
     subscribeFile: (input, onUpdate) => this.subscribeFile(input, onUpdate),
     gitClient: () => {
       if (!this.inner) throw notConnected();
@@ -454,7 +452,6 @@ export class HostConnection implements HostLink {
       this.followClient((inner) => inner?.subscribeCompletionNotifications?.(listener)),
     subscribeBoardNotifications: (listener) => this.followClient((inner) => inner?.subscribeBoardNotifications?.(listener)),
     retryEvents: () => this.inner?.retryEvents?.() ?? false,
-    downloadBaseUrl: () => (this.clientUrl ? httpOriginOf(this.clientUrl) : null),
   };
 
   private forward<T>(run: (inner: HostTransport) => Promise<T>): Promise<T> {
