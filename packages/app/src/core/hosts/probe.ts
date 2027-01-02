@@ -54,7 +54,6 @@ export class HostProbeError extends Error {
   readonly reason: string | null;
   readonly lastError: string | null;
   readonly authFailureReason: DaemonAuthFailureReason | null;
-  readonly incompatibleProtocol: boolean;
   /** The daemon is slowing down repeated password attempts (close 1013 or hello timeout). */
   readonly helloDelayed: boolean;
   /**
@@ -69,7 +68,6 @@ export class HostProbeError extends Error {
       reason: string | null;
       lastError: string | null;
       authFailureReason?: DaemonAuthFailureReason | null;
-      incompatibleProtocol?: boolean;
       helloDelayed?: boolean;
       failureCode?: string | null;
     },
@@ -79,7 +77,6 @@ export class HostProbeError extends Error {
     this.reason = details.reason;
     this.lastError = details.lastError;
     this.authFailureReason = details.authFailureReason ?? null;
-    this.incompatibleProtocol = details.incompatibleProtocol ?? false;
     this.helloDelayed = details.helloDelayed ?? false;
     this.failureCode = details.failureCode ?? null;
   }
@@ -96,7 +93,6 @@ export interface ProbeClient {
   readonly isAwaitingHello: boolean;
   readonly lastCloseCode: number | null;
   readonly authFailureReason?: DaemonAuthFailureReason | null;
-  readonly incompatibleProtocol?: boolean;
   connect(reason?: "launch"): Promise<void>;
   close(): Promise<void>;
   getLastServerInfoMessage(): { serverId: string; hostname?: string | null; version?: string | null } | null;
@@ -228,7 +224,6 @@ export function probeHost(
           reason,
           lastError,
           authFailureReason,
-          incompatibleProtocol: client.incompatibleProtocol ?? false,
           helloDelayed: client.lastCloseCode === 1013 || lastError === "Hello timed out",
           failureCode: error instanceof RouteDialError ? error.code : null,
         }),

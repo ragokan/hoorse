@@ -7,7 +7,7 @@
 // ("many" with its oldest chat running: a live row past the preview), "many-pinned" ("many" with all eleven done chats
 // pinned: a Pinned group past the preview, which folds no row), "never-run" (the fixture plus an empty
 // session: its row says Idle, but Mark as done has no execution boundary to mark),
-// "links" and "links-300" (sessions with Work links: dev/links-fixture.ts), "outdated" (the fixture daemon reports an older version, 0.0.18 unless Storage
+// "links" and "links-300" (sessions with Work links: dev/links-fixture.ts), "outdated" (the fixture daemon runs another release, 0.0.18 unless Storage
 // "@hoorse:dev/sidebar-daemon-version" says otherwise: the daemon-outdated callout), "outdated-remote"/
 // "outdated-remote-child"/"outdated-remote-archived" (dev/outdated-remote.ts: this Mac current, the
 // remote host outdated; its remembered session live, archived with a live parent, or archived alone:
@@ -124,9 +124,9 @@ function scenarioCore(scenario: string | null, daemonVersion: string | null = nu
   if (scenario === "outdated-remote-archived") return outdatedRemoteCore("archived-root");
   // "no-pins": a refused marks snapshot leaves Pin unavailable (and Done unsupported); an older daemon version can pair with it.
   if (scenario === "no-pins")
-    return createFixtureCore({ marksSnapshotError: new Error("Session marks are unavailable"), ...(daemonVersion ? { version: daemonVersion } : {}) });
-  // "outdated": the daemon reports an older version than the app, so the sidebar shows its callout.
-  const core = createFixtureCore(scenario === "outdated" || daemonVersion ? { version: daemonVersion ?? "0.0.18" } : {});
+    return createFixtureCore({ marksSnapshotError: new Error("Session marks are unavailable"), ...(daemonVersion ? { refusedDaemonVersion: daemonVersion } : {}) });
+  // "outdated": the daemon runs another release than the app, so the sidebar shows its callout.
+  const core = createFixtureCore(scenario === "outdated" || daemonVersion ? { refusedDaemonVersion: daemonVersion ?? "0.0.18" } : {});
   if (scenario === "sync-error") {
     const transport = fixtureTransport(core);
     transport.call = async () => {
@@ -203,7 +203,7 @@ void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY)
     recordWorktreeCalls(core, worktreeDirty === "true", JSON.parse(worktreeRisk ?? "{}"));
     host.on("dev.sidebar.daemon-version", (payload) => {
       const input = payload as { version?: string; hostId?: string };
-      if (input.version) fixtureLink(core, input.hostId ?? "local").setVersion(input.version);
+      if (input.version) fixtureLink(core, input.hostId ?? "local").refuse(input.version);
     });
     // `app.host.send("dev.sidebar.branch", { directory, branch })`: the folder's repository changes branch, and the
     // daemon says so with vcs.branch.updated (`event: false` changes it without telling anyone).

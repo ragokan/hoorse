@@ -22,6 +22,7 @@ import {
 import { TextFrameWindow } from "@hoorse/protocol/binary-frames/compressed-text-codec";
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-limit";
 import { constants, inflateRawSync } from "node:zlib";
+import { resolveDaemonVersion } from "./daemon-version.js";
 
 // A synchronous reader over zlib, like the app's native one; the daemon's wire format is the
 // protocol's compressed text frame.
@@ -140,6 +141,7 @@ async function connectSocket(port: number, clientId: string): Promise<BunWebSock
       clientId,
       clientType: "browser",
       protocolVersion: 2,
+      appVersion: resolveDaemonVersion(),
     },
     (message) =>
       message.type === "session" &&
@@ -275,6 +277,7 @@ test(
             clientId: `compression-${shapes.indexOf(shape)}`,
             clientType: "mobile",
             protocolVersion: 2,
+            appVersion: resolveDaemonVersion(),
             ...(shape.compression ? { compression: ["deflate", "zstd-later"] } : {}),
           }),
         );
@@ -403,6 +406,7 @@ test(
           clientId,
           clientType: "mobile",
           protocolVersion: 2,
+          appVersion: resolveDaemonVersion(),
           compression: ["deflate"],
         }),
       );
@@ -492,6 +496,7 @@ async function openSession(
       clientId,
       clientType: "browser",
       protocolVersion: 2,
+      appVersion: resolveDaemonVersion(),
       ...(sessionPermissions ? { sessionPermissions } : {}),
     },
     (message) =>

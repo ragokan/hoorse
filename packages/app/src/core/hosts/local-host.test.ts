@@ -7,6 +7,7 @@ import { until } from "../fixtures/test-helpers";
 import { Storage } from "nsh";
 import { expect, test } from "nsh/test";
 import os from "os";
+import nshJson from "../../../nsh.json";
 import { createCore } from "../core";
 import { discoverLocalDaemon, setDaemonFileReader, setLocalDaemonHome } from "./discovery";
 import { useNativeConnect } from "./websocket";
@@ -24,7 +25,7 @@ async function untilNameSaved(name: string) {
 async function answerHello(socket: ScriptedSocket, serverId: string, hostname?: string) {
   socket.open();
   await until(() => socket.sent.some((frame) => frame.includes('"type":"hello"')), "the hello");
-  const payload = { status: "server_info", serverId, ...(hostname ? { hostname } : {}), version: "0.8.19", permissions: ["daemon.read"] };
+  const payload = { status: "server_info", serverId, ...(hostname ? { hostname } : {}), version: nshJson.version, permissions: ["daemon.read"] };
   socket.reply({ type: "session", message: { type: "status", payload } });
 }
 
@@ -161,7 +162,7 @@ test("the local host dials through websocket.connect on a native host, and answe
     await until(() => dialed.length > 0, "the local daemon dialled");
     expect(dialed).toEqual([{ url: "ws://127.0.0.1:9000/ws", headers: {} }]);
     await until(() => daemon.sent.some((frame) => frame.includes('"type":"hello"')), "the hello");
-    const payload = { status: "server_info", serverId: "srv_local", hostname: "studio", version: "0.8.19", permissions: ["daemon.read"] };
+    const payload = { status: "server_info", serverId: "srv_local", hostname: "studio", version: nshJson.version, permissions: ["daemon.read"] };
     daemon.push({ type: "session", message: { type: "status", payload } });
     await until(() => local.connected(), "the local host connected");
     expect(local.activeConnection()).toEqual({ type: "directTcp", endpoint: "127.0.0.1:9000", display: "127.0.0.1:9000" });

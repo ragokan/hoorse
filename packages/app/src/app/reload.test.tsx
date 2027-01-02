@@ -2,6 +2,7 @@
 // connections) and the tree remounted, while the route and the unsent composer text survive.
 // Cmd+Shift+R still renames. Harness: testing/reload-app.tsx (App.tsx's wiring over fixture Cores).
 import { type App, expect, open, test } from "nsh/test";
+import nshJson from "../../nsh.json";
 
 const ENTRY = "./testing/reload-app.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
@@ -178,7 +179,7 @@ test("a remote-host selection survives a reload whose new Core loads its hosts a
     },
   });
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
+  expect(app.texts()).toContain(`Lab runs daemon v0.0.18. This app is v${nshJson.version}.`);
   const remoteState = () => app.texts().find((t) => t.startsWith("cores:")) ?? "";
   await app.keyboard.press("mod+r");
   await app.waitUntil(() => remoteState().includes("cores:2"));
@@ -190,7 +191,7 @@ test("a remote-host selection survives a reload whose new Core loads its hosts a
   expect(kept?.serverId).toBe("remote");
   expect(kept?.sessionID).toBe("ses_fx_remote_a");
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
+  expect(app.texts()).toContain(`Lab runs daemon v0.0.18. This app is v${nshJson.version}.`);
 });
 
 test("mod+r on a chat showing a tool-call group reloads instead of crashing", async () => {

@@ -22,6 +22,7 @@ import { createIsolatedService } from "../opencode-service/test-instance.js";
 import * as listenerLookup from "../opencode-service/listener.js";
 import { removeAfter } from "../../../../test-utils/remove-after.js";
 import { closing } from "../../../../test-utils/closing.js";
+import { resolveDaemonVersion } from "./daemon-version.js";
 
 test("external daemon outage milestones inspect only the injected native port", async () => {
   const fixture = await createIsolatedService();
@@ -438,12 +439,14 @@ describe("hoorse daemon bootstrap", () => {
       url,
       clientId: "machine-read",
       clientType: "browser",
+      appVersion: resolveDaemonVersion(),
       sessionPermissions: ["daemon.read"],
     });
     const denied = new DaemonClient({
       url,
       clientId: "machine-denied",
       clientType: "browser",
+      appVersion: resolveDaemonVersion(),
       sessionPermissions: ["session.read"],
     });
     try {
@@ -512,7 +515,7 @@ describe("hoorse daemon bootstrap", () => {
         clientType: "browser",
         clientId: "removed-client-requests",
         protocolVersion: 2,
-        appVersion: "0.9.0",
+        appVersion: resolveDaemonVersion(),
       }),
     );
     await waitFor(() => expect(hasStatus()).toBe(true));

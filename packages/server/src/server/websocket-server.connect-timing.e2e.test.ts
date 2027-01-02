@@ -3,6 +3,7 @@ import { createLogger } from "./logger.js";
 import { afterEach, expect, test } from "bun:test";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "./test-utils/bun-websocket.js";
+import { resolveDaemonVersion } from "./daemon-version.js";
 
 const cleanup: Array<() => unknown> = [];
 afterEach(async () => {
@@ -44,6 +45,7 @@ async function connect(port: number, clientId: string, helloAfterMs: number) {
       clientId,
       clientType: "mobile",
       protocolVersion: 2,
+      appVersion: resolveDaemonVersion(),
     }),
   );
   return { startedAt, sentAt };

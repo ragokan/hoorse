@@ -29,6 +29,13 @@ function restore(manifest) {
   return restored;
 }
 
+test("the app, its daemon, the CLI and the beta train are one release: other releases refuse each other", () => {
+  for (const path of ["../../package.json", "../protocol/package.json", "../server/package.json", "../cli/package.json"]) {
+    assert.equal(JSON.parse(readFileSync(app(path), "utf8")).version, base.version, path);
+  }
+  assert.equal(BETA_TRAIN_VERSION, base.version);
+});
+
 test("build numbers: beta N of a train is 1010000NN, the release's is 999", () => {
   assert.equal(betaBuild("0.1.0", 1), 101000001);
   assert.equal(betaBuild("0.1.0", 12), 101000012);

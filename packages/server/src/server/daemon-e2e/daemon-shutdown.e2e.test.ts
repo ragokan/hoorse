@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createTestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "../test-utils/bun-websocket.js";
+import { resolveDaemonVersion } from "../daemon-version.js";
 
 // Upstream bounds each socket close because Node's ws waits for the peer's close frame. Bun's server
 // emits close as soon as it closes a socket, so a peer that stops reading cannot hold shutdown.
@@ -49,6 +50,7 @@ async function startSession(socket: BunWebSocket): Promise<void> {
       clientId: "shutdown-peer",
       clientType: "browser",
       protocolVersion: 2,
+      appVersion: resolveDaemonVersion(),
     }),
   );
   await serverInfo;

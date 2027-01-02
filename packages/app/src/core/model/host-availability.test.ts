@@ -4,6 +4,7 @@ import {
   HOST_AVAILABILITY_MESSAGES,
   hostAvailability,
   hostRetryAction,
+  compareSemver,
   isOpenCodeUnavailableOrStarting,
   resolveDaemonOutdatedCallout,
 } from "./host-availability";
@@ -101,25 +102,31 @@ describe("resolveDaemonOutdatedCallout", () => {
     expect(resolveDaemonOutdatedCallout({ ...input, serverId: "other" })?.dismissalKey).toBe("daemon-outdated:other:0.12.0");
   });
 
-  for (const daemonVersion of ["0.13.2", "0.14.0", "v0.13.2+build", "invalid", null]) {
-    test(`hides the notice for current, newer or unknown daemon ${daemonVersion}`, () => {
+  for (const daemonVersion of ["0.13.2", null]) {
+    test(`hides the notice for the app's own release or an unknown daemon ${daemonVersion}`, () => {
       expect(resolveDaemonOutdatedCallout({ ...input, daemonVersion })).toBe(null);
     });
   }
 
-  for (const daemonVersion of ["0.13.2-beta.1", "0.13.2-beta.10", "0.13.2-1"]) {
-    test(`${daemonVersion} predates its stable release`, () => {
-      expect(resolveDaemonOutdatedCallout({ ...input, daemonVersion })).not.toBe(null);
+  test("a newer daemon says to update this app, comparing the parts as numbers", () => {
+    expect(resolveDaemonOutdatedCallout({ ...input, daemonVersion: "0.13.10" })).toMatchObject({
+      title: "App out of date",
+      description: ["My computer runs daemon v0.13.10. This app is v0.13.2.", "Update Hoorse on this device."],
     });
-  }
+  });
+});
 
-  for (const [daemonVersion, appVersion] of [
+describe("compareSemver", () => {
+  for (const [older, newer] of [
+    ["0.13.2-beta.1", "0.13.2"],
+    ["0.13.2-beta.10", "0.13.2"],
+    ["0.13.2-1", "0.13.2"],
     ["0.13.2-beta.2", "0.13.2-beta.10"],
     ["0.13.2-1", "0.13.2-beta"],
     ["0.13.2-beta", "0.13.2-beta.1"],
   ] as const) {
-    test(`compares prereleases ${daemonVersion} and ${appVersion}`, () => {
-      expect(resolveDaemonOutdatedCallout({ ...input, daemonVersion, appVersion })).not.toBe(null);
+    test(`${older} predates ${newer}`, () => {
+      expect(compareSemver(older, newer)).toBeLessThan(0);
     });
   }
 });

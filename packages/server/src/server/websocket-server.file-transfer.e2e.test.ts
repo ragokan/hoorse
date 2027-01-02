@@ -7,6 +7,7 @@ import { decodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/bi
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 import { WSOutboundMessageSchema, type WSOutboundMessage } from "@hoorse/protocol/messages";
 import { BunWebSocket } from "./test-utils/bun-websocket.js";
+import { resolveDaemonVersion } from "./daemon-version.js";
 
 const TEST_TIMEOUT_MS = 30_000;
 const FILE_SIZE = 8 * 1024 * 1024 + 123;
@@ -99,7 +100,13 @@ async function connectSocket(port: number, clientId: string): Promise<BunWebSock
   });
   await sendAndWait(
     socket,
-    { type: "hello", clientId, clientType: "browser", protocolVersion: 2 },
+    {
+      type: "hello",
+      clientId,
+      clientType: "browser",
+      protocolVersion: 2,
+      appVersion: resolveDaemonVersion(),
+    },
     (message) =>
       message.type === "session" &&
       message.message.type === "status" &&

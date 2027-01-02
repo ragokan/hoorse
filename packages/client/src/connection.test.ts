@@ -65,6 +65,10 @@ function connection(
     connectTimeoutMs?: number;
     helloTimeoutMs?: number;
     acknowledgeHello?: boolean;
+    /** Makes the client an app of this release, which takes only a daemon of the same one. */
+    appVersion?: string;
+    /** The release the daemon's `server_info` reports. */
+    daemonVersion?: () => string;
     /** The client asks for compressed text frames and reads them with this reader. */
     compression?: boolean;
     /** The daemon sends its text as compressed frames, one window per transport. */
@@ -111,6 +115,7 @@ function connection(
                 permissions: ["daemon.read", "daemon.manage", "files.read", "files.write"],
                 status: "server_info",
                 serverId: "test",
+                version: options.daemonVersion?.(),
               },
             },
           }),
@@ -162,6 +167,7 @@ function connection(
   const client = new DaemonClient({
     url: "ws://test",
     clientId: "test",
+    ...(options.appVersion ? { clientType: "mobile", appVersion: options.appVersion } : {}),
     transportFactory: () => {
       transports += 1;
       compressor = compressedTextEncoder();
@@ -1758,6 +1764,49 @@ test("a saved host's client refuses another daemon at its address and sends it n
   (await attempt(2)).answer();
   expect(client.getConnectionState().status).toBe("connected");
   expect(client.serverMismatch).toBe(false);
+});
+
+test("an app refuses another release, says which side to update and connects once they match", async () => {
+  let daemonVersion = "0.1.9";
+  await using h = connection({
+    appVersion: "nsh-0.1.10",
+    daemonVersion: () => daemonVersion,
+    reconnect: true,
+    reconnectPolicy: { baseDelayMs: 1, maxDelayMs: 1 },
+  });
+  void h.client.connect().catch(() => {});
+  h.open();
+  expect(h.client.getConnectionState().status).toBe("disconnected");
+  expect(h.client.refusedDaemonVersion).toBe("0.1.9");
+  expect(h.client.lastError).toBe(
+    "The daemon runs v0.1.9 and this app is v0.1.10. Update the daemon on that computer, then restart it.",
+  );
+
+  // The daemon is updated: the next dial is admitted.
+  daemonVersion = "0.1.10";
+  await waitFor(() => expect(h.transports()).toBe(2));
+  h.open();
+  expect(h.client.getConnectionState().status).toBe("connected");
+  expect(h.client.refusedDaemonVersion).toBeNull();
+});
+
+test("a daemon's refusal of an older app names the app as the side to update", async () => {
+  await using h = connection({ appVersion: "nsh-0.1.10", acknowledgeHello: false });
+  const connecting = h.client.connect();
+  h.open();
+  h.raw(
+    JSON.stringify({
+      type: "hello.rejected",
+      reason: "incompatible_protocol",
+      version: "0.2.0",
+      accepts: ["password"],
+    }),
+  );
+  h.disconnect({ code: 4003, reason: "Update this app: the host runs Hoorse 0.2.0." });
+  await expect(connecting).rejects.toThrow(
+    "The daemon runs v0.2.0 and this app is v0.1.10. Update this app.",
+  );
+  expect(h.client.refusedDaemonVersion).toBe("0.2.0");
 });
 
 test("a correlated restart acknowledgement settles before disconnect", async () => {

@@ -160,7 +160,6 @@ describe("the connection facade", () => {
           getLastServerInfoMessage: () => null,
           authFailureReason: null,
           serverMismatch: false,
-          incompatibleProtocol: false,
           lastError: null,
           close: async () => {},
         };

@@ -4,6 +4,7 @@
 // the selection to its parent or clears it.
 //   nsh test -j 1 src/features/sidebar/dev/outdated-selection.test.tsx
 import { expect, open, test } from "nsh/test";
+import nshJson from "../../../../nsh.json";
 
 const ENTRY = "./Entry.tsx";
 const ROOT_ENTRY = "./outdated-root-entry.tsx";
@@ -37,13 +38,13 @@ test("cold launch on History: the callout shows for the remembered remote host, 
   using app = await open(ENTRY, cold("outdated-remote", selection(REMOTE_A)));
   await app.waitFor("id:daemon-outdated-callout");
   expect(app.texts()).toContain("Daemon out of date");
-  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
+  expect(app.texts()).toContain(`Lab runs daemon v0.0.18. This app is v${nshJson.version}.`);
 });
 
 test("the remembered session archived: the selection moves to its live parent", async () => {
   using app = await open(ENTRY, cold("outdated-remote-child", selection(REMOTE_A, REMOTE_B)));
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
+  expect(app.texts()).toContain(`Lab runs daemon v0.0.18. This app is v${nshJson.version}.`);
   await app.waitUntil(
     () => app.storage()[SELECTION_KEY] === JSON.stringify({ serverId: "remote", sessionID: REMOTE_B }),
   );
@@ -66,7 +67,7 @@ test("a new-session selection drives the callout's host", async () => {
   const stored = JSON.stringify({ serverId: "remote", newSession: { folder: "/work", draftId: "d1" } });
   using app = await open(ENTRY, cold("outdated-remote", stored));
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
+  expect(app.texts()).toContain(`Lab runs daemon v0.0.18. This app is v${nshJson.version}.`);
 });
 
 for (const { kind, stored } of [
@@ -76,7 +77,7 @@ for (const { kind, stored } of [
   test(`the remote host removed while mounted clears ${kind} selection`, async () => {
     using app = await open(ROOT_ENTRY, cold("outdated-remote", stored));
     await app.waitFor("id:daemon-outdated-callout");
-    expect(app.texts()).toContain("Lab runs daemon v0.0.18. This app is v0.1.4.");
+    expect(app.texts()).toContain(`Lab runs daemon v0.0.18. This app is v${nshJson.version}.`);
     await app.press("id:root-remove-remote");
     await app.waitUntil(() => app.storage()[SELECTION_KEY] === undefined);
   });

@@ -28,6 +28,7 @@ export class FakeLink implements HostLink {
   private info: ServerInfo;
   private readonly infoVersion = signal(0);
   private readonly authFailureSignal = signal<"password_required" | "incorrect_password" | null>(null);
+  private readonly refusedSignal: Signal<string | null>;
 
   /** The serverId "this machine's daemon" reports (`HostStore.isLocal()` compares with it). */
   readonly localServerId: Accessor<string | null>;
@@ -38,7 +39,8 @@ export class FakeLink implements HostLink {
       status?: ConnectionStatus;
       hostname?: string;
       localServerId?: string | null;
-      version?: string;
+      /** The daemon and this app refuse each other for running different releases (`refuse`). */
+      refusedDaemonVersion?: string;
       /**
        * The connection carries `daemon.read`: Settings → Host → Devices lists the fake's
        * `connectedClients`. Off by default, so Devices says the connection can't list clients.
@@ -51,19 +53,22 @@ export class FakeLink implements HostLink {
     this.statusSignal = signal<ConnectionStatus>(options.status ?? "online");
     const localServerId = options.localServerId ?? null;
     this.localServerId = () => localServerId;
+    this.refusedSignal = signal<string | null>(options.refusedDaemonVersion ?? null);
     this.info = {
       serverId: transport.serverId,
       hostname: options.hostname ?? "studio",
-      version: options.version ?? "fixture",
+      version: "fixture",
       permissions: ["session.read", "session.write", "files.read", ...(options.connectedClients ? ["daemon.read"] : [])],
       deleteMovesToTrash: options.deleteMovesToTrash ?? false,
     };
   }
 
-  /** Sets the hello's daemon `version`; `serverInfo()` readers update (an outdated-daemon test). */
-  setVersion(version: string) {
-    this.info = { ...this.info, version };
-    this.infoVersion.set(this.infoVersion() + 1);
+  /**
+   * The daemon's release, refused for not being the app's (an out-of-date test). A fixture host keeps
+   * its status and rows, so the callout's host choice can be tested over them.
+   */
+  refuse(daemonVersion: string) {
+    this.refusedSignal.set(daemonVersion);
   }
 
   /** Sets whether the daemon reports Files' Delete moves entries to the Trash. */
@@ -80,6 +85,7 @@ export class FakeLink implements HostLink {
     return auth === "password_required" ? "Password required" : auth === "incorrect_password" ? "Incorrect password" : "Fixture error";
   };
   readonly authFailure: Accessor<"password_required" | "incorrect_password" | null> = () => this.authFailureSignal();
+  readonly refusedDaemonVersion: Accessor<string | null> = () => this.refusedSignal();
   readonly serverInfo: Accessor<ServerInfo | null> = () => {
     this.infoVersion();
     return this.statusSignal() === "online" ? this.info : null;
@@ -129,8 +135,8 @@ export interface FixtureCoreOptions extends FakeTransportOptions {
   connectedClients?: boolean;
   /** Where the local host keeps its chat pages (cache/tail-store.ts; default none). */
   tails?: TailStorage;
-  /** The daemon version the hosts' hellos report (default "fixture", not a version: no outdated callout). */
-  version?: string;
+  /** Every host's daemon is refused for being this release (default: none, so no out-of-date callout). */
+  refusedDaemonVersion?: string;
   /** The hosts report Files' Delete moves entries to the Trash (default false: permanent). */
   deleteMovesToTrash?: boolean;
 }
@@ -150,7 +156,7 @@ export function createFixtureCore(options: FixtureCoreOptions = {}): Core {
   const local = new FakeTransport(buildFixture(now), options);
   // The local fixture host plays this Mac's daemon: isLocal() is true for it, false for buildbox.
   const stores = [
-    new HostStore("local", () => localEntry, new FakeLink(local, { hostname: localHostname, localServerId: local.serverId, version: options.version, connectedClients: options.connectedClients ?? false, deleteMovesToTrash: options.deleteMovesToTrash ?? false }), {
+    new HostStore("local", () => localEntry, new FakeLink(local, { hostname: localHostname, localServerId: local.serverId, refusedDaemonVersion: options.refusedDaemonVersion, connectedClients: options.connectedClients ?? false, deleteMovesToTrash: options.deleteMovesToTrash ?? false }), {
       tails: options.tails ? createTailStore({ storage: options.tails, key: "local" }) : null,
       replica: options.tails ? createReplicaStore(options.tails, "local") : null,
     }),
@@ -158,7 +164,7 @@ export function createFixtureCore(options: FixtureCoreOptions = {}): Core {
   if (options.offlineHost ?? true) {
     const remoteEntry: HostEntry = { id: "buildbox", kind: "remote", label: "Build box", url: "ws://buildbox.local:3737/ws" };
     const remote = new FakeTransport(buildRemoteFixture(now), { ...options, serverId: "srv_fixture_remote" });
-    const link = new FakeLink(remote, { hostname: "buildbox", localServerId: local.serverId, version: options.version, connectedClients: options.connectedClients ?? false, deleteMovesToTrash: options.deleteMovesToTrash ?? false });
+    const link = new FakeLink(remote, { hostname: "buildbox", localServerId: local.serverId, refusedDaemonVersion: options.refusedDaemonVersion, connectedClients: options.connectedClients ?? false, deleteMovesToTrash: options.deleteMovesToTrash ?? false });
     const store = new HostStore("buildbox", () => remoteEntry, link);
     stores.push(store);
     // Show it with last-known data and "Unknown" statuses, like a host that dropped.

@@ -597,6 +597,8 @@ export const WSHelloMessageSchema = type({
   "sessionPermissions?": DaemonPermissionSchema.array().atMostLength(64),
   clientId: "1 <= string <= 1024",
   clientType: "'mobile' | 'browser' | 'cli' | 'mcp'",
+  // Always 2. Daemons before the release check need it to answer at all, and their `server_info` is
+  // how a newer app learns they are older.
   protocolVersion: "number.integer & number.safe",
   "auth?": type.or(
     { kind: "'password'", password: HelloPasswordSchema },
@@ -627,6 +629,8 @@ export const WSSessionOutboundSchema = type({
 export const WSHelloRejectedMessageSchema = type({
   type: "'hello.rejected'",
   reason: "'password_required' | 'incorrect_password' | 'incompatible_protocol'",
+  /** The daemon's release, with `incompatible_protocol`: the app runs another one. */
+  "version?": "string",
   accepts: "'password'[]",
 });
 
