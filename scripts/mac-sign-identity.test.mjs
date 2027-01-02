@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseFindIdentity, pickMacSignIdentity } from "./mac-sign-identity.mjs";
+import { removeAfter } from "../test-utils/remove-after";
 
 const DEV = "Apple Development: dev@example.com (AAAAAAAAAA)";
 const OTHER_DEV = "Apple Development: other@example.com (BBBBBBBBBB)";
@@ -19,85 +20,82 @@ const developerId = identity("D", DEVELOPER_ID, "2030-01-01");
 
 test("Hoorse compiler signs and verifies with its permanent identifier and runtime entitlements", async () => {
   const root = await mkdtemp(join(tmpdir(), "hoorse-signing-contract-"));
-  try {
-    const bin = join(root, "bin");
-    await mkdir(bin);
-    const log = join(root, "codesign.jsonl");
-    const signer = join(bin, "codesign");
-    // build-binaries.ts compiles with the in-process Bun.build, which a `bun` stand-in on PATH
-    // never reached, so the test compiled the whole daemon: a 99 MB executable that took 0.6 s
-    // idle and ran past the 5 s budget in the gate's scripts run (docs/testing.md). The compiler
-    // is stood in for here; scripts/smoke-binary.test.ts compiles for real.
-    const compiler = join(root, "fake-compiler.ts");
-    await writeFile(
+  using _removal = removeAfter(root);
+  const bin = join(root, "bin");
+  await mkdir(bin);
+  const log = join(root, "codesign.jsonl");
+  const signer = join(bin, "codesign");
+  // build-binaries.ts compiles with the in-process Bun.build, which a `bun` stand-in on PATH
+  // never reached, so the test compiled the whole daemon: a 99 MB executable that took 0.6 s
+  // idle and ran past the 5 s budget in the gate's scripts run (docs/testing.md). The compiler
+  // is stood in for here; scripts/smoke-binary.test.ts compiles for real.
+  const compiler = join(root, "fake-compiler.ts");
+  await writeFile(
+    compiler,
+    `Bun.build = async ({ compile }) => { await Bun.write(compile.outfile, "fake compiled executable"); return { success: true, logs: [], outputs: [], metafile: { inputs: {} } }; };\n`,
+  );
+  await writeFile(
+    signer,
+    `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n");\n`,
+  );
+  await chmod(signer, 0o755);
+  const output = join(root, "out");
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "--preload",
       compiler,
-      `Bun.build = async ({ compile }) => { await Bun.write(compile.outfile, "fake compiled executable"); return { success: true, logs: [], outputs: [], metafile: { inputs: {} } }; };\n`,
-    );
-    await writeFile(
-      signer,
-      `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n");\n`,
-    );
-    await chmod(signer, 0o755);
-    const output = join(root, "out");
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "--preload",
-        compiler,
-        new URL("./build-binaries.ts", import.meta.url).pathname,
-        "darwin-arm64",
-        "--ad-hoc",
-      ],
-      {
-        env: { ...process.env, PATH: bin + ":" + process.env.PATH, HOORSE_BINARY_OUT_DIR: output },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const [stdout, stderr, exit] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
-    expect(stdout).toContain("ad-hoc signing (no Keychain)");
-    const executable = join(output, "hoorse-darwin-arm64");
-    const launcher = join(output, "claude-launcher-darwin-arm64");
-    const entitlements = new URL("./daemon.entitlements.plist", import.meta.url).pathname;
-    // The stand-in compiler ran, not the real one: a stand-in that goes unused fails nowhere else.
-    expect(await readFile(executable, "utf8")).toBe("fake compiled executable");
-    expect(await readFile(launcher, "utf8")).toBe("fake compiled executable");
-    expect(Bun.JSONL.parse(await readFile(log, "utf8"))).toEqual([
-      [
-        "--force",
-        "--sign",
-        "-",
-        "--identifier",
-        "com.ragokan.hoorse.daemon",
-        "--options",
-        "runtime",
-        "--entitlements",
-        entitlements,
-        executable,
-      ],
-      ["--verify", "--strict", executable],
-      [
-        "--force",
-        "--sign",
-        "-",
-        "--identifier",
-        "com.ragokan.hoorse.claude-launcher",
-        "--options",
-        "runtime",
-        "--entitlements",
-        entitlements,
-        launcher,
-      ],
-      ["--verify", "--strict", launcher],
-    ]);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+      new URL("./build-binaries.ts", import.meta.url).pathname,
+      "darwin-arm64",
+      "--ad-hoc",
+    ],
+    {
+      env: { ...process.env, PATH: bin + ":" + process.env.PATH, HOORSE_BINARY_OUT_DIR: output },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+  expect(stdout).toContain("ad-hoc signing (no Keychain)");
+  const executable = join(output, "hoorse-darwin-arm64");
+  const launcher = join(output, "claude-launcher-darwin-arm64");
+  const entitlements = new URL("./daemon.entitlements.plist", import.meta.url).pathname;
+  // The stand-in compiler ran, not the real one: a stand-in that goes unused fails nowhere else.
+  expect(await readFile(executable, "utf8")).toBe("fake compiled executable");
+  expect(await readFile(launcher, "utf8")).toBe("fake compiled executable");
+  expect(Bun.JSONL.parse(await readFile(log, "utf8"))).toEqual([
+    [
+      "--force",
+      "--sign",
+      "-",
+      "--identifier",
+      "com.ragokan.hoorse.daemon",
+      "--options",
+      "runtime",
+      "--entitlements",
+      entitlements,
+      executable,
+    ],
+    ["--verify", "--strict", executable],
+    [
+      "--force",
+      "--sign",
+      "-",
+      "--identifier",
+      "com.ragokan.hoorse.claude-launcher",
+      "--options",
+      "runtime",
+      "--entitlements",
+      entitlements,
+      launcher,
+    ],
+    ["--verify", "--strict", launcher],
+  ]);
 });
 
 describe("parseFindIdentity", () => {
