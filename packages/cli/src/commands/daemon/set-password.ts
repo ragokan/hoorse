@@ -20,12 +20,8 @@ interface SetPasswordResult {
   message: string;
 }
 
-/** Resolves `null` when the user cancels. */
-export type PromptPassword = (message: string) => Promise<string | null>;
-
 export interface SetPasswordOptions {
   home?: string;
-  promptPassword?: PromptPassword;
   /** The identity the CLI runs as; the executable's unless the program names another. */
   identity?: CliIdentity;
 }
@@ -34,100 +30,11 @@ function createCommandError(code: string, message: string, details?: string): Co
   return { code, message, ...(details ? { details } : {}) };
 }
 
-function terminalPasswordPrompt(identity: CliIdentity): PromptPassword {
-  if (!process.stdin.isTTY) {
-    throw createCommandError(
-      "PASSWORD_TTY_REQUIRED",
-      `${identity.name} daemon set-password needs a terminal to read the password`,
-      "Run it in an interactive terminal, or set HOORSE_PASSWORD in the daemon's environment instead.",
-    );
-  }
-  return hiddenLineReader(process.stdin, process.stdout);
-}
-
-/** What the reader uses of a terminal input. Their `this` returns are widened so a test can stand in for it. */
-interface HiddenInput {
-  setRawMode(mode: boolean): unknown;
-  setEncoding(encoding: BufferEncoding): unknown;
-  resume(): unknown;
-  pause(): unknown;
-  on(event: "data", listener: (chunk: string) => void): unknown;
-  off(event: "data", listener: (chunk: string) => void): unknown;
-}
-
-/**
- * Reads lines without echoing them. Ctrl+C, Ctrl+D or Escape cancels. Input after an Enter (a
- * pasted or fast-typed confirmation) carries over to the next prompt.
- */
-export function hiddenLineReader(
-  input: HiddenInput,
-  output: Pick<NodeJS.WriteStream, "write">,
-): PromptPassword {
-  let pending = "";
-  return (message) =>
-    new Promise((resolve) => {
-      let value = "";
-      let done = false;
-      const finish = (result: string | null) => {
-        done = true;
-        input.off("data", onData);
-        input.setRawMode(false);
-        input.pause();
-        output.write("\n");
-        resolve(result);
-      };
-      const onData = (chunk: string) => {
-        const chars = Array.from(chunk);
-        for (let i = 0; i < chars.length; i++) {
-          const char = chars[i];
-          if (char === "\r" || char === "\n") {
-            pending = chars.slice(char === "\r" && chars[i + 1] === "\n" ? i + 2 : i + 1).join("");
-            return finish(value);
-          }
-          if (char === "\u0003" || char === "\u0004" || char === "\u001b") {
-            pending = "";
-            return finish(null);
-          }
-          value =
-            char === "\u007f" || char === "\b"
-              ? Array.from(value).slice(0, -1).join("")
-              : value + char;
-        }
-      };
-      output.write(`${message}: `);
-      input.setRawMode(true);
-      input.setEncoding("utf8");
-      input.on("data", onData);
-      const carried = pending;
-      pending = "";
-      if (carried) onData(carried);
-      if (!done) input.resume();
-    });
-}
-
 function normalizeDaemonPassword(value: string): string {
   const password = value.trim();
   if (!password) {
     throw createCommandError("PASSWORD_REQUIRED", "Password cannot be empty");
   }
-  return password;
-}
-
-async function promptForPassword(promptPassword: PromptPassword): Promise<string> {
-  const first = await promptPassword("New daemon password");
-  if (first === null) {
-    throw createCommandError("PASSWORD_CANCELLED", "Password update cancelled");
-  }
-  const password = normalizeDaemonPassword(first);
-
-  const second = await promptPassword("Confirm daemon password");
-  if (second === null) {
-    throw createCommandError("PASSWORD_CANCELLED", "Password update cancelled");
-  }
-  if (password !== second.trim()) {
-    throw createCommandError("PASSWORD_MISMATCH", "Passwords do not match");
-  }
-
   return password;
 }
 
@@ -160,14 +67,23 @@ export async function setDaemonPasswordInConfig(
   };
 }
 
+/**
+ * Reads the password from standard input, so a script or an agent can set it without putting it in
+ * an argument. Surrounding whitespace is dropped, as the app and the CLI drop it from what they send.
+ */
 export async function runSetPasswordCommand(
-  options: CommandOptions & Pick<SetPasswordOptions, "promptPassword">,
+  options: CommandOptions,
   _command: Command,
 ): Promise<SetPasswordResult> {
-  const promptPassword = options.promptPassword ?? terminalPasswordPrompt(options.identity);
-  const newPassword = await promptForPassword(promptPassword);
-  return setDaemonPasswordInConfig(newPassword, {
-    home: options.daemonTarget.home,
-    identity: options.identity,
+  const { identity, daemonTarget } = options;
+  if (process.stdin.isTTY)
+    throw createCommandError(
+      "PASSWORD_STDIN_REQUIRED",
+      `Pipe the new password to set-password: printf '%s\\n' "$PASSWORD" | ${identity.name} daemon set-password --home ${JSON.stringify(daemonTarget.home)}`,
+      "It is not typed at a prompt. Or set HOORSE_PASSWORD in the daemon's environment instead.",
+    );
+  return setDaemonPasswordInConfig(await Bun.stdin.text(), {
+    home: daemonTarget.home,
+    identity,
   });
 }

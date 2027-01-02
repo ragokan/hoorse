@@ -35,7 +35,9 @@ The daemon sees only the names you list. A proxy that rewrites Host to `localhos
 passes the default allowlist unlisted, and its requests look local, so give every proxied daemon a
 password. A tunnel's names belong in `daemon.encryptedHostnames` too
 ([encrypted routes](#encrypted-routes)). Passwords are
-bcrypt-hashed in config; the per-run local credential is a private file. See
+bcrypt-hashed in config; the per-run local credential is a private file. `hoorse daemon
+set-password` takes the new one only on standard input and refuses a terminal, so it is never an
+argument that a process list or a shell history keeps. See
 `packages/server/src/server/session-admission-auth.ts` and
 `packages/protocol/src/daemon-start-check.ts`.
 

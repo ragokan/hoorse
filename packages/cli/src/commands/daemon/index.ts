@@ -22,7 +22,7 @@ export function createDaemonCommand(): Command {
     daemon.addCommand(command);
   daemon
     .command("set-password")
-    .description("Save a hashed daemon password (local operation)")
+    .description("Save a hashed daemon password, read from standard input (local operation)")
     .action(withOutput(runSetPasswordCommand));
   return daemon;
 }

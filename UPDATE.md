@@ -382,8 +382,9 @@ it, including its HOME/XDG/PATH/database environment. Where the Mac app owns the
 a second manager for the same home; a login LaunchAgent that opens Hoorse.app at login carries no
 password, since the daemon reads `daemon.auth.password` from its home's `config.json`.
 
-If a password must change, run `hoorse daemon set-password --home ~/.hoorse` in an interactive
-terminal; never put that prompt in a detached job. Never copy a live SQLite database.
+If a password must change, pipe it in from a variable or a private file:
+`printf '%s\n' "$PASSWORD" | hoorse daemon set-password --home ~/.hoorse`. Never write it into a
+command, a script or a log. Never copy a live SQLite database.
 
 ## Release version
 

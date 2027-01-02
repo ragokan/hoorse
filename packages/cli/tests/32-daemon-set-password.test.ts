@@ -3,22 +3,10 @@ import assert from "node:assert";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Command } from "commander";
+import { isBearerTokenValidAsync } from "@hoorse/server/auth";
 import { runLocalHoorse } from "./helpers/local-cli.ts";
-import {
-  runSetPasswordCommand,
-  setDaemonPasswordInConfig,
-  type PromptPassword,
-} from "../src/commands/daemon/set-password.ts";
+import { setDaemonPasswordInConfig } from "../src/commands/daemon/set-password.ts";
 import { removeAfter } from "../../../test-utils/remove-after.ts";
-
-function promptSequence(values: string[]): PromptPassword {
-  return async () => {
-    const value = values.shift();
-    if (value === undefined) throw new Error("prompt called too many times");
-    return value;
-  };
-}
 
 test("32-daemon-set-password", async () => {
   const root = await mkdtemp(join(tmpdir(), "hoorse-set-password-"));
@@ -57,43 +45,26 @@ test("32-daemon-set-password", async () => {
   }
 
   {
-    await assert.rejects(
-      runSetPasswordCommand(
-        {
-          home: hoorseHome,
-          daemonTarget: { home: hoorseHome },
-          identity: { name: "hoorse", channel: "stable" } as const,
-          promptPassword: promptSequence(["first-secret", "second-secret"]),
-        },
-        new Command(),
-      ),
-      (error: unknown) =>
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === "PASSWORD_MISMATCH",
-    );
-  }
-
-  {
     const pipedHome = join(root, "piped");
     await mkdir(pipedHome, { recursive: true });
-    const result = await runLocalHoorse(
-      ["daemon", "set-password", "--home", pipedHome, "--json"],
-      {},
-      undefined,
-      "x\nx\n",
-    );
+    const run = (stdin: string) =>
+      runLocalHoorse(["daemon", "set-password", "--home", pipedHome], {}, undefined, stdin);
 
-    assert.strictEqual(result.exitCode, 1, result.stderr.toString());
-    const error: {
-      code: string;
-      message: string;
-      details: string;
-    } = JSON.parse(result.stderr.toString()).error;
-    assert.strictEqual(error.code, "PASSWORD_TTY_REQUIRED");
-    assert.match(error.message, /needs a terminal/);
-    assert.match(error.details, /HOORSE_PASSWORD/);
+    const empty = await run("\n");
+    assert.strictEqual(empty.exitCode, 1, empty.stderr.toString());
+    assert.strictEqual(JSON.parse(empty.stderr.toString()).error.code, "PASSWORD_REQUIRED");
     await assert.rejects(readFile(join(pipedHome, "config.json"), "utf-8"));
+
+    const saved = await run("piped secret\n");
+    assert.strictEqual(saved.exitCode, 0, saved.stderr.toString());
+    assert.strictEqual(JSON.parse(saved.stdout.toString()).action, "password_set");
+    assert.ok(!(saved.stdout.toString() + saved.stderr.toString()).includes("piped secret"));
+    const config = JSON.parse(await readFile(join(pipedHome, "config.json"), "utf-8"));
+    assert.ok(
+      await isBearerTokenValidAsync({
+        password: config.daemon.auth.password,
+        token: "piped secret",
+      }),
+    );
   }
 }, 120_000);
