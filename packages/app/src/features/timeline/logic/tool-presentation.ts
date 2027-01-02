@@ -35,7 +35,6 @@ export interface ToolCallPresentation {
   hasDetails: boolean;
   canOpenDetails: boolean;
   openFilePath: string | null;
-  peerTarget?: string;
 }
 
 type ToolCallIconResolver = (
@@ -45,14 +44,6 @@ type ToolCallIconResolver = (
 
 function displayDetail(detail: ToolCallDetail | undefined): ToolCallDetail {
   return detail ?? { type: "unknown", input: null, output: null };
-}
-
-function sentPeerTarget(input: BuildToolCallPresentationInput) {
-  if (input.toolName !== "peer_send" || input.status !== "completed") return;
-  const metadata = input.metadata;
-  if (metadata?.peerStatus !== "admitted") return;
-  const { sessionID } = metadata;
-  if (typeof sessionID === "string" && /^ses_[A-Za-z0-9_]+$/.test(sessionID)) return sessionID;
 }
 
 export function buildToolCallPresentation(
@@ -95,6 +86,5 @@ export function buildToolCallPresentation(
     hasDetails,
     canOpenDetails: hasDetails || isLoadingDetails,
     openFilePath: extractToolCallFilePath(opened.detail),
-    peerTarget: sentPeerTarget(input),
   };
 }

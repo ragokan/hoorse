@@ -8,7 +8,7 @@ function Page() {
     <View class="flex-1 bg-surface0">
       <Scroll class="flex-1">
         <View class="w-full self-center gap-6 px-4 py-4" style={{ maxWidth: 820 }}>
-          <ToolCallDetailsContent toolName="task" detail={{ type: "sub_agent", description: "Find the retry code", host: "build-box", prompt: "Search src for retry loops" }} />
+          <ToolCallDetailsContent toolName="task" detail={{ type: "sub_agent", description: "Find the retry code", prompt: "Search src for retry loops" }} />
           <ToolCallDetailsContent
             toolName="grep"
             detail={{

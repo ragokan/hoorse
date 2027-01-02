@@ -1,7 +1,7 @@
 // The session's prompt index (`promptSearchText`, `readPromptIndex`): every user message and every automation
 // wake, 200 a page, oldest first, continuing after the last read page while the history epoch holds. Inbox prompts
 // and those after a staged revert are left out (`useVisiblePromptIndex`).
-import { automationMarker, isAutomationWake } from "../../../core";
+import { automationMarker, isAutomationWake, sessionOrigin } from "../../../core";
 import type { HostStore, InboxItem, MessageInfo } from "../../../core";
 import type { ChatPrompt, ChatPromptIndex } from "./model";
 
@@ -98,8 +98,8 @@ async function readPages(input: {
     );
     input.signal?.throwIfAborted();
     for (const message of page.data) {
-      // A synthetic message is a prompt only when an automation sent it.
-      const prompt = input.type === "user" ? message.type === "user" : isAutomationWake(message);
+      // A synthetic message is a prompt only when an automation sent it; another chat's message is not one.
+      const prompt = input.type === "user" ? message.type === "user" && !sessionOrigin(message.metadata) : isAutomationWake(message);
       if (!prompt || input.known.has(message.id)) continue;
       input.known.add(message.id);
       fresh.push(message as PromptMessage);

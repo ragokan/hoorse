@@ -741,7 +741,7 @@ removed message changes the history epoch and restarts it (`readPromptIndex`). A
 is a synthetic message (2.6.0), and `message.list` takes one `type` with no list and no metadata filter
 (checked on 2.6.1), so the synthetic messages are a second paged read with its own cursor, run beside the
 first. Only the automation's wakes (`isAutomationWake`) enter the index; the other synthetic messages
-(subagent and peer notices, job ends) are read and dropped, so a session full of them pays pages for nothing.
+(subagent notices, job ends) are read and dropped, so a session full of them pays pages for nothing.
 The two reads merge by creation time, and a wake leads with the timeline's `Automation: name` label,
 so its reply marks it in the rail. Search indexes up to
 16K characters per prompt from native display text, context labels and that label, separate from its short

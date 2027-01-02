@@ -168,9 +168,9 @@ describe("composer.test", () => {
   });
 
   test("the queue lists a message from another chat with its sender, and Send now steers it", async () => {
-    const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working", "@hoorse:dev/composer-peer": "Billing migration" } });
+    const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "session:ses_fx_working", "@hoorse:dev/composer-peer": "1" } });
     await app.waitFor("id:composer-queued-message-msg_peer_queued");
-    await app.waitFor("id:composer-queued-message-msg_peer_queued >> text:From Billing migration");
+    await app.waitFor("id:composer-queued-message-msg_peer_queued >> text:From Fix flaky timezone test in scheduler");
     await app.waitFor("id:composer-queued-message-msg_peer_queued >> text:The migration is merged: rebase before you go on.");
     await app.press("id:composer-queued-send-msg_peer_queued");
     const patch = await waitForCall(app, "PATCH", /^\/api\/session\/ses_fx_working\/inbox\/msg_peer_queued$/);

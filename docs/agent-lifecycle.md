@@ -54,11 +54,11 @@ Claude placement and process handoff follow the [cc-proxy launch contract](accou
 
 Agents can send or check a peer session in another project on the same OpenCode service. The
 [plugin](../packages/oc-plugin/README.md#same-host-peer-messages) owns authorization,
-inbox admission, and reply limits; Hoorse only displays the native result. Select **Message from**
-to open the sender or **Sent to** to open the receiver. The details button beside **Sent to**
-opens the tool call. Peer input has no user
-bubble, History preview, unread entry, or notification of its own. A receiver's later turn follows
-the normal completion rules.
+inbox admission, and reply limits. The app shows a message that carries OpenCode's
+`metadata.sessionOrigin` as another chat's, not as your prompt: a **Message from** row, and
+**From** in the queue; select the name to open the sender. Such a message has no user
+bubble, place in the prompt rail or ↑ recall, History preview, unread entry
+or notification of its own. A receiver's later turn follows the normal completion rules.
 See the [plugin's peer messaging contract](../packages/oc-plugin/README.md#same-host-peer-messages)
 for receipt retention and the native cancellation race: a cancel after the final inbox check can
 be undone by the wake request. If the note is then delivered, it can be replied to.

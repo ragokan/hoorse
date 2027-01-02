@@ -246,8 +246,9 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
     if (env && toggleNode) env.view.requestDisclosureHold({ trigger: toggleNode, edge: "top", apply });
     else apply();
   };
-  const senderName = () => props.sender.title ?? props.sender.id;
   const peer = () => props.event === "peer-message";
+  // Another chat's message carries only its session: the row shows the title that session has here.
+  const senderName = () => props.sender.title ?? (peer() ? (env?.host.session(props.sender.id)?.title ?? "another chat") : props.sender.id);
   const isOpen = () => model().collapsible && expanded();
   const shownText = () => (isOpen() ? "" : model().inlineText);
   const badge = () => model().badge;
@@ -293,7 +294,7 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
             ) : null}
             <View class="min-w-0 flex-1" style={{ pointerEvents: "none" }} accessibilityElementsHidden={model().collapsible}>
               {!isCompact() && shownText() !== "" ? (
-                <UiText size="base" color="foreground-muted" leading="base" class="py-2" numberOfLines={model().collapsible || peer() ? 1 : undefined}>
+                <UiText size="base" color="foreground-muted" leading="base" class="py-2" numberOfLines={model().collapsible ? 1 : undefined}>
                   {shownText()}
                 </UiText>
               ) : null}
@@ -315,7 +316,7 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
               accessibilityElementsHidden={model().collapsible}
               testID="agent-message-preview"
             >
-              <UiText size="base" color="foreground-muted" leading="base" class="py-2" numberOfLines={model().collapsible || peer() ? 1 : undefined}>
+              <UiText size="base" color="foreground-muted" leading="base" class="py-2" numberOfLines={model().collapsible ? 1 : undefined}>
                 {shownText()}
               </UiText>
             </View>

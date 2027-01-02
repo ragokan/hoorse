@@ -70,8 +70,6 @@ export interface ExpandableBadgeProps {
   iconColor?: "status-success" | "status-running";
   isExpanded: boolean;
   onToggle?: () => void;
-  /** A peer message's target session: the row opens it, an info button toggles the details. */
-  onOpenTarget?: () => void;
   onOpenFile?: () => void;
   renderDetails?: () => JSX.Element;
   isLoading?: boolean;
@@ -204,11 +202,10 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
   const env = useOptionalTimeline();
   // The row's conditions are computeds: each reads a prop the row's presentation rebuilds (a new object or closure) whenever
   // anything under it changes, and a condition that is a plain function builds its branch again with every change.
-  const discloses = computed(() => Boolean(props.onToggle && !props.onOpenTarget));
+  const discloses = computed(() => Boolean(props.onToggle));
   const hasSecondary = computed(() => !!props.secondaryLabel);
   const hasDiff = computed(() => !!props.diffCounts);
   const hasOpenFile = computed(() => !!props.onOpenFile);
-  const onPrimary = () => props.onOpenTarget ?? props.onToggle;
   // A disclosure toggle holds its header in place through the change (agent-stream-disclosure.md);
   // outside a timeline it applies directly.
   let headerNode: ViewRef | undefined;
@@ -292,15 +289,14 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
         // Every row is a hover pill, radius 7, open or not: mockup 01 draws no card around an open row; its details draw
         // their own frames (tool-call-details.tsx).
         "overflow-hidden rounded-(--radius-row-7) border border-transparent pl-0 pr-2.5",
-        onPrimary() && "hover:bg-surface1 active:opacity-90",
-        props.onOpenTarget && "min-w-0 flex-1",
+        props.onToggle && "hover:bg-surface1 active:opacity-90",
       )}
-      disabled={!onPrimary()}
+      disabled={!props.onToggle}
       expanded={discloses() ? expanded() : null}
       accessibilityLabel={[props.label, props.secondaryLabel, props.diffCounts && countsLabel(props.diffCounts)].filter(Boolean).join(" ")}
       testID="tool-call-badge-header"
       hitSlop={toolRowHitSlop()}
-      onPress={() => (props.onOpenTarget ? props.onOpenTarget() : toggle())}
+      onPress={toggle}
     >
       <View
         class={cx("flex-row", props.summary ? "items-start" : cx("items-center", TOOL_HEIGHT))}
@@ -367,23 +363,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
 
   return (
     <View class="group" style={{ marginHorizontal: -TOOL_ROW_BLEED }} testID={props.testID}>
-      {props.onOpenTarget ? (
-        <View class="flex-row items-center">
-          {header}
-          {props.onToggle ? (
-            <Pressable
-              class="h-8 w-8 items-center justify-center rounded-(--radius-button) hover:bg-interaction-highlight"
-              expanded={expanded()}
-              accessibilityLabel="Peer message details"
-              onPress={toggle}
-            >
-              <Icon name="info" size={14} color="foreground" />
-            </Pressable>
-          ) : null}
-        </View>
-      ) : (
-        header
-      )}
+      {header}
       {hasOpenFile() ? (
         // Laid over the header with its border and padding; the button sits after the measured labels.
         <View class="pointer-events-none absolute left-0 right-0 top-0 rounded-(--radius-row-7) border border-transparent pl-0 pr-2.5">

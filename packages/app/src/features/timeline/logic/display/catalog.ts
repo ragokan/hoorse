@@ -24,7 +24,7 @@ export interface HoorseToolEntry {
   detail?: HoorseToolDetailSpec;
 }
 
-const SESSION_FIELDS = ["sessionID", "host"] as const;
+const SESSION_FIELDS = ["sessionID"] as const;
 
 function field(...keys: string[]): HoorseToolContext {
   return (input) => keys.map((key) => input[key]).find(isPresent);
@@ -42,13 +42,6 @@ function isPresent(value: unknown): boolean {
 
 const HOORSE_TOOL_CATALOG = {
   // OpenCode V2 plugin tools. Native `subagent` keeps its launch-marker presentation.
-  hosts: { label: "List hosts", completedLabel: "Listed hosts" },
-  models: {
-    label: "List models",
-    completedLabel: "Listed models",
-    context: field("query", "provider", "type"),
-    detail: { inputOrder: ["host", "query", "provider", "type", "all", "limit", "offset"] },
-  },
   subagent_send: {
     label: (input) => (typeof input.formID === "string" ? "Answer question" : "Send message"),
     completedLabel: (input) =>
@@ -64,18 +57,6 @@ const HOORSE_TOOL_CATALOG = {
     completedLabel: "Checked subagent",
     context: targetAgent(),
     detail: { inputOrder: SESSION_FIELDS },
-  },
-  peer_send: {
-    label: "Send peer message",
-    completedLabel: "Sent peer message",
-    context: targetAgent(),
-    detail: { promptField: "message", inputOrder: ["sessionID", "delivery"] },
-  },
-  peer_status: {
-    label: "Check peer",
-    completedLabel: "Checked peer",
-    context: targetAgent(),
-    detail: { inputOrder: ["sessionID"] },
   },
   subagent_list: { label: "List subagents", completedLabel: "Listed subagents" },
   subagent_wait: {

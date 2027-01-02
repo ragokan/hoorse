@@ -434,7 +434,7 @@ function CompactModelPage(props: {
       <If when={browse()}>
         {(current) => (
           <If when={current().showSectionHeaders} else={
-            <BrowseList class="min-h-0 flex-1" testID="compact-model-list" items={current().body?.items ?? []} selectedKey={props.input.selectedKey} row={(item) => row(item, false)} />
+            <BrowseList class="min-h-0 flex-1" testID="compact-model-list" items={current().body ?? []} selectedKey={props.input.selectedKey} row={(item) => row(item, false)} />
           }>
             <Scroll
               class="min-h-0 flex-1"
@@ -453,7 +453,7 @@ function CompactModelPage(props: {
                       onPageFocus={focusSection}
                     />
                     <If when={section().expanded}>
-                      <BrowseList fit class="shrink-0" testID="compact-model-list" items={current().body?.items ?? []} selectedKey={props.input.selectedKey} row={(item) => row(item, false)} />
+                      <BrowseList fit class="shrink-0" testID="compact-model-list" items={current().body ?? []} selectedKey={props.input.selectedKey} row={(item) => row(item, false)} />
                     </If>
                   </SettingsCard>
                 )}

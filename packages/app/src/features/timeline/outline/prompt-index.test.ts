@@ -142,6 +142,13 @@ describe("readPromptIndex with automation wakes", () => {
     expect(calls.filter((call) => call.type === "synthetic")[0]).toEqual({ type: "synthetic", limit: 200, order: "asc" });
   });
 
+  test("another chat's message is a user message, and not one of the user's prompts", async () => {
+    const theirs = { ...user("msg_p1", 2, "From another chat"), metadata: { sessionOrigin: { sessionID: "ses_other" } } } as MessageInfo;
+    const { host } = pagedHost([user("msg_u1", 1), theirs]);
+    const index = await readPromptIndex({ host, sessionID: "ses_a", epoch: () => "e" });
+    expect(index.prompts.map((prompt) => prompt.messageID)).toEqual(["msg_u1"]);
+  });
+
   // User messages carry their attachments' bytes, so 200 of them can pass the daemon's 8 MiB reply limit.
   test("a page too large for the host is asked again in halves, and later pages stay that size", async () => {
     const { host, calls } = pagedHost([user("msg_u1", 1), user("msg_u2", 2), user("msg_u3", 3)], 2, 60);

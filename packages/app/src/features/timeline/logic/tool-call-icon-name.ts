@@ -31,9 +31,6 @@ export function resolveToolCallIconName(toolName: string, detail?: ToolCallDetai
   if (isHoorseToolName(lowerName)) {
     return "hoorse";
   }
-  if (lowerName === "task") {
-    return "bot";
-  }
 
   if (detail) {
     return TOOL_DETAIL_ICON_NAMES[detail.type];

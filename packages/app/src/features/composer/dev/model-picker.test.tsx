@@ -9,11 +9,9 @@ import {
   type ModelPickerInput,
   type ModelPickerView,
   type PickerModel,
-  projectModelPicker,
   providerRailKey,
   resolveInitialRailKey,
   resolveModelPickerHeight,
-  resolveModelPickerLayout,
 } from "../logic/model-picker-view";
 import {
   createPhoneModelPageState,
@@ -361,42 +359,53 @@ test("the picker is one 368 pt list: every provider's heading and rows show, who
   expect(shown.filter((id) => !whole(app.layout(heading(id))!))).toEqual([]);
   expect(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"].filter((id) => !whole(app.layout(row(id))!))).toEqual([]);
 });
-const view = (source: ModelPickerInput, overrides: Partial<ModelPickerView> = {}): ModelPickerView => ({
-  query: "",
-  railKey: resolveInitialRailKey(source),
-  foldOverrides: {},
-  ...overrides,
-});
+/** The phone page as it opens. */
+const phonePage = (source: ModelPickerInput) => projectPhoneModelPage(source, createPhoneModelPageState(source));
+
+const openSection = (source: ModelPickerInput) => {
+  const page = phonePage(source);
+  return page.kind === "browse" ? page.sections.find((section) => section.expanded)?.providerID : undefined;
+};
 
 test("the view logic: the picker opens on the selected model's provider, else the first provider", () => {
   // The selected model sits in the second provider: it opens there.
   const selected = input({ selectedKey: "anthropic/claude-sonnet-5-5" });
   expect(resolveInitialRailKey(selected)).toBe(providerRailKey("anthropic"));
-  expect(projectModelPicker(selected, view(selected)).pane).toMatchObject({ kind: "provider", providerID: "anthropic" });
+  expect(openSection(selected)).toBe("anthropic");
   // So with the selection's provider alone (a speed tier's standard model can be gone).
   expect(resolveInitialRailKey(input({ selectedProvider: "anthropic", selectedKey: null }))).toBe(providerRailKey("anthropic"));
   // Nothing selected: the first provider.
   expect(resolveInitialRailKey(input())).toBe(providerRailKey("openai"));
-  expect(projectModelPicker(input(), view(input())).pane).toMatchObject({ kind: "provider", providerID: "openai" });
+  expect(openSection(input())).toBe("openai");
   // A selection no provider has: the first provider again.
   expect(resolveInitialRailKey(input({ selectedKey: "gone/model" }))).toBe(providerRailKey("openai"));
 });
 
 test("the view logic: the phone's sections list providers only, without Agents or Create Agent", () => {
-  const projection = projectModelPicker(input(), view(input()));
-  expect(projection.rail.map((item) => item.key)).toEqual([providerRailKey("openai"), providerRailKey("anthropic")]);
-  expect(resolveModelPickerLayout(input())).toBe("sections");
-  // An Agent no longer makes sections of a single provider.
-  expect(resolveModelPickerLayout(input({ providers: [PROVIDERS[1]!] }))).toBe("single");
-  expect(projectModelPicker(input({ providers: [PROVIDERS[1]!] }), view(input())).rail).toEqual([]);
-  // Nothing browses to an Agent: no Agents pane kind exists, so Create Agent has nothing to hang on either.
-  const pane = projectModelPicker(input(), view(input(), { railKey: "agents" }));
-  expect(pane.railKey).toBe(providerRailKey("openai"));
-  expect(pane.pane.kind).toBe("provider");
-  for (const item of pane.pane.items) expect(item.kind).not.toBe("createAgent");
+  expect(phonePage(input())).toMatchObject({
+    kind: "browse",
+    showSectionHeaders: true,
+    sections: [{ key: providerRailKey("openai") }, { key: providerRailKey("anthropic") }],
+  });
+  // An Agent no longer makes sections of a single provider: it is open, without a header, and counts all its models.
+  const lone = input({ providers: [PROVIDERS[1]!] });
+  expect(phonePage(lone)).toMatchObject({
+    showSectionHeaders: false,
+    sections: [{ expanded: true, shown: PROVIDERS[1]!.models.length, total: PROVIDERS[1]!.models.length }],
+  });
+  // Nothing closes a lone provider.
+  expect(projectPhoneModelPage(lone, { ...createPhoneModelPageState(lone), expandedKey: null })).toMatchObject({ sections: [{ expanded: true }] });
+  // Nothing browses to an Agent: a key no provider has opens the first one, so Create Agent has nothing to hang on.
+  const stale = projectPhoneModelPage(input(), { ...createPhoneModelPageState(input()), expandedKey: "agents" });
+  expect(stale).toMatchObject({ sections: [{ providerID: "openai", expanded: true }, { providerID: "anthropic", expanded: false }] });
+  expect(stale.kind === "browse" && stale.body?.map((item) => item.kind)).toEqual(["model"]);
+  // No models: nothing to list.
+  expect(phonePage(input({ providers: [] }))).toEqual({ kind: "empty" });
   // Search still lists the configured Agent.
-  const search = projectModelPicker(input(), view(input(), { query: "review" }));
-  expect(search.pane).toMatchObject({ kind: "search", agents: [{ kind: "agent", key: "agent:reviewer" }] });
+  expect(projectPhoneModelPage(input(), reducePhone(input(), { kind: "query", query: "review" }))).toMatchObject({
+    kind: "search",
+    agents: [{ kind: "agent", key: "agent:reviewer" }],
+  });
 });
 
 test("the view logic: the Mac's list is every provider under its heading; a query ranks the Agents and models", () => {
@@ -483,17 +492,7 @@ test("the view logic: the picker sizes to its list, a heading and the rows of ev
   expect(sizedPicker([2, 3, 2], { chrome: 80, row: 36, room: 300 })).toBe(278);
 });
 
-test("the view logic: the same view keeps the same pane and items; a new query rebuilds them", () => {
-  const source = input();
-  const first = projectModelPicker(source, view(source));
-  const again = projectModelPicker(source, view(source));
-  expect(again.pane).toBe(first.pane);
-  expect(again.rail).toBe(first.rail);
-  const searched = projectModelPicker(source, view(source, { query: "opus" }));
-  expect(searched.pane).not.toBe(first.pane);
-});
-
-test("the view logic: a new input or fold override rebuilds the cached projection", () => {
+test("the view logic: a fold override opens and closes the open section's older models, and a folded selection opens it", () => {
   const folded = (id: string, label: string, day: number): PickerModel => ({
     ...model("anthropic", id),
     label,
@@ -507,24 +506,12 @@ test("the view logic: a new input or fold override rebuilds the cached projectio
       models: [folded("claude-opus-5-5", "Claude Opus 5.5", 200), folded("claude-opus-4-6", "Claude Opus 4.6", 100)],
     },
   ];
-  const source = input({ providers });
-  const state = view(source);
-  const first = projectModelPicker(source, state);
-  expect(first.pane.items.some((item) => item.key === "anthropic/claude-opus-4-6")).toBe(false);
-  // A fold override rebuilds the browse pane.
-  const expanded = projectModelPicker(source, { ...state, foldOverrides: { anthropic: true } });
-  expect(expanded.pane).not.toBe(first.pane);
-  expect(expanded.pane.items.some((item) => item.key === "anthropic/claude-opus-4-6")).toBe(true);
-  const collapsed = projectModelPicker(source, { ...state, foldOverrides: { anthropic: false } });
-  expect(collapsed.pane.items.some((item) => item.key === "anthropic/claude-opus-4-6")).toBe(false);
-  // A new input with the same state reflects a new selection, including a folded selection opening its fold.
-  const selected = input({ providers, selectedKey: "anthropic/claude-opus-4-6" });
-  const selectedProjection = projectModelPicker(selected, view(selected));
-  expect(selectedProjection.pane.items.some((item) => item.key === "anthropic/claude-opus-4-6")).toBe(true);
-  // A new input with new providers rebuilds the rail and pane too.
-  const added = { ...model("anthropic", "claude-opus-6-0"), label: "Claude Opus 6.0", family: "claude-opus", released: 300 * 86_400_000 };
-  const updated = input({ providers: [{ ...providers[0]!, models: [...providers[0]!.models, added] }] });
-  const updatedProjection = projectModelPicker(updated, state);
-  expect(updatedProjection.pane).not.toBe(first.pane);
-  expect(updatedProjection.pane.items.some((item) => item.key === "anthropic/claude-opus-6-0")).toBe(true);
+  const lists = (source: ModelPickerInput, foldOverrides: Readonly<Record<string, boolean>> = {}) => {
+    const page = projectPhoneModelPage(source, { ...createPhoneModelPageState(source), foldOverrides });
+    return page.kind === "browse" && page.body?.some((item) => item.key === "anthropic/claude-opus-4-6");
+  };
+  expect(lists(input({ providers }))).toBe(false);
+  expect(lists(input({ providers }), { anthropic: true })).toBe(true);
+  expect(lists(input({ providers }), { anthropic: false })).toBe(false);
+  expect(lists(input({ providers, selectedKey: "anthropic/claude-opus-4-6" }))).toBe(true);
 });

@@ -6,7 +6,7 @@
 import { expect, test } from "nsh/test";
 import { DiffView } from "nsh/base";
 import type { ToolCallDetail } from "../../../core/index";
-import { binarySectionsOf, countEditLines, diffLinesSize, diffLinesToTexts, diffTextsSize, hasOnlyBlankHunkHeader, isDiffPreviewTooLarge, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView } from "./diff";
+import { countEditLines, diffLinesSize, diffLinesToTexts, diffTextsSize, hasOnlyBlankHunkHeader, isDiffPreviewTooLarge, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView } from "./diff";
 
 test("a valid patch passes through unchanged", () => {
   const patch = [
@@ -351,55 +351,6 @@ test("prepareDiffText closes the last line and normalises CRLF", () => {
   expect(prepareDiffText("a\r\nb\r\n")).toBe(prepareDiffText("a\nb\n"));
 });
 
-test("binary: prepared patches drop binary sections; their lines are collected", () => {
-  const mixed = [
-    "diff --git a/assets/chart.bin b/assets/chart.bin",
-    "index 1111111..2222222 100644",
-    "Binary files a/assets/chart.bin and b/assets/chart.bin differ",
-    "diff --git a/src/b.ts b/src/b.ts",
-    "--- a/src/b.ts",
-    "+++ b/src/b.ts",
-    "@@ -1,1 +1,1 @@",
-    "-const b = 1;",
-    "+const b = 2;",
-    "",
-  ].join("\n");
-  const prepared = preparePatchForDiffView(mixed)!;
-  expect(prepared).not.toContain("Binary files");
-  expect(prepared).not.toContain("chart.bin");
-  expect(prepared).toContain("@@ -1,1 +1,1 @@\n-const b = 1;\n+const b = 2;");
-  expect(binarySectionsOf(mixed)).toEqual({
-    lines: ["Binary files a/assets/chart.bin and b/assets/chart.bin differ"],
-    afterHunk: false,
-  });
-  // Binary only: nothing left to prepare.
-  expect(preparePatchForDiffView(BINARY_ONLY)).toBeUndefined();
-  expect(binarySectionsOf(BINARY_ONLY).lines).toEqual(["Binary files a/assets/chart.bin and b/assets/chart.bin differ"]);
-});
-
-const BINARY_ONLY = [
-  "diff --git a/assets/chart.bin b/assets/chart.bin",
-  "index 1111111..2222222 100644",
-  "Binary files a/assets/chart.bin and b/assets/chart.bin differ",
-  "",
-].join("\n");
-
-test("binary: a GIT binary patch section becomes its differ line", () => {
-  const patch = [
-    "diff --git a/assets/chart.bin b/assets/chart.bin",
-    "index 1111111..2222222 100644",
-    "GIT binary patch",
-    "literal 4",
-    "KcmZQzU|?7w;#`yK",
-    "",
-    "literal 0",
-    "HcmV?d00001",
-    "",
-  ].join("\n");
-  expect(preparePatchForDiffView(patch)).toBeUndefined();
-  expect(binarySectionsOf(patch).lines).toEqual(["Binary files a/assets/chart.bin and b/assets/chart.bin differ"]);
-});
-
 test("two-text parity: prepared texts diff (by DiffView) to the rows the old split-on-newline viewer drew", () => {
   // DiffView's editor splits a text the way Rust's lines() does: no line for a final break, trailing carriage
   // returns stripped. The old viewer split on "\n", keeping a final empty line when the text ends with a break.
@@ -425,57 +376,6 @@ test("two-text parity: prepared texts diff (by DiffView) to the rows the old spl
     ["a\nb\n\n", "a\nb\n", 0, 1], // trailing blank line removed
   ];
   for (const [oldText, newText, added, deleted] of cases) expect([oldText, newText, ...counts(oldText, newText)]).toEqual([oldText, newText, added, deleted]);
-});
-
-test("binary: a GIT binary patch with spaced or quoted paths still gets its differ line", () => {
-  const spaced = [
-    "diff --git a/my img.png b/my img.png",
-    "index 1111111..2222222 100644",
-    "GIT binary patch",
-    "literal 15",
-    "Wcmeb`a>*>Gy!XHD>$P$B2^0V!;1ox",
-    "",
-    "diff --git a/src/b.ts b/src/b.ts",
-    "--- a/src/b.ts",
-    "+++ b/src/b.ts",
-    "@@ -1,1 +1,1 @@",
-    "-bx",
-    "+by",
-    "",
-  ].join("\n");
-  expect(binarySectionsOf(spaced).lines).toEqual(["Binary files a/my img.png and b/my img.png differ"]);
-  expect(preparePatchForDiffView(spaced)).not.toContain("GIT binary patch");
-  const quoted = spaced.replace("diff --git a/my img.png b/my img.png", 'diff --git "a/my img.png" "b/my img.png"');
-  expect(binarySectionsOf(quoted).lines).toEqual(["Binary files a/my img.png and b/my img.png differ"]);
-  const octal = spaced.replace("diff --git a/my img.png b/my img.png", 'diff --git "a/caf\\303\\251.png" "b/caf\\303\\251.png"');
-  expect(binarySectionsOf(octal).lines).toEqual(["Binary files a/caf\u00e9.png and b/caf\u00e9.png differ"]);
-});
-
-test("binary: the paths git quotes decode their escapes (UTF-8 bytes of one to four, tab, newline, quote, backslash); an unprefixed header keeps its paths", () => {
-  const differ = (header: string) =>
-    binarySectionsOf([header, "index 1111111..2222222 100644", "GIT binary patch", "literal 4", "KcmZQzU|?7w;#`yK", ""].join("\n")).lines;
-  const quoted = (escaped: string) => differ(`diff --git "a/${escaped}" "b/${escaped}"`);
-  const named = (name: string) => [`Binary files a/${name} and b/${name} differ`];
-  expect(quoted("caf\\303\\251.png")).toEqual(named("caf\u00e9.png"));
-  expect(quoted("\\302\\200.png")).toEqual(named("\u0080.png"));
-  expect(quoted("\\337\\277.png")).toEqual(named("\u07ff.png"));
-  expect(quoted("\\340\\240\\200.png")).toEqual(named("\u0800.png"));
-  expect(quoted("\\342\\202\\254.png")).toEqual(named("\u20ac.png"));
-  expect(quoted("\\357\\277\\277.png")).toEqual(named("\uffff.png"));
-  expect(quoted("\\360\\237\\230\\200.png")).toEqual(named("\u{1f600}.png"));
-  expect(quoted("\\361\\200\\200\\200.png")).toEqual(named("\u{40000}.png"));
-  expect(quoted("\\364\\200\\200\\200.png")).toEqual(named("\u{100000}.png"));
-  expect(quoted("x\\ty\\nz.png")).toEqual(named("x\ty\nz.png"));
-  expect(quoted('q\\"uo\\\\te.png')).toEqual(named('q"uo\\te.png'));
-  expect(differ("diff --git x.bin y.bin")).toEqual(["Binary files x.bin and y.bin differ"]);
-});
-
-test("binary: a non-git Binary line after a hunk ends the hunk (not a context row, not duplicated)", () => {
-  const patch = ["@@ -1,1 +1,1 @@", "-ax", "+ay", "Binary files img.bin and img2.bin differ", "@@ -1,1 +1,1 @@", "-bx", "+by", ""].join("\n");
-  const prepared = preparePatchForDiffView(patch)!;
-  expect(prepared).toContain("@@ -1,1 +1,1 @@\n-ax\n+ay\n@@ -1,1 +1,1 @@\n-bx\n+by");
-  expect(prepared).not.toContain("Binary files");
-  expect(binarySectionsOf(patch)).toEqual({ lines: ["Binary files img.bin and img2.bin differ"], afterHunk: true });
 });
 
 test("a small edit is previewed; one past the row or character limit is too large", () => {

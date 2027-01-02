@@ -1,20 +1,22 @@
 import {
-  projectModelPicker,
+  buildProviderItems,
+  buildSearchPane,
+  normalizeQuery,
+  partitionFor,
   providerRailKey,
   resolveInitialRailKey,
   type ModelPickerInput,
   type PickerAgent,
   type PickerItem,
   type PickerModel,
-  type PickerPane,
 } from "./model-picker-view";
 
 /**
  * The phone Model page: one section per provider, stacked as an accordion, the selected model's
  * provider open first. At most one section is open, and tapping the open one collapses it.
  * A query replaces the accordion with ranked results from every provider and the configured
- * Agents, folded models included. It projects through the same view as the Mac's list, so both order,
- * fold, rank and search the same way.
+ * Agents, folded models included. Its rows and search are the Mac list's, so both order, fold, rank
+ * and search the same way.
  */
 
 export interface PhoneModelPageState {
@@ -41,11 +43,6 @@ export type PhoneSection = {
   expanded: boolean;
 };
 
-export type PhoneSectionBody<
-  Model extends PickerModel = PickerModel,
-  Agent extends PickerAgent = PickerAgent,
-> = Extract<PickerPane<Model, Agent>, { kind: "provider" }>;
-
 export type PhoneModelPageProjection<
   Model extends PickerModel = PickerModel,
   Agent extends PickerAgent = PickerAgent,
@@ -56,7 +53,7 @@ export type PhoneModelPageProjection<
       /** False for a lone provider without Agents: its models are the page, with no header. */
       showSectionHeaders: boolean;
       /** What the open section lists, or `null` when every section is closed. */
-      body: PhoneSectionBody<Model, Agent> | null;
+      body: PickerItem<Model, Agent>[] | null;
     }
   | {
       kind: "search";
@@ -93,44 +90,29 @@ export function projectPhoneModelPage<Model extends PickerModel, Agent extends P
   input: ModelPickerInput<Model, Agent>,
   state: PhoneModelPageState,
 ): PhoneModelPageProjection<Model, Agent> {
-  const picker = projectModelPicker(input, {
-    query: state.query,
-    railKey: state.expandedKey ?? "",
-    foldOverrides: state.foldOverrides,
-  });
-  const { pane } = picker;
-  if (pane.kind === "noMatches") return { kind: "noMatches", query: pane.query };
-  if (pane.kind === "search")
-    return { kind: "search", agents: pane.agents, models: pane.models, items: pane.items };
-  if (pane.kind === "empty") return { kind: "empty" };
-  const sections: PhoneSection[] = [];
-  if (picker.layout === "sections") {
-    for (const item of picker.rail) sections.push(providerSection(input, item.providerID, item.count));
-  } else {
-    const provider = input.providers[0];
-    if (provider) sections.push(providerSection(input, provider.id, provider.models.length));
-  }
-  const showSectionHeaders = sections.length > 1 || picker.layout === "sections";
-  const expandedKey = showSectionHeaders && state.expandedKey === null ? null : picker.railKey;
-  for (const section of sections) section.expanded = section.key === expandedKey;
+  const query = normalizeQuery(state.query);
+  if (query) return buildSearchPane(input, query, state.query.trim());
+  const { providers } = input;
+  if (!providers.length) return { kind: "empty" };
+  // A lone provider has no header: it is always open and counts all its models.
+  const stacked = providers.length > 1;
+  // A key no provider has opens the first one; `null` closes all.
+  const open =
+    stacked && state.expandedKey === null
+      ? undefined
+      : (providers.find((provider) => providerRailKey(provider.id) === state.expandedKey) ?? providers[0]);
   return {
     kind: "browse",
-    sections,
-    showSectionHeaders,
-    body: expandedKey === null ? null : pane,
+    sections: providers.map((provider) => ({
+      kind: "provider",
+      key: providerRailKey(provider.id),
+      providerID: provider.id,
+      label: provider.label,
+      shown: stacked ? partitionFor(input, provider).primary.length : provider.models.length,
+      total: provider.models.length,
+      expanded: provider === open,
+    })),
+    showSectionHeaders: stacked,
+    body: open ? buildProviderItems(open.id, partitionFor(input, open), state.foldOverrides) : null,
   };
 }
-
-function providerSection(input: ModelPickerInput, providerID: string, shown: number): PhoneSection {
-  const provider = input.providers.find((entry) => entry.id === providerID);
-  return {
-    kind: "provider",
-    key: providerRailKey(providerID),
-    providerID,
-    label: provider?.label ?? providerID,
-    shown,
-    total: provider?.models.length ?? 0,
-    expanded: false,
-  };
-}
-

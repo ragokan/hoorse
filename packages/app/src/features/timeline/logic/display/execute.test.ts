@@ -5,14 +5,14 @@ import { describe, expect, test } from "nsh/test";
 import { delegatedCallInterrupted } from "../../../../core/index";
 import { readDelegatedExecute } from "./execute";
 
-const detail = { type: "unknown", input: { code: "return await tools.delegation.hosts({});" }, output: "script result" } as never;
+const detail = { type: "unknown", input: { code: "return await tools.delegation.subagent_list({});" }, output: "script result" } as never;
 const via = (toolCalls: unknown[]) => readDelegatedExecute("execute", detail, { toolCalls } as never);
 
 describe("delegatedCallInterrupted", () => {
   test("an interrupted-only batch is interrupted, an error batch is not only interrupted", () => {
     expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.subagent_cancel", status: "interrupted" }] })).toBe(true);
-    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.hosts", status: "error" }] })).toBe(false);
-    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.hosts", status: "completed" }] })).toBe(false);
+    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.subagent_list", status: "error" }] })).toBe(false);
+    expect(delegatedCallInterrupted({ toolCalls: [{ tool: "delegation.subagent_list", status: "completed" }] })).toBe(false);
     expect(delegatedCallInterrupted(undefined)).toBe(false);
   });
 });
@@ -20,7 +20,7 @@ describe("delegatedCallInterrupted", () => {
 describe("readDelegatedExecute lead", () => {
   test("names an interrupted call when none failed", () => {
     const read = via([
-      { tool: "delegation.hosts", status: "completed" },
+      { tool: "delegation.subagent_list", status: "completed" },
       { tool: "delegation.subagent_cancel", status: "interrupted", input: { sessionID: "ses_gone" } },
     ]);
     expect(read?.lead.toolName).toBe("subagent_cancel");

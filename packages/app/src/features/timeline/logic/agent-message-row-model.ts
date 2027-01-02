@@ -125,18 +125,7 @@ export const agentMessageRowModelWork = { builds: 0 };
 export function buildAgentMessageRowModel(message: AgentMessageParts): AgentMessageRowModel {
   agentMessageRowModelWork.builds += 1;
   const { event } = message;
-  if (event === "peer-message") {
-    const preview = message.text.trim().split("\n", 1)[0] ?? "";
-    return {
-      badge: null,
-      body: preview,
-      preview,
-      inlineText: preview,
-      lineCount: 1,
-      collapsible: false,
-    };
-  }
-  const body = event === "message" ? message.text : notificationBody(message);
+  const body = event === "message" || event === "peer-message" ? message.text : notificationBody(message);
   const trimmed = body.trim();
   const lines = trimmed === "" ? [] : trimmed.split("\n");
   const short =

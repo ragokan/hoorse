@@ -621,9 +621,9 @@ describe("a message from another chat, queued", () => {
       sessionID: fixtureIds.idle,
       inboxID: "msg_peer_queued",
       item: {
-        type: "synthetic",
+        type: "user",
         delivery: "queue",
-        payload: { text: "The migration is merged.", description: "Migration", metadata: { source: "opencode-improved.peer", fromSessionID: "ses_other", preview: "The migration is merged." } },
+        payload: { text: "The migration is merged.", metadata: { sessionOrigin: { sessionID: "ses_other" } } },
       },
     });
     await until(() => timeline.inbox().length === 1, "the queued message");

@@ -242,7 +242,8 @@ function SessionComposer(props: ComposerProps) {
   cleanup(() => props.registerDropSink?.(null));
 
   // A steer left behind is listed only while no turn runs: a running one still picks it up.
-  const queued = () => queuedMessagesFromInbox(timeline?.inbox(), isRunning() ? undefined : timeline?.unsent());
+  const queued = () =>
+    queuedMessagesFromInbox(timeline?.inbox(), isRunning() ? undefined : timeline?.unsent(), (id) => host()?.session(id)?.title);
   // The user's own prompts: what Queue first goes ahead of, and what an empty composer's Mod+Enter promotes.
   const ownQueued = () => queued().filter((item) => !item.from);
   const queuedPrompts = () => ownQueued().filter((item) => !item.unsent).length;

@@ -2,8 +2,6 @@
 // mounts: the row at the viewport's top and how far the viewport's top is past that row's start. A
 // position at the newest messages is forgotten, so a chat left at its end opens at its end. Held in
 // memory only, for chat switches and a soft reload (Cmd+R): an app started again opens every chat at its end.
-import { Storage } from "nsh";
-
 export interface ReadingPosition {
   /** The stream row at the viewport's top (`StreamItem.id`). */
   row: string;
@@ -14,9 +12,6 @@ export interface ReadingPosition {
 }
 
 const READING_POSITION_LIMIT = 256;
-
-// 0.1.0 to 0.1.13 stored the places here.
-void Storage.removeItem("@hoorse:timeline/reading-positions").catch(() => {});
 
 // Insertion order is recency: the oldest place is the first to go.
 const positions = new Map<string, ReadingPosition>();

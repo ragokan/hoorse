@@ -207,7 +207,7 @@ test("Queue first admits the new prompt, then a copy of each queued prompt (its 
 test("Queue first leaves another chat's message, a parent's and a system note where they are: none is copied or cancelled", async () => {
   const sent: Array<Record<string, unknown>> = [];
   const queued = [
-    { id: "msg_peer", type: "synthetic", delivery: "queue", payload: { text: "peer", metadata: { source: "opencode-improved.peer" } } },
+    { id: "msg_peer", type: "user", delivery: "queue", payload: { text: "peer", metadata: { sessionOrigin: { sessionID: "ses_other" } } } },
     { id: "msg_watch", type: "synthetic", delivery: "queue", payload: { text: "watch", metadata: { source: "work-watch" } } },
     { id: "msg_parent", type: "user", delivery: "queue", payload: { text: "from the parent", metadata: { opencodeImprovedInput: { type: "parent-work", kind: "parent-send" } } } },
     { id: "msg_mine", type: "user", delivery: "queue", payload: { text: "mine" } },

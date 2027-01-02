@@ -177,12 +177,6 @@ function buildUnknownDetailOverride(input: ToolCallDisplayInput): DetailDisplay 
   if (input.detail.type === "unknown" && lowerName === "execute") {
     return { summary: readExecuteTools(input.metadata) };
   }
-  if (input.detail.type === "unknown" && lowerName === "task") {
-    return {
-      displayName: "Task",
-      summary: isRecord(input.metadata) ? readString(input.metadata.subAgentActivity) : undefined,
-    };
-  }
   if (input.detail.type === "unknown" && lowerName === "thinking") {
     // A running block can still be rewritten above its first heading; name it once it is final.
     const heading =
@@ -195,12 +189,6 @@ function buildUnknownDetailOverride(input: ToolCallDisplayInput): DetailDisplay 
       displayName: heading ? `Thought: ${heading}` : "Thinking",
     };
   }
-  if (lowerName === "terminal") {
-    return {
-      displayName: "Terminal",
-      summary: input.detail.type === "plain_text" ? readString(input.detail.label) : undefined,
-    };
-  }
   return {};
 }
 
@@ -209,12 +197,7 @@ export function buildToolCallDisplayModel(input: ToolCallDisplayInput): ToolCall
   // A picture keeps its own wording: it names what was drawn.
   const words = input.detail.type === "generated_media" ? undefined : householdChrome().stepWords?.(input.name, input.status);
   if (words) return { displayName: words, ...(errorText ? { errorText } : {}) };
-  const hoorseDisplay = buildHoorseToolDisplay({
-    toolName: input.name,
-    detail: input.detail,
-    completed: input.status === "completed",
-    metadata: input.metadata,
-  });
+  const hoorseDisplay = buildHoorseToolDisplay({ toolName: input.name, detail: input.detail });
   if (hoorseDisplay) {
     return {
       displayName: hoorseDisplay.displayName,
