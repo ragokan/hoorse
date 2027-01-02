@@ -7,14 +7,8 @@ import {
   TESTED_OPENCODE_VERSION,
   type OpenCodeVersionComparison,
 } from "@hoorse/protocol/opencode-version";
-import {
-  discover,
-  headers as serviceHeaders,
-  IdentityError,
-  ProbeError,
-  type Registration,
-} from "../opencode-service/discovery.js";
-import type { NativeServiceEndpoint } from "../opencode-service/external.js";
+import { headers as serviceHeaders, type Registration } from "../opencode-service/discovery.js";
+import { registeredEndpoint, type NativeServiceEndpoint } from "../opencode-service/external.js";
 import { errorCode } from "../utils/errno.js";
 
 /** What the app shows when OpenCode cannot be reached; it names no URL or native error. */
@@ -27,25 +21,14 @@ export const OPENCODE_UNAVAILABLE = "OpenCode is unavailable";
  */
 export interface OpenCodeFaultCause {
   stage: "discovery" | "version" | "call";
-  kind:
-    | "refused"
-    | "reset"
-    | "timeout"
-    | "aborted"
-    | "http"
-    | "parse"
-    | "identity"
-    | "registration"
-    | "other";
+  kind: "refused" | "reset" | "timeout" | "aborted" | "parse" | "registration" | "other";
 }
 const REGISTRATION_ERRORS = new Set(["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM", "ESRCH"]);
 export function faultCause(stage: OpenCodeFaultCause["stage"], error: unknown): OpenCodeFaultCause {
   const code = errorCode(error);
   const name = error instanceof Error || error instanceof DOMException ? error.name : undefined;
   let kind: OpenCodeFaultCause["kind"] = "other";
-  if (error instanceof ProbeError) kind = "http";
-  else if (error instanceof IdentityError) kind = "identity";
-  else if (code === "ECONNREFUSED") kind = "refused";
+  if (code === "ECONNREFUSED") kind = "refused";
   else if (code === "ECONNRESET" || code === "EPIPE") kind = "reset";
   else if (name === "TimeoutError") kind = "timeout";
   else if (name === "AbortError") kind = "aborted";
@@ -206,14 +189,13 @@ export class OpenCodeConnection {
     const registration = this.serviceFile && (await registrationStamp(this.serviceFile));
     return { endpoint: await this.discovered(), registration };
   }
-  // Managed records use discovery.ts; native external endpoints use the SDK's passive discovery.
+  // A provider is external mode's native source; else the shared service's registration.
   private async discovered(): Promise<OpenCodeEndpoint> {
     if (this.options.endpointProvider)
       return checkedEndpoint(await this.options.endpointProvider());
     if (this.serviceFile === undefined)
       throw new OpenCodeFault("opencode_unavailable", "OpenCode service is not configured");
-    const { url, password, pid, version } = await discover(this.serviceFile);
-    return checkedEndpoint({ url, password, instance: { pid, version } });
+    return checkedEndpoint(await registeredEndpoint(this.serviceFile));
   }
   /**
    * Proves again an endpoint its caller took before the last `forget`. A service that now has another

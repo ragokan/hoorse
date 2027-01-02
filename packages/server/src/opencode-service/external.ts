@@ -39,10 +39,7 @@ export async function privateRegistration(file: string) {
 const PROOF_WINDOW_MS = 2_000;
 const PROOF_BUDGET_MS = 8_000;
 
-async function discoverNative(file: string): Promise<{
-  endpoint: Awaited<ReturnType<typeof Service.discover>>;
-  version: string | undefined;
-}> {
+async function discover(file: string, budgetMs: number) {
   const started = performance.now();
   for (;;) {
     const attempt = performance.now();
@@ -56,17 +53,14 @@ async function discoverNative(file: string): Promise<{
       },
     });
     const now = performance.now();
-    const timedOut = now - attempt >= PROOF_WINDOW_MS - 100;
-    if (endpoint || !timedOut || now - started > PROOF_BUDGET_MS - PROOF_WINDOW_MS)
-      return { endpoint, version };
+    const timedOut = !endpoint && now - attempt >= PROOF_WINDOW_MS - 100;
+    if (!timedOut || now - started > budgetMs - PROOF_WINDOW_MS)
+      return { endpoint, version, timedOut };
   }
 }
 
-async function nativeEndpoint(environment: NodeJS.ProcessEnv): Promise<NativeServiceEndpoint> {
-  const file = nativeRegistrationFile(environment);
-  const before = await privateRegistration(file);
-  const registration = Registration.assert(JSON.parse(before));
-  const url = new URL(registration.url);
+function requireLoopback(registered: string) {
+  const url = new URL(registered);
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
   if (
     !loopback ||
@@ -78,28 +72,36 @@ async function nativeEndpoint(environment: NodeJS.ProcessEnv): Promise<NativeSer
     url.hash
   )
     throw new Error("Native OpenCode registration must name a loopback HTTP endpoint");
+}
+
+/**
+ * The service a registration file names, proven by the SDK's authenticated health probe. By default
+ * the daemon follows whatever OpenCode registered and waits one probe window. `native`, external
+ * mode's password source, takes only a private registration on loopback and gives a stalled server
+ * the whole budget.
+ */
+export async function registeredEndpoint(
+  file: string,
+  native = false,
+): Promise<NativeServiceEndpoint> {
+  const read = () => (native ? privateRegistration(file) : Bun.file(file).text());
+  const before = await read();
+  const registration = Registration.assert(JSON.parse(before));
+  if (native) requireLoopback(registration.url);
   // The probe carries the password: a registration whose process is gone names whatever listens there now.
   process.kill(registration.pid, 0);
-  const { endpoint, version } = await discoverNative(file);
-  if (!endpoint || !endpoint.auth || !version)
-    throw new Error("Native OpenCode registration is unavailable");
-  // The SDK reopens the trusted native path. Do not pair metadata with a changed registration.
+  const budget = native ? PROOF_BUDGET_MS : PROOF_WINDOW_MS;
+  const { endpoint, version, timedOut } = await discover(file, budget);
+  // The app says OpenCode took too long, not that it is gone.
+  if (timedOut && !native)
+    throw new DOMException("OpenCode did not answer in time", "TimeoutError");
+  if (!endpoint?.auth || !version) throw new Error("Native OpenCode registration is unavailable");
+  // The SDK reads the file itself. Do not pair metadata with a changed registration.
   if (
-    (await privateRegistration(file)) !== before ||
+    (await read()) !== before ||
     endpoint.url !== registration.url ||
     endpoint.auth.password !== registration.password
   )
     throw new Error("Native OpenCode registration changed during discovery");
   return { ...endpoint, instance: { pid: registration.pid, version } };
-}
-
-export async function externalEndpoint(service: ExternalService, environment: NodeJS.ProcessEnv) {
-  if (service.passwordSource === "native") {
-    if (service.password !== undefined)
-      throw new Error("Native credentials cannot be mixed with an inline password");
-    return nativeEndpoint(environment);
-  }
-  if (!service.url) throw new Error("External OpenCode URL is not configured");
-  if (!service.password) throw new Error("External OpenCode credentials are not configured");
-  return { url: service.url, password: service.password };
 }

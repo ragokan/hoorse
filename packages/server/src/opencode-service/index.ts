@@ -1,5 +1,5 @@
 import type { OpenCodeConnectionOptions } from "../opencode/connection.js";
-import { externalEndpoint, nativeRegistrationFile, type ExternalService } from "./external.js";
+import { nativeRegistrationFile, registeredEndpoint, type ExternalService } from "./external.js";
 
 /** Where the daemon's OpenCode requests go: the shared service's registration, or the external service. */
 export function openCodeConnection(
@@ -18,11 +18,12 @@ export function openCodeConnection(
       return {};
     }
   }
-  if (service.passwordSource === "native")
-    return {
-      serviceFile: nativeRegistrationFile(env),
-      endpointProvider: () => externalEndpoint(service, env),
-    };
+  if (service.passwordSource === "native") {
+    if (service.password !== undefined)
+      throw new Error("Native credentials cannot be mixed with an inline password");
+    const serviceFile = nativeRegistrationFile(env);
+    return { serviceFile, endpointProvider: () => registeredEndpoint(serviceFile, true) };
+  }
   if (!service.url || !service.password) return {};
   return { endpoint: { url: service.url, password: service.password } };
 }
