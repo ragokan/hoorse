@@ -73,6 +73,13 @@ tooling and measured costs in [development](docs/development.md), code traps in
   magnitude. Judge a change by speed, CPU use and memory use; battery follows CPU. Disk, install and app or binary
   size never matter, so a larger artifact is fine whenever one of those three improves, and a smaller one is no
   reason to take a change. Ship a change only when it is faster than before or no worse.
+- Another chat's message is a `user` message with `metadata.sessionOrigin.sessionID`. Code that means the person's own prompt must check it.
+- OpenCode filters `/api/event` by `types` on the server, its SDK's `event.subscribe` on the client. The SDK stream cost the plugin about 2.7
+  times the subscriber CPU, so it keeps its own `runtime/event-hub.ts`.
+- NSH: a component body must not write a signal (debug builds warn). To register something from one, keep a plain `Map` and bump a
+  revision signal after the run, as `features/palette/state.ts` does.
+- One release number means one wire ([protocol compatibility](docs/protocol-compatibility.md)): stamp the new number before a build with
+  a changed wire reaches a device.
 - Message IDs do not sort in transcript order: automation prompts are `msg_aut_*` (after every `msg_2…`)
   and a queued prompt keeps its admission ID. Order messages by their place in `timeline.messageIDs()`
   or the index, never by comparing IDs. The chat outline rail did, and its marked tick stuck on the
@@ -102,8 +109,7 @@ tooling and measured costs in [development](docs/development.md), code traps in
   done. Run builds and tests through the build-runner script ([AGENTS.md](CLAUDE.md#quick-start)).
 - Put an independent review on each completed change, started as the branch lands. Archive finished
   workers once their branches are merged and their evidence is safe; an archive must wait for the
-  agent's own background jobs. An idle subagent can be archived automatically, so the parent must
-  watch long background gates itself.
+  agent's own background jobs.
 - Check a worker's CI claim in the run's own `result`, `result-full` and `summary.txt`
   ([CI](docs/testing.md#ci)); workers have reported runs that never happened. Have a reviewer check
   any claim that skipped work costs users nothing.
@@ -158,6 +164,11 @@ files. Trial-merge, verify the combined tree, then land.
 - `rb.sh` runs its command as argv: `rb.sh -- 'a && b'` looks for a program named `a && b` and exits 127. Wrap a
   compound command in `sh -c '…'`, and start it with `nsh check || exit 1;` rather than `nsh check && for …; exit $fail`,
   which exits 0 after a failed check. `nsh test` takes one path per call.
+- `rb.sh -- 'for s in a b; do …; done'`, one quoted argument with no program in front, has printed the command back and exited 0 without
+  running it (2027-01-02). For several steps write a script file in the worktree, run `rb.sh -- sh <file>`, and check that the output has
+  each step's result.
+- Root `bun run typecheck` and `bun run lint` don't cover `packages/oc-plugin`: run both inside it too. `bun run knip` skips the app until
+  `nsh check` has run there.
 - Single-quote the command you give `rb.sh`. In double quotes your own shell expands `$f` first, so a
   `for f in …; do nsh test $f` loop ran a bare `nsh test`, the app's whole headless suite, in every pass, and its
   `| tail` hid that for 37 minutes while the run held a slot. Pass `--timeout` (900 s for a test set) and name every

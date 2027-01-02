@@ -4,6 +4,20 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## Next: 0.1.15 (on `beta/0.1.15`, not released)
+
+Less code with the same features, on the maintainer's word that old versions and fallbacks can go. Nothing of it runs on a device yet. The
+[changelog](CHANGELOG.md) has what people notice; each area's report and the decisions are in `~/coding/hoorse-research/research/loc-2027-01-02`.
+
+- **Stamp 0.1.15 before the first Beta.** The wire changed, and a Beta that still says 0.1.14 would connect to a 0.1.14 daemon
+  ([protocol compatibility](docs/protocol-compatibility.md)).
+- **Everything ships together:** app, daemon and plugin on every Mac, every device, and Trustme's server with its apps.
+- **Each Mac's `opencode.jsonc` needs two edits** with the plugin: remove `"-opencode.tool.cross-session"` from `plugins`, and set `media.image`
+  `max_width` and `max_height` to 1568 ([template](scripts/opencode/opencode.jsonc.in)). Agents may message other chats without asking, the
+  maintainer's word: no permission rule.
+- **To try by hand:** a message between two real chats, a Mac app driving its own daemon through the new CLI, an app that meets a computer on
+  another version, one helper's icon on Trustme's host, and connecting Google there.
+
 ## 0.1.14 (2027-01-01)
 
 Hoorse 0.1.14 (build `101141000`) and Hoorse Beta 76 (`101140076`) come from one commit, `4f9af61f`, after a full gate. Both are on the three Macs, the
@@ -152,8 +166,7 @@ has used it on a phone or tablet.
 - **Daemon:** compressed frames prime zlib with 16 KiB (streaming −19% to −26% instructions), and its background git reads start no index
   preload threads on macOS.
 - **The plugin's part** is on each host since 2026-12-29: `work.state` takes about
-  half the CPU or less, and automatic archive looks every two minutes, not every 30 seconds (the maintainer's word).
-- **Seen, not changed:** eight child sessions that ended a day ago have no delegation record, so automatic archive never takes them.
+  half the CPU or less.
 
 Beta 61 (`101070061`, commit `25f1fafd`) was on two Macs and the iPad from 2026-12-24; the third Mac and the S25 were away. It is Beta 60
 plus the fixes from a check of how the app uses NSH's elements (76 findings, some of them doubles:

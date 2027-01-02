@@ -2,6 +2,19 @@
 
 What each version changed, newest first.
 
+## 0.1.15 (not released)
+
+- **Update everything together:** the app and a computer connect only when both run the same version of Hoorse. If they differ, the app says which one to update.
+- **Finished subagents stay listed** until you or an agent archives them. They are no longer archived after ten idle minutes.
+- **Messages between chats** now go through OpenCode's own tools, so an agent can write to another of your chats or start a new one. They show as **Message from** with their full text. Messages sent the old way no longer show.
+- **Commits in the Git tab** refresh while an agent is still running, also in a repository with no base branch.
+- **Folder suggestions** match text the way the app's pickers do, so their order can differ a little. Exact names still come first.
+- **Images** are stored at up to 1568 px on the long side, the most Claude looks at. It was 2000 px.
+- **Trustme: helpers no longer have a Browser setting.** The browser tool never worked on Trustme's host.
+- **Trustme: Google is connected from Settings only.** The terminal command for it is gone. Update Trustme's apps and its server together.
+- **The `hoorse` command always prints JSON.** `--format`, `--no-color`, `hoorse start`, `status` and `restart` without `daemon`, and the old launch flags are gone. `hoorse daemon set-password` reads the password from standard input.
+- **Older daemon logs** are now named `daemon.log.1`, `daemon.log.2` and so on.
+
 ## 0.1.14 (2027-01-01)
 
 - **Five more themes** in Settings › Appearance: OpenCode Dark, with the OpenCode app's colours, and Monokai Pro Machine, Octagon, Ristretto and Spectrum.

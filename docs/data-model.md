@@ -144,8 +144,7 @@ owner ID to match the session; the first edit starts a record under the new owne
 ## Work record
 
 `metadata["opencode-improved.work"]` holds the links and open `needs_user` items of the
-[Work card](work-card.md), in a record of its own so an older plugin's annotation writes keep it
-and a work write keeps the annotations. It follows the annotation ownership rules: the owner
+[Work card](work-card.md), in a record of its own, so an annotation write and a work write never touch each other's. It follows the annotation ownership rules: the owner
 `sessionID` must match, so a copy in a child or a fork reads as empty, and a write bumps its own
 revision. The writer takes the annotations lock. The reader drops entries it can't parse one at a
 time. Only the plugin writes it; the app and the TUI dismiss a need through `annotations.apply`'s
