@@ -103,21 +103,6 @@ test("accessibility: the diff-viewer node is named with the edit's two texts", a
   app.dispose();
 });
 
-test("binary: a mixed patch shows today's differ line, no zero-count header", async () => {
-  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
-  await app.waitFor("id:diff-fix-page");
-  await app.waitFor("text:/mixed binary patch/");
-  await app.wait(800);
-  const texts = app.texts();
-  // All three binary sections (alone, first in the mixed patch, and the plain-style one between
-  // hunks) read as today's muted line, once each.
-  expect(texts.filter((t) => t === "Binary files a/assets/chart.bin and b/assets/chart.bin differ").length).toBe(2);
-  expect(texts.filter((t) => t === "Binary files img.bin and img2.bin differ").length).toBe(1);
-  expect(texts).not.toContain("+0");
-  expect(texts).toContain("const b = 2;");
-  app.dispose();
-});
-
 test("a script's input wraps in a permission card and scrolls sideways in the sheet", async () => {
   const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
@@ -176,23 +161,13 @@ test("a phone's permission card wraps a long diff line under its code, the sheet
   app.dispose();
 });
 
-test("binary: a differ line is one code row, the pitch the viewer budgets", async () => {
-  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
-  await app.waitFor("id:diff-fix-page");
-  await app.waitFor("text:/plain binary patch/");
-  await app.wait(800);
-  // The code line (the rows' and the viewer's pitch), not the pitch plus a padding of 4 above and below.
-  expect(app.layout("text:Binary files img.bin and img2.bin differ")?.height).toBe(CODE_PITCH);
-  app.dispose();
-});
-
 test("final newline: a patch with no heading that changes only the final break shows its − and + rows", async () => {
   const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/final newline only, patch \\(new side bare\\)/");
   await app.wait(800);
   // `\ No newline at end of file` after the − line (the old side bare) and after the + line (the new side bare).
-  for (const viewer of ["id:diff-viewer >> nth=8", "id:diff-viewer >> nth=9"]) {
+  for (const viewer of ["id:diff-viewer >> nth=5", "id:diff-viewer >> nth=6"]) {
     expect(app.count(`${viewer} >> text:\u2212`)).toBe(1);
     expect(app.count(`${viewer} >> text:+`)).toBe(1);
     expect(app.layout(viewer)?.height).toBe(2 * CODE_PITCH + 10);
@@ -206,9 +181,9 @@ test("final newline: adding or removing only the final break shows, as the old v
   await app.waitFor("text:/final newline added/");
   await app.wait(800);
   // Sections after the mixed binary one: final-newline-added, -removed, trailing-blanks.
-  const added = "id:diff-viewer >> nth=4";
-  const removed = "id:diff-viewer >> nth=5";
-  const blanks = "id:diff-viewer >> nth=6";
+  const added = "id:diff-viewer >> nth=2";
+  const removed = "id:diff-viewer >> nth=3";
+  const blanks = "id:diff-viewer >> nth=4";
   expect(app.count(`${added} >> id:diff-line:new:2`)).toBeGreaterThan(0);
   expect(app.count(`${added} >> text:+`)).toBe(1);
   expect(app.count(`${removed} >> id:diff-line:old:2`)).toBeGreaterThan(0);

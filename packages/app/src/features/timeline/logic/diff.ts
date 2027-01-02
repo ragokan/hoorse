@@ -172,87 +172,6 @@ export function diffLinesToTexts(lines: readonly DiffLine[]): { oldText: string;
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
 
-/** A git diff --git header's two paths, as written there (a/ and b/ included). */
-function parseGitDiffHeader(line: string): [string, string] | undefined {
-  if (!line.startsWith("diff --git ")) return undefined;
-  const rest = line.slice("diff --git ".length);
-  // Quoted, as git writes paths needing quotes: "a/..." "b/..." with C-style escapes.
-  const quoted = /^"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)"$/.exec(rest);
-  if (quoted) return [unquoteGitPath(quoted[1]!), unquoteGitPath(quoted[2]!)];
-  // Unquoted paths may contain spaces; the separator is the last " b/" (the second path's prefix).
-  const spaced = /^a\/(.*) b\/(.*)$/.exec(rest);
-  if (spaced) return [`a/${spaced[1]}`, `b/${spaced[2]}`];
-  const plain = /^(\S+) (\S+)$/.exec(rest);
-  return plain ? [plain[1]!, plain[2]!] : undefined;
-}
-
-/** Git's C-style quoting undone: \" \\ \n \t and octal byte escapes (UTF-8 bytes, decoded here). */
-function unquoteGitPath(quoted: string): string {
-  const bytes: number[] = [];
-  for (let i = 0; i < quoted.length; i++) {
-    const ch = quoted[i]!;
-    if (ch !== "\\") {
-      bytes.push(ch.charCodeAt(0));
-      continue;
-    }
-    const next = quoted[++i] ?? "";
-    if (next === "n") bytes.push(10);
-    else if (next === "t") bytes.push(9);
-    else if (next >= "0" && next <= "7") {
-      let octal = next;
-      while (octal.length < 3 && /[0-7]/.test(quoted[i + 1] ?? "")) octal += quoted[++i];
-      bytes.push(parseInt(octal, 8));
-    } else bytes.push(next.charCodeAt(0));
-  }
-  let out = "";
-  for (let i = 0; i < bytes.length; ) {
-    const b0 = bytes[i]!;
-    if (b0 < 0x80) {
-      out += String.fromCharCode(b0);
-      i++;
-    } else if (b0 >= 0xc2 && b0 <= 0xdf && i + 1 < bytes.length) {
-      out += String.fromCharCode(((b0 & 0x1f) << 6) | (bytes[i + 1]! & 0x3f));
-      i += 2;
-    } else if (b0 >= 0xe0 && b0 <= 0xef && i + 2 < bytes.length) {
-      out += String.fromCharCode(((b0 & 0x0f) << 12) | ((bytes[i + 1]! & 0x3f) << 6) | (bytes[i + 2]! & 0x3f));
-      i += 3;
-    } else if (b0 >= 0xf0 && b0 <= 0xf4 && i + 3 < bytes.length) {
-      out += String.fromCodePoint(((b0 & 0x07) << 18) | ((bytes[i + 1]! & 0x3f) << 12) | ((bytes[i + 2]! & 0x3f) << 6) | (bytes[i + 3]! & 0x3f));
-      i += 4;
-    } else {
-      out += String.fromCharCode(b0);
-      i++;
-    }
-  }
-  return out;
-}
-
-/**
- * A patch's binary sections as the lines the old viewer showed for them: each "Binary files ... differ"
- * line as written, and a "GIT binary patch" section as the differ line its diff --git header names (the
- * old viewer showed the literal block's encoded lines; the differ line is the useful text). `afterHunk`
- * says whether the first binary section follows the first hunk, for placing the lines around DiffView.
- * preparePatchForDiffView drops these sections, so no zero-count file header stands in for them.
- */
-export function binarySectionsOf(patch: string): { lines: string[]; afterHunk: boolean } {
-  const lines = splitIntoLines(patch);
-  const found: { text: string; index: number }[] = [];
-  let firstHunk = -1;
-  let lastGitHeader: [string, string] | undefined;
-  lines.forEach((line, index) => {
-    if (line.startsWith("@@") && firstHunk < 0) firstHunk = index;
-    if (line.startsWith("diff --git ")) lastGitHeader = parseGitDiffHeader(line);
-    else if (line.startsWith("Binary files ")) found.push({ text: line, index });
-    else if (line === "GIT binary patch" && lastGitHeader) {
-      found.push({ text: `Binary files ${lastGitHeader[0]} and ${lastGitHeader[1]} differ`, index });
-    }
-  });
-  return {
-    lines: found.map((entry) => entry.text),
-    afterHunk: found.length > 0 && firstHunk >= 0 && found[0]!.index > firstHunk,
-  };
-}
-
 /**
  * A unified diff DiffView's strict patch parser accepts, or `undefined` when it has no hunks at all (the
  * caller shows the rebuilt texts instead). The app's own parser is tolerant — it ignores hunk counts and
@@ -273,40 +192,17 @@ export function preparePatchForDiffView(patch: string): string | undefined {
   let nextOldStart = 1;
   let nextNewStart = 1;
   let index = 0;
-  // File header lines are buffered until their first hunk: a binary section's headers and body
-  // ("Binary files ... differ" / "GIT binary patch" literal) are dropped, not shown as a file.
-  let pending: string[] = [];
-  let skippingBinary = false;
-  const isFileStart = (at: number) =>
-    lines[at]!.startsWith("diff --git ") ||
-    lines[at]!.startsWith("Index: ") ||
-    (lines[at]!.startsWith("--- ") && (lines[at + 1] ?? "").startsWith("+++ "));
   while (index < lines.length) {
     const line = lines[index]!;
-    if (skippingBinary) {
-      if (!isFileStart(index) && !line.startsWith("@@")) {
-        index++;
-        continue;
-      }
-      skippingBinary = false;
-    }
     if (!line.startsWith("@@")) {
-      if (line.startsWith("Binary files ") || line === "GIT binary patch") {
-        pending = [];
-        skippingBinary = true;
-        index++;
-        continue;
-      }
       if (line.startsWith("diff --git ") || line.startsWith("Index: ") || line.startsWith("--- ")) {
         nextOldStart = 1;
         nextNewStart = 1;
       }
-      pending.push(line);
+      output.push(line);
       index++;
       continue;
     }
-    output.push(...pending);
-    pending = [];
     hunks++;
     const parsed = HUNK_HEADER.exec(line);
     const declaredOld = parsed?.[2] !== undefined ? Number(parsed[2]) : parsed ? 1 : undefined;
@@ -331,10 +227,7 @@ export function preparePatchForDiffView(patch: string): string | undefined {
         bodyLine.startsWith("Index: ") ||
         (bodyLine.startsWith("--- ") &&
           (lines[index + 1] ?? "").startsWith("+++ ") &&
-          (met || (lines[index + 2] ?? "").startsWith("@@"))) ||
-        // A binary section's line after a hunk (a non-git patch) ends the hunk, and is drawn muted below.
-        bodyLine.startsWith("Binary files ") ||
-        bodyLine === "GIT binary patch"
+          (met || (lines[index + 2] ?? "").startsWith("@@")))
       ) {
         break;
       }
@@ -358,7 +251,6 @@ export function preparePatchForDiffView(patch: string): string | undefined {
     nextOldStart = oldCount > 0 ? oldStart + oldCount : oldStart;
     nextNewStart = newCount > 0 ? newStart + newCount : newStart;
   }
-  if (!skippingBinary) output.push(...pending);
   if (hunks === 0) return undefined;
   return output.join("\n") + (hadTrailingNewline && lines.length > 0 ? "\n" : "");
 }

@@ -2,9 +2,9 @@
 // column, classic +/- indicators, every line shown, long lines scrolling sideways (or wrapping, where asked). DiffView is given the
 // content's own height (estimated from the diff's rows, then corrected by its onScroll content size), so
 // the details' scroll around it stays the one vertical scroller.
-import { computed, signal, Text, View } from "nsh";
+import { computed, signal, View } from "nsh";
 import { DiffView } from "nsh/base";
-import { appearanceSettings, codeFontStyle, diffViewClasses, Icon, lineHeight, textSize, UiText } from "../../../ui";
+import { appearanceSettings, codeFontStyle, diffViewClasses, Icon, UiText } from "../../../ui";
 import { lineHeightOf } from "../../../ui/appearance";
 import { isDiffPreviewTooLarge, type DiffSize } from "../logic/diff";
 
@@ -43,15 +43,6 @@ export interface DiffViewerProps {
   patch?: string;
   /** The language (name, extension or file name) of the two texts. */
   language?: string;
-  /** Binary sections' differ lines, drawn as muted rows (DiffView gets no binary file). */
-  binaryLines?: string[];
-  /**
-   * Draw the binary lines after the diff (their section followed the hunks) instead of before it. A
-   * binary section in the middle of a patch groups with the others at that one side instead of staying
-   * in place: keeping its place would split the patch into per-file DiffViews with per-piece heights,
-   * a restructure for a rare case.
-   */
-  binaryAfter?: boolean;
   emptyLabel?: string;
   /** Long lines wrap at the view's width instead of scrolling sideways (the signs stay at their line's first row). */
   wrap?: boolean;
@@ -70,19 +61,8 @@ export function DiffViewer(props: DiffViewerProps) {
   const isEmpty = computed(() => props.size.rows === 0);
   // The view's own row height once laid out (its onScroll content size); the estimate sizes its first frame.
   const contentHeight = signal(0);
-  const height = () => {
-    const measured = contentHeight();
-    const pitch = rowPitch(appearanceSettings().codeFontSize);
-    // The estimate counts the binary lines among the rows; the measured size is DiffView's alone.
-    return measured > 0 ? measured + (props.binaryLines?.length ?? 0) * pitch : props.size.rows * pitch + CONTENT_INSET.top + CONTENT_INSET.bottom;
-  };
-  /** Today's muted context row for a binary section (its differ line): one code line, the diff's row pitch (no vertical padding). */
-  const binaryRows = () =>
-    (props.binaryLines ?? []).map((text) => (
-      <Text class={`font-mono ${textSize.code} ${lineHeight.code} text-foreground-muted select-text px-3`} style={codeFontStyle()}>
-        {text}
-      </Text>
-    ));
+  const height = () =>
+    contentHeight() || props.size.rows * rowPitch(appearanceSettings().codeFontSize) + CONTENT_INSET.top + CONTENT_INSET.bottom;
   // The well, the theme's own green and red for the rows, their changed words and the gutter's signs.
   const classes = computed(diffViewClasses);
   const onScroll = (event: { contentSize: { height: number } }) => {
@@ -108,7 +88,6 @@ export function DiffViewer(props: DiffViewerProps) {
           accessibilityLabel={props.size.label}
           style={{ height: height() }}
         >
-          {props.binaryAfter ? null : binaryRows()}
           <DiffView
             class="flex-1"
             patch={props.patch}
@@ -128,7 +107,6 @@ export function DiffViewer(props: DiffViewerProps) {
             styles={{ content: { fontWeight: codeFontStyle().fontWeight } }}
             onScroll={onScroll}
           />
-          {props.binaryAfter ? binaryRows() : null}
         </View>
       )}
     </>

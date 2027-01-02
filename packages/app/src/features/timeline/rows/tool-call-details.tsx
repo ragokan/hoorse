@@ -11,7 +11,7 @@ import { toolImageOriginal } from "./tool-images";
 import type { LiveShellOutputSource } from "../logic/live-shell-output";
 import { useOptionalTimeline } from "../view-state";
 import { buildHoorseToolDetailSections, type HoorseToolDetailSection } from "../logic/display/index";
-import { binarySectionsOf, countEditLines, diffLinesSize, diffLinesToTexts, diffTextsSize, hasOnlyBlankHunkHeader, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView, type DiffSize } from "../logic/diff";
+import { countEditLines, diffLinesSize, diffLinesToTexts, diffTextsSize, hasOnlyBlankHunkHeader, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView, type DiffSize } from "../logic/diff";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { capAssistantMessageForRender } from "../logic/render-limit";
 import { hasMeaningfulToolCallDetail } from "../logic/tool-call-detail-state";
@@ -61,24 +61,18 @@ function editDiffOf(detail: Extract<ToolCallDetail, { type: "edit" }>): {
   patch?: string;
   oldText?: string;
   newText?: string;
-  binaryLines?: string[];
-  binaryAfter?: boolean;
 } {
   if (detail.unifiedDiff) {
     const lines = parseUnifiedDiff(detail.unifiedDiff);
     for (const line of lines) line.content = showHiddenCharacters(line.content);
-    // Binary sections are dropped from the prepared patch and drawn as today's muted differ lines.
-    const binary = binarySectionsOf(detail.unifiedDiff);
-    const binaryLines = binary.lines.map((line) => showHiddenCharacters(line));
     const patch = preparePatchForDiffView(showHiddenCharacters(detail.unifiedDiff));
-    const blankHeader = patch !== undefined && binaryLines.length === 0 && hasOnlyBlankHunkHeader(lines);
-    if (patch !== undefined && !blankHeader) return { size: diffLinesSize(lines), patch, binaryLines, binaryAfter: binary.afterHunk };
+    const blankHeader = patch !== undefined && hasOnlyBlankHunkHeader(lines);
+    if (patch !== undefined && !blankHeader) return { size: diffLinesSize(lines), patch };
     if (blankHeader) {
       // No header row and no blank last line; the rest is the two texts, a final newline kept as the patch says.
       const { rows, oldText, newText } = patchAsTexts(lines);
       return { size: diffLinesSize(rows), oldText, newText };
     }
-    if (binaryLines.length > 0) return { size: diffLinesSize(lines), oldText: "", newText: "", binaryLines, binaryAfter: false };
     const texts = diffLinesToTexts(lines);
     return { size: diffLinesSize(lines), oldText: prepareDiffText(texts.oldText), newText: prepareDiffText(texts.newText) };
   }
@@ -523,8 +517,6 @@ function EditDiffSection(props: { detail: () => Extract<ToolCallDetail, { type: 
         oldValue={diff().oldText}
         newValue={diff().newText}
         language={diff().patch === undefined ? props.detail().filePath : undefined}
-        binaryLines={diff().binaryLines}
-        binaryAfter={diff().binaryAfter}
         wrap={props.wrap}
       />
     </View>
