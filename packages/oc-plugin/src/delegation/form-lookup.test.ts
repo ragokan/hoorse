@@ -158,40 +158,30 @@ test("a nested leaf's complete native form, human-only included, is read from it
   expect(nativeReads).toEqual([`leaf/${FORM}`]);
 });
 
-test("one form ID in two local branches is ambiguous even when the delegated root owns one", async () => {
+test("one form ID in two local branches is ambiguous", async () => {
   const { ctx } = context();
-  child("leaf", "root");
-  forms.set("root", [makeForm("root")]);
-  forms.set("leaf", [makeForm("leaf")]);
+  child("leaf-a", "root");
+  child("leaf-b", "root");
+  forms.set("leaf-a", [makeForm("leaf-a")]);
+  forms.set("leaf-b", [makeForm("leaf-b")]);
   expect(await rejection(lookupForm(ctx, client, "root", FORM, signal))).toBe(
     "Question route is ambiguous",
   );
 });
 
-test("an observed route is a revalidated hint: a stale one falls back to discovery", async () => {
-  const { ctx, data } = context();
+test("a form in a tree of more than 256 sessions resolves, named or not", async () => {
+  const { ctx } = context();
+  for (let index = 0; index < 300; index++) {
+    child(`past-${index}`, "root");
+    sessions.get(`past-${index}`)!.outcome = "succeeded";
+  }
   child("leaf", "root");
   forms.set("leaf", [makeForm("leaf")]);
-  // The attention worker's per-root record of observed routes; each is only a hint.
-  const observe = (target: Record<string, Schema.Json>) =>
-    data.set("delegation/question-targets/root", {
-      generation: 1,
-      targets: [{ formID: FORM, ...target }],
-    });
-  observe({ hostID: "host-local", sessionID: "gone" });
   expect((await lookupForm(ctx, client, "root", FORM, signal)).sessionID).toBe("leaf");
-  observe({ hostID: "host-other", sessionID: "leaf" });
-  expect((await lookupForm(ctx, client, "root", FORM, signal)).sessionID).toBe("leaf");
-  observe({ hostID: "host-local", sessionID: "leaf" });
-  forms.set("root", []);
-  forms.set("leaf", [makeForm("leaf")]);
-  nativeReads.length = 0;
-  expect((await lookupForm(ctx, client, "root", FORM, signal)).sessionID).toBe("leaf");
-  expect(nativeReads).toContain(`leaf/${FORM}`);
-  observe({ hostID: "host-local", sessionID: "leaf", ambiguous: true });
-  expect(await rejection(lookupForm(ctx, client, "root", FORM, signal))).toBe(
-    "Question route is ambiguous",
-  );
+  expect((await lookupForm(ctx, client, "root", FORM, signal, "leaf")).sessionID).toBe("leaf");
+  // A named owner is read directly, so even more live sessions than a walk observes do not matter.
+  for (let index = 0; index < 300; index++) delete sessions.get(`past-${index}`)!.outcome;
+  expect((await lookupForm(ctx, client, "root", FORM, signal, "leaf")).sessionID).toBe("leaf");
 });
 
 for (const owner of ["root", "leaf"] as const)
@@ -219,24 +209,13 @@ for (const owner of ["root", "leaf"] as const)
   });
 
 test("an explicit owner disambiguates same-ID native forms without bypassing ancestry or human-only policy", async () => {
-  const { ctx, data } = context();
+  const { ctx } = context();
   child("leaf-a", "root");
   child("leaf-b", "root");
   child("sibling", "caller");
   forms.set("leaf-a", [makeForm("leaf-a")]);
   forms.set("leaf-b", [makeForm("leaf-b", { metadata: { kind: "question", humanOnly: true } })]);
   forms.set("sibling", [makeForm("sibling")]);
-  data.set("delegation/question-targets/root", {
-    generation: 1,
-    targets: [
-      {
-        formID: FORM,
-        hostID: "host-local",
-        sessionID: "leaf-a",
-        ambiguous: true,
-      },
-    ],
-  });
   expect((await lookupForm(ctx, client, "root", FORM, signal, "leaf-a")).sessionID).toBe("leaf-a");
   expect(await rejection(lookupForm(ctx, client, "root", FORM, signal, "sibling"))).not.toBe(
     "resolved",

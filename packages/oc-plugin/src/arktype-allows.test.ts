@@ -43,12 +43,6 @@ const allowed: Record<string, [Validator, refused: unknown[], accepted: unknown]
     [{ type: "t", data: [] }, array({ type: "t", data: {} })],
     { type: "t", data: {} },
   ],
-  QuestionTarget: [
-    delegation.QuestionTarget,
-    [{ formID: "f", hostID: "h", sessionID: "x".repeat(129) }],
-    { formID: "f", hostID: "h", sessionID: "s", ambiguous: true },
-  ],
-  Generation: [delegation.Generation, [Number.NaN], 1],
   AttentionId: [delegation.AttentionId, ["", "x".repeat(129)], "x"],
   NoticeField: [
     delegation.NoticeField,

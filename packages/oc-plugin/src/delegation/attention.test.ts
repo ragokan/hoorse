@@ -208,7 +208,6 @@ const { attentionOverflow } = await import("./attention-overflow.js");
 const { enqueueAnswerCleanup, retireAnsweredQuestion, retireAttention, retryPendingAnswerCleanup } =
   await import("./attention-notices.js");
 const { pendingAttention, questionIdentity } = await import("./attention-wire.js");
-const { observedQuestionTarget } = await import("./question-targets.js");
 
 beforeEach(() => {
   data.clear();
@@ -536,130 +535,15 @@ function observe() {
   return observeAttention(ctx, observer, ROOT, control.signal);
 }
 
-const targetKeys = () => [...data.keys()].filter((key) => key.startsWith("delegation/question-t"));
-
-test("question routes are one bounded record per root, replaced atomically", async () => {
+test("one observation reports at most 128 pending inputs, as incomplete", async () => {
   forms.set(
     ROOT,
     Array.from({ length: 300 }, (_, index) => form(`frm_${index}`)),
   );
-  const first = await observe();
-  expect(first.pendingInput).toHaveLength(128);
-  expect(first.attentionComplete).toBe(false);
-  expect(targetKeys()).toHaveLength(1);
-  const peer = string(data.get("delegation/host-id"), "hostID");
-  expect(await observedQuestionTarget(ctx, ROOT, "frm_0")).toEqual({
-    hostID: peer,
-    sessionID: ROOT,
-  });
-  expect(await observedQuestionTarget(ctx, ROOT, "frm_200")).toBeUndefined();
-
-  incomplete(true);
-  forms.set(
-    ROOT,
-    Array.from({ length: 100 }, (_, index) => form(`new_${index}`)),
-  );
-  expect((await observe()).attentionComplete).toBe(false);
-  expect(targetKeys()).toHaveLength(1);
-  const record = recordOrEmpty(data.get(targetKeys()[0]));
-  if (!Array.isArray(record.targets)) throw new Error("Expected question targets");
-  expect(record.targets.length).toBeLessThanOrEqual(128);
-  expect(await observedQuestionTarget(ctx, ROOT, "new_99")).toBeDefined();
-  expect(await observedQuestionTarget(ctx, ROOT, "frm_127")).toBeDefined();
-  expect(await observedQuestionTarget(ctx, ROOT, "frm_0")).toBeUndefined();
+  const view = await observe();
+  expect(view.pendingInput).toHaveLength(128);
+  expect(view.attentionComplete).toBe(false);
 });
-
-test("an incomplete observation keeps prior routes and a complete one prunes settled forms", async () => {
-  forms.set(ROOT, [form("F1")]);
-  expect((await observe()).attentionComplete).toBe(true);
-  expect(await observedQuestionTarget(ctx, ROOT, "F1")).toBeDefined();
-
-  incomplete(true);
-  forms.set(ROOT, [form("F2")]);
-  expect((await observe()).attentionComplete).toBe(false);
-  expect(await observedQuestionTarget(ctx, ROOT, "F1")).toBeDefined();
-  expect(await observedQuestionTarget(ctx, ROOT, "F2")).toBeDefined();
-
-  incomplete(false);
-  expect((await observe()).attentionComplete).toBe(true);
-  expect(await observedQuestionTarget(ctx, ROOT, "F1")).toBeUndefined();
-  expect(await observedQuestionTarget(ctx, ROOT, "F2")).toBeDefined();
-  forms.set(ROOT, []);
-  await observe();
-  expect(targetKeys()).toEqual([`delegation/question-targets/${ROOT}`]);
-  expect(data.get(targetKeys()[0])).toEqual({ generation: expect.any(Number), targets: [] });
-});
-
-test("an ambiguous route stays ambiguous until a complete observation resolves it", async () => {
-  sessions.set(ROOT, testSession(ROOT, "Root"));
-  sessions.set("ses_child", testSession("ses_child", "Child", ROOT));
-  forms.set(ROOT, [form("F")]);
-  forms.set("ses_child", [form("F")]);
-  await observe();
-  await expect(observedQuestionTarget(ctx, ROOT, "F")).rejects.toThrow("ambiguous");
-
-  incomplete(true);
-  sessions.delete("ses_child");
-  await observe();
-  await expect(observedQuestionTarget(ctx, ROOT, "F")).rejects.toThrow("ambiguous");
-
-  incomplete(false);
-  await observe();
-  expect(await observedQuestionTarget(ctx, ROOT, "F")).toMatchObject({ sessionID: ROOT });
-});
-
-/** Blocks the next observation of ROOT inside its form read, so a newer one can overtake it. */
-function holdNextObservation() {
-  const reached = Promise.withResolvers<void>();
-  const gate = Promise.withResolvers<void>();
-  let armed = true;
-  formHook = async (sessionID) => {
-    if (!armed || sessionID !== ROOT) return;
-    armed = false;
-    reached.resolve();
-    await gate.promise;
-  };
-  return { reached: reached.promise, release: () => gate.resolve() };
-}
-
-/** More roots than any bounded in-memory bookkeeping could keep. */
-async function observeOtherRoots(count: number) {
-  for (let index = 0; index < count; index++)
-    await observeAttention(ctx, observer, `ses_other_${index}`, control.signal);
-}
-
-test("an older overlapping observation cannot overwrite a newer one", async () => {
-  forms.set(ROOT, [form("frm_old")]);
-  const hold = holdNextObservation();
-  const older = observe();
-  await hold.reached;
-  forms.set(ROOT, [form("frm_new")]);
-  expect((await observe()).attentionComplete).toBe(true);
-  hold.release();
-  expect((await older).pendingInput.map((item) => item.requestID)).toEqual(["frm_old"]);
-  expect(await observedQuestionTarget(ctx, ROOT, "frm_new")).toBeDefined();
-  expect(await observedQuestionTarget(ctx, ROOT, "frm_old")).toBeUndefined();
-});
-
-for (const newer of ["empty", "unchanged"] as const) {
-  test(`the ordering outlives a newer ${newer} observation and any amount of other activity`, async () => {
-    forms.set(ROOT, newer === "empty" ? [form("frm_prior")] : [form("frm_same")]);
-    await observe();
-    forms.set(ROOT, [form("frm_stale")]);
-    const hold = holdNextObservation();
-    const older = observe();
-    await hold.reached;
-    forms.set(ROOT, newer === "empty" ? [] : [form("frm_same")]);
-    expect((await observe()).attentionComplete).toBe(true);
-    await observeOtherRoots(1_100);
-    hold.release();
-    await older;
-    expect(await observedQuestionTarget(ctx, ROOT, "frm_stale")).toBeUndefined();
-    expect(Boolean(await observedQuestionTarget(ctx, ROOT, "frm_same"))).toBe(
-      newer === "unchanged",
-    );
-  });
-}
 
 function edgeFixture(overrides: Partial<Edge> = {}): Edge {
   const edge = testEdge(overrides);

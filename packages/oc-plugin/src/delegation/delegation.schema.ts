@@ -119,16 +119,5 @@ export const QuestionIdentity = type({
   requestSessionID: q.requestSessionID,
 }));
 
-/** A stored question route. Read through `.allows()`, which keeps the row's `ambiguous` mark. */
-export const QuestionTarget = type({
-  "+": "ignore",
-  formID: `string <= ${MAX_ID}`,
-  hostID: `string <= ${MAX_ID}`,
-  sessionID: `string <= ${MAX_ID}`,
-});
-
-/** A root's observation watermark. */
-export const Generation = type("number");
-
 /** A question answer: each field a string, boolean, number or list of strings. */
 export const FormAnswer = type({ "[string]": "string | boolean | number | string[]" });

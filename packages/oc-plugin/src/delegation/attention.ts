@@ -16,7 +16,6 @@ import {
   questionSuffix,
   type PendingAttention,
 } from "./attention-wire.js";
-import { beginQuestionObservation, recordQuestionTargets } from "./question-targets.js";
 import { noticeExists } from "./attention-inbox.js";
 import { attentionOverflow, syncOverflow } from "./attention-overflow.js";
 import {
@@ -66,7 +65,6 @@ export async function observeAttention(
   const view = AbortSignal.any([signal, AbortSignal.timeout(ATTENTION_DEADLINE_MS)]);
   let nativeSessionIDs: string[] | undefined;
   try {
-    const generation = await beginQuestionObservation(ctx, rootID);
     const root = await client.session.get({ sessionID: rootID }, { signal: view });
     // Same bound as settlement: more than 256 unfinished sessions are unknown.
     const descendants = await observedSubtree(client, rootID, view, 256);
@@ -75,7 +73,6 @@ export async function observeAttention(
     const native = await nativeAttention(client, sessions, await hostID(ctx), view);
     const { pendingInput, attentionCompleteOwners, attentionLimited } = native;
     const complete = native.complete && !attentionLimited;
-    await recordQuestionTargets(ctx, rootID, generation, pendingInput, complete);
     return {
       pendingInput,
       attentionCompleteOwners,

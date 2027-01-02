@@ -7,9 +7,8 @@ import {
 import { boundedAttention, pendingAttention } from "../../delegation/attention-wire";
 import { overflowID, overflowRecord } from "../../delegation/attention-overflow";
 import { currentRetry, sweepRetry as readSweepRetry } from "../../delegation/cleanup";
-import { observedQuestionTarget, recordQuestionTargets } from "../../delegation/question-targets";
 import { mutations, roots, values, type Sweep } from "cc-proxy/testing/golden";
-import { outcome, type Probe } from "../probe";
+import type { Probe } from "../probe";
 import { seededContext } from "./seeded";
 
 const NOW = 1_800_000_000_000;
@@ -51,13 +50,6 @@ const proof = [
   { hostID: "host_1", sessionID: "ses_1" },
   { hostID: "h", sessionID: "s" },
 ];
-const targets = {
-  generation: 4,
-  targets: [
-    { formID: "que_1", hostID: "h", sessionID: "s" },
-    { formID: "que_2", hostID: "h2", sessionID: "s2", ambiguous: true },
-  ],
-};
 const pointer = { scheduleID: "aut_1", inputID: "in_1", busyAt: NOW, wakeID: "w" };
 const chain = { generation: "g1", attempts: 2, lastInputID: "in_1", lastBusyAt: NOW };
 const long = (n: number) => "x".repeat(n);
@@ -196,33 +188,6 @@ export const delegationProbes: Record<string, Probe> = {
       ["array retry", Object.assign([], cleanupRetry)],
     ],
     run: (value) => sorted(currentRetry(value, "op_1")),
-  },
-  "questionTargets.read": {
-    cases: () => [
-      ...mutations("targets", targets, 4, (path) =>
-        /\.(formID|hostID|sessionID)$/.test(path) ? "none" : "types",
-      ),
-      ...roots,
-      ...values("targets", targets, ["generation"], [Infinity, 5, 6]),
-      [
-        "many targets",
-        {
-          generation: 1,
-          targets: Array.from({ length: 130 }, (_, i) => ({
-            formID: `q${i}`,
-            hostID: "h",
-            sessionID: "s",
-          })),
-        },
-      ],
-    ],
-    run: async (value: JsonValue | undefined) => {
-      const { ctx, writes } = seededContext("delegation/question-targets/root", value);
-      const found = await outcome(() => observedQuestionTarget(ctx, "root", "que_2"));
-      const first = await outcome(() => observedQuestionTarget(ctx, "root", "que_1"));
-      await recordQuestionTargets(ctx, "root", 5, [], false);
-      return { found, first, writes };
-    },
   },
   "autoResume.pointer": {
     cases: () => [

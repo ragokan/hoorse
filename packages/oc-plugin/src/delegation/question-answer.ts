@@ -1,19 +1,18 @@
 import { questionIdentity, type QuestionIdentity } from "./attention-wire.js";
-import { observedQuestionTarget } from "./question-targets.js";
 import { locked } from "./../runtime/locks.js";
 import type { OwnServiceClient } from "./../runtime/own-service.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { Error as ToolError } from "@opencode/plugin/promise/tool";
-import { digest, hostID, unarchiveAutomaticChild, type SessionHop } from "./state.js";
+import { digest, hostID, unarchiveAutomaticChild } from "./state.js";
 import { object, string, canonical, json } from "./values.js";
-import { descendant, subtree } from "./ancestry.js";
+import { descendant, observedSubtree } from "./ancestry.js";
 import { validID } from "./attention-wire.js";
 import { prepareQuestionAnswer } from "./forms.js";
 import { isNativeError } from "./native-errors.js";
 import { withAdmissions } from "./admission.js";
 type QuestionRoute = QuestionIdentity & { type: "local"; targetID: string };
 
-/** An owner precondition disambiguates discovery without bypassing the descendant check. */
+/** An owner precondition names one session instead of searching, without bypassing the descendant check. */
 export function expectedQuestion(input: Record<string, unknown>) {
   if (input.requestSessionID === undefined) return undefined;
   if (!validID(input.requestSessionID))
@@ -21,20 +20,15 @@ export function expectedQuestion(input: Record<string, unknown>) {
   return input.requestSessionID;
 }
 
-function matchesQuestion(expected: string | undefined, session: string) {
-  return expected === undefined || expected === session;
+function notFound() {
+  return new ToolError({ message: "Question not found in delegated subtree" });
 }
 
-const AMBIGUOUS_ROUTE = "Question route is ambiguous";
-
-/** A cached route that no longer matches the native tree; discovery replaces it. */
-class StaleQuestionHint extends Error {}
-
-function missingNative(error: unknown) {
-  return isNativeError(error, "FormNotFoundError", "SessionNotFoundError");
-}
-
-/** Revalidate an observed owner or search the authorized native subtree for a unique match. */
+/**
+ * The owner's native form is the proof: the owner the caller names, else the root if it lists the
+ * form, else the one unarchived descendant that does. The subtree bound counts unfinished sessions
+ * only, so a form in a tree with more history than that still resolves.
+ */
 async function resolveQuestionRoute(
   ctx: Context,
   client: OwnServiceClient,
@@ -44,81 +38,41 @@ async function resolveQuestionRoute(
   expected?: string,
 ): Promise<QuestionRoute> {
   const localID = await hostID(ctx);
-  const observed = await observedQuestionTarget(ctx, rootID, formID).catch((error: unknown) => {
-    // An explicit owner can disambiguate discovery, but never turns an ambiguous hint into authority.
-    if (expected !== undefined && error instanceof ToolError && error.message === AMBIGUOUS_ROUTE)
-      return undefined;
-    throw error;
-  });
-  if (observed !== undefined && matchesQuestion(expected, observed.sessionID)) {
-    const hinted = await revalidatedHint(
-      () => localHint(client, rootID, formID, localID, observed, signal),
-      signal,
-    );
-    if (hinted !== undefined) return hinted;
-  }
-  const root = await client.session.get({ sessionID: rootID }, { signal });
-  const sessions = [
-    root,
-    ...(await subtree(rootID, signal, 256)).filter(
-      (session) => session.time.archived === undefined,
-    ),
-  ];
-  const local: QuestionRoute[] = [];
-  for (const session of sessions) {
-    const forms = await client.session.form.list({ sessionID: session.id }, { signal });
-    if (forms.some((form) => form.id === formID) && matchesQuestion(expected, session.id))
-      local.push({
-        type: "local",
-        targetID: session.id,
-        formID,
-        requestHostID: localID,
-        requestSessionID: session.id,
-      });
-  }
-  if (local.length > 1) throw new ToolError({ message: AMBIGUOUS_ROUTE });
-  if (local.length === 1) return local[0];
-  throw new ToolError({ message: "Question not found in delegated subtree" });
-}
-
-/** A hint that no longer matches the native tree yields undefined; any other failure stays one. */
-async function revalidatedHint(
-  validate: () => Promise<QuestionRoute>,
-  signal: AbortSignal,
-): Promise<QuestionRoute | undefined> {
-  try {
-    return await validate();
-  } catch (error) {
-    signal.throwIfAborted();
-    if (error instanceof StaleQuestionHint || missingNative(error)) return undefined;
-    throw error;
-  }
-}
-
-async function localHint(
-  client: OwnServiceClient,
-  rootID: string,
-  formID: string,
-  localID: string,
-  observed: SessionHop,
-  signal: AbortSignal,
-): Promise<QuestionRoute> {
-  if (observed.hostID !== localID)
-    throw new StaleQuestionHint("Observed owner is not on this host");
-  if (observed.sessionID !== rootID) {
-    const descendants = await subtree(rootID, signal, 256);
-    if (!descendants.some((session) => session.id === observed.sessionID))
-      throw new StaleQuestionHint("Observed owner is outside the delegated subtree");
-  }
-  // The owner's native form is the proof; the hint only says where to look.
-  await client.session.form.get({ sessionID: observed.sessionID, formID }, { signal });
-  return {
+  const route = (targetID: string): QuestionRoute => ({
     type: "local",
-    targetID: observed.sessionID,
+    targetID,
     formID,
     requestHostID: localID,
-    requestSessionID: observed.sessionID,
-  };
+    requestSessionID: targetID,
+  });
+  if (expected !== undefined) {
+    try {
+      if (
+        expected !== rootID &&
+        (await descendant(ctx, rootID, expected)).time.archived !== undefined
+      )
+        throw notFound();
+      await client.session.form.get({ sessionID: expected, formID }, { signal });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (
+        error instanceof ToolError ||
+        isNativeError(error, "FormNotFoundError", "SessionNotFoundError")
+      )
+        throw notFound();
+      throw error;
+    }
+    return route(expected);
+  }
+  const lists = async (sessionID: string) =>
+    (await client.session.form.list({ sessionID }, { signal })).some((form) => form.id === formID);
+  if (await lists(rootID)) return route(rootID);
+  const owners: string[] = [];
+  for (const session of await observedSubtree(client, rootID, signal, 256))
+    if (session.time.archived === undefined && (await lists(session.id))) owners.push(session.id);
+  if (owners.length > 1) throw new ToolError({ message: "Question route is ambiguous" });
+  if (owners.length === 0) throw notFound();
+  return route(owners[0]);
 }
 
 /** The owning host and session with the owner's complete native form. */
@@ -126,29 +80,6 @@ export interface FormLookup {
   hostID: string;
   sessionID: string;
   form: object;
-}
-
-function formLookup(
-  response: Record<string, unknown>,
-  formID: string,
-  expected?: string,
-): FormLookup {
-  const { hostID: owner, sessionID, form } = response;
-  if (
-    typeof owner !== "string" ||
-    owner.length === 0 ||
-    owner.length > 128 ||
-    typeof sessionID !== "string" ||
-    sessionID.length === 0 ||
-    sessionID.length > 128 ||
-    typeof form !== "object" ||
-    form === null ||
-    Array.isArray(form) ||
-    Reflect.get(form, "id") !== formID ||
-    !matchesQuestion(expected, sessionID)
-  )
-    throw new ToolError({ message: "Question form could not be read" });
-  return { hostID: owner, sessionID, form };
 }
 
 /**
@@ -165,9 +96,8 @@ export async function lookupForm(
 ): Promise<FormLookup> {
   const route = await resolveQuestionRoute(ctx, client, rootID, formID, signal, expected);
   const form = await client.session.form.get({ sessionID: route.targetID, formID }, { signal });
-  return formLookup({ hostID: await hostID(ctx), sessionID: route.targetID, form }, formID);
+  return { hostID: route.requestHostID, sessionID: route.targetID, form };
 }
-
 type QuestionReply =
   | { sessionID: string; formID: string; status: "answered" }
   | { sessionID: string; formID: string; inputID: string; status: "unknown" };
