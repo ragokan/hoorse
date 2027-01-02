@@ -5,7 +5,6 @@ import { callRPC, record, toolValue } from "./fixture-rpc.js";
 import { git, repository, eventually } from "../../test-utils/fixtures";
 import { stat, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { faultProxy } from "./fixture-proxy.js";
 import { archive, archiveTree, archivedAt, inspect, rootSession } from "./subagent-fixture.js";
 
 const shared = sharedServices();
@@ -31,61 +30,6 @@ test("an explicitly archived child refuses companion prompt admission", async ()
     expect(sent.status).toBe("error");
     expect(service.model.requests.filter((request) => request.model === "worker")).toHaveLength(1);
   } finally {
-    await shared.release(service);
-  }
-}, 30_000);
-
-test("archive can interrupt a native child after admission loses its event stream", async () => {
-  const service = await shared({ shadowDiscovery: true });
-  const proxy = faultProxy(service, { loseSSE: true });
-  let launch: Promise<unknown> | undefined;
-  let parentID: string | undefined;
-  try {
-    const parent = await rootSession(service);
-    parentID = parent.id;
-    await callRPC(service, "info.get", {});
-    const registration = join(service.root, "discovery-state/opencode/service.json");
-    const saved = await Bun.file(registration).json();
-    await Bun.write(registration, JSON.stringify({ ...saved, url: proxy.url }));
-    service.worker[0] = {
-      text: Array.from({ length: 100 }, () => "Still working."),
-      delayMs: 1000,
-    };
-    launch = callTool(service.client, parent.id, "subagent", {
-      agent: "worker",
-      description: "Native admission",
-      prompt: "Run until interrupted",
-    });
-    await eventually(async () =>
-      expect(service.model.requests.filter((request) => request.model === "worker")).toHaveLength(
-        1,
-      ),
-    );
-    expect(proxy.eventConnections).toBeGreaterThan(0);
-    const child = (await service.client.session.list({ parentID: parent.id })).data[0];
-    if (!child) throw new Error("No native child");
-    const inspected = await inspect(service, parent.id);
-    const archived = await service.client.rpc.call(
-      {
-        rpcID: "opencode-improved",
-        method: "sessions.archive",
-        input: {
-          sessionID: parent.id,
-          expectedTreeRevision: String(inspected.expectedTreeRevision),
-        },
-        location: { directory: service.directory },
-      },
-      { signal: AbortSignal.timeout(10_000) },
-    );
-    expect(archived.output).toEqual({ status: "archived", sessionIDs: [parent.id, child.id] });
-    expect(await archivedAt(service, child.id)).toBeNumber();
-  } finally {
-    if (parentID)
-      await service.client.session
-        .interrupt({ sessionID: parentID, resume: false })
-        .catch(() => undefined);
-    await launch?.catch(() => undefined);
-    await proxy.close();
     await shared.release(service);
   }
 }, 30_000);

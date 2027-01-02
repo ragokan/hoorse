@@ -48,7 +48,6 @@ export interface FixtureOptions {
   /** Record the executor input after native schema repair, not the raw historical tool input. */
   recordSubagentInput?: boolean;
   workerPermissions?: PermissionRuleset;
-  holdNativeAdmissionEvents?: boolean;
   /**
    * Make an archive's second interrupt find nothing running, as when it lands before native has
    * woken the parent with a cancelled child's notice: the wake then starts behind it.
@@ -200,21 +199,7 @@ export default { ...nativePlugin, async setup(ctx) {
       return interrupt(...args);
     };
   }
-${capacityHooks(root, options)}  if (${JSON.stringify(options.holdNativeAdmissionEvents ?? false)}) {
-    const client = await ownService();
-    const subscribe = client.event.subscribe;
-    client.event.subscribe = (options) => {
-      if (options.types?.length !== 1 || options.types[0] !== "session.inbox.enqueued") return subscribe(options);
-      return (async function* () {
-        yield { type: "server.connected", data: {} };
-        await new Promise<void>((resolve) => {
-          if (options.signal?.aborted) resolve();
-          else options.signal?.addEventListener("abort", () => resolve(), { once: true });
-        });
-      })();
-    };
-  }
-  if (${JSON.stringify(options.recordSubagentInput === true)}) {
+${capacityHooks(root, options)}  if (${JSON.stringify(options.recordSubagentInput === true)}) {
     await ctx.tool.hook("execute.before", async (event) => {
       if (event.tool === "subagent")
         await writeFile(${JSON.stringify(join(root, "subagent-input.json"))}, JSON.stringify(event.input));

@@ -1,14 +1,29 @@
 import { memoryContext } from "../runtime/fixtures/storage.js";
 import { fakeOwnService } from "./fixture-own-service.js";
-import { ownService } from "../runtime/own-service.js";
 import { expect, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { Brand } from "effect";
-import type { ToolContext } from "@opencode/plugin/promise/tool";
+import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
+import { standIn } from "../../test-utils/stand-in";
 import { currentEdges, hostID, observationKey, recordEdge } from "./state.js";
 import { memoryStorage, readOnlySessions } from "./fixture-state.js";
-import { admitNative } from "./local.js";
-import { holdAdmission, withAdmissions } from "./admission.js";
+import { holdAdmission } from "./admission.js";
+import { createDelegation } from "./tools.js";
+
+const toolContext = (parent: string, call: string) =>
+  ({
+    tool: {
+      call: () => {
+        throw new Error("Unexpected nested tool call");
+      },
+    },
+    sessionID: Brand.nominal<ToolContext["sessionID"]>()(parent),
+    messageID: Brand.nominal<ToolContext["messageID"]>()(call),
+    id: Brand.nominal<ToolContext["id"]>()(call),
+    signal: new AbortController().signal,
+    agent: Brand.nominal<ToolContext["agent"]>()("worker"),
+    progress: async () => {},
+  }) satisfies ToolContext;
 
 test("continuing a grouped child preserves only its own current group", async () => {
   const storage = memoryStorage();
@@ -17,22 +32,8 @@ test("continuing a grouped child preserves only its own current group", async ()
     storage,
     session: readOnlySessions(),
   };
-  const context = (parent: string, call: string) =>
-    ({
-      tool: {
-        call: () => {
-          throw new Error("Unexpected nested tool call");
-        },
-      },
-      sessionID: Brand.nominal<ToolContext["sessionID"]>()(parent),
-      messageID: Brand.nominal<ToolContext["messageID"]>()(call),
-      id: Brand.nominal<ToolContext["id"]>()(call),
-      signal: new AbortController().signal,
-      agent: Brand.nominal<ToolContext["agent"]>()("worker"),
-      progress: async () => {},
-    }) satisfies ToolContext;
   const record = (parent: string, call: string, group?: string) =>
-    recordEdge(ctx, context(parent, call), "child", group === undefined ? {} : { group });
+    recordEdge(ctx, toolContext(parent, call), "child", group === undefined ? {} : { group });
 
   const initial = await record("parent", "one", "review");
   const continued = await record("parent", "two");
@@ -49,96 +50,7 @@ test("continuing a grouped child preserves only its own current group", async ()
   expect((await record("parent", "six")).group).toBe("followup");
 });
 
-for (const fails of [false, true])
-  test(`native admission joins metadata while foreground execution continues${fails ? " and releases its lease after iterator failure" : ""}`, async () => {
-    const enqueued = Promise.withResolvers<void>();
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const returning = Promise.withResolvers<void>();
-    const returned = Promise.withResolvers<void>();
-    const foreground = Promise.withResolvers<void>();
-    const failure = new Error("Native admission iterator return failed");
-    const service = await fakeOwnService(() => Response.json({ data: [] }));
-    let execution: Promise<string> | undefined;
-    let outcome: Promise<unknown> | undefined;
-    let track!: (id: string, metadata?: () => Promise<unknown>) => Promise<void>;
-    let done = false;
-    let settled = false;
-    let returningStarted = false;
-    let lateWrites = 0;
-    const child = `metadata-child-${fails}`;
-    const writeMetadata = async () => {
-      entered.resolve();
-      await release.promise;
-    };
-    try {
-      const client = await ownService();
-      client.event.subscribe = async function* () {
-        try {
-          yield { type: "server.connected", data: {} };
-          await enqueued.promise;
-          yield {
-            type: "session.inbox.enqueued",
-            data: { sessionID: child, inboxID: "new-input", item: { type: "user" } },
-          };
-        } finally {
-          returningStarted = true;
-          returning.resolve();
-          await returned.promise;
-        }
-      };
-      outcome = admitNative((record) => {
-        track = record;
-        return (execution = (async () => {
-          await track(child, writeMetadata);
-          await foreground.promise;
-          done = true;
-          return "native finished";
-        })());
-      }).then(
-        (value) => {
-          settled = true;
-          return value;
-        },
-        (error: unknown) => {
-          settled = true;
-          return error;
-        },
-      );
-      await entered.promise;
-      enqueued.resolve();
-      await Bun.sleep(50);
-      expect(settled).toBe(false);
-      expect(returningStarted).toBe(false);
-      release.resolve();
-      await returning.promise;
-      expect(done).toBe(false);
-      if (fails) returned.reject(failure);
-      else returned.resolve();
-      const result = await outcome;
-      if (fails) expect(result).toBeInstanceOf(AggregateError);
-      else expect(result).toEqual({ execution });
-      expect(done).toBe(false);
-      const unlock = await holdAdmission(child, AbortSignal.timeout(1000));
-      await unlock();
-      await track(child, async () => {
-        lateWrites++;
-      });
-      expect(lateWrites).toBe(0);
-      foreground.resolve();
-      expect(await execution).toBe("native finished");
-    } finally {
-      enqueued.resolve();
-      release.resolve();
-      returned.resolve();
-      foreground.resolve();
-      await outcome;
-      await execution?.catch(() => undefined);
-      await service.close();
-    }
-  });
-
-test("canceling an unproved native admission retains parent and child leases until execution settles", async () => {
+test("a caller that gives up during a launch keeps the parent and child locks until native settles", async () => {
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const caller = new AbortController();
@@ -148,35 +60,38 @@ test("canceling an unproved native admission retains parent and child leases unt
   let settled = false;
   let outcome: Promise<unknown> | undefined;
   try {
-    const client = await ownService();
-    client.event.subscribe = async function* (options) {
-      const signal = options.signal ?? AbortSignal.abort();
-      yield { type: "server.connected", data: {} };
-      await new Promise<void>((resolve) => {
-        if (signal.aborted) resolve();
-        else signal.addEventListener("abort", () => resolve(), { once: true });
-      });
-    };
-    outcome = withAdmissions(
-      [parent],
-      () =>
-        admitNative(async (track) => {
-          await track(child);
+    const delegation = await createDelegation({
+      ...memoryContext(),
+      location: standIn<Context["location"]>({ directory: "/project" }),
+      session: { ...readOnlySessions(), hook: async () => ({ dispose: async () => {} }) },
+    });
+    const launch = delegation.wrap(
+      standIn<Info>({
+        description: "native",
+        execute: async (_input: unknown, context: ToolContext) => {
+          await context.progress({ sessionID: child });
           entered.resolve();
-          // Native's admit/wake tail can finish after the caller stops waiting.
+          // Native's admit and wake can finish after the caller stops waiting.
           await release.promise;
-        }, caller.signal),
-      caller.signal,
-    ).then(
-      (value) => {
-        settled = true;
-        return value;
-      },
-      (error: unknown) => {
-        settled = true;
-        return error;
-      },
+          return { content: "running" };
+        },
+      }),
     );
+    outcome = launch
+      .execute(
+        { agent: "worker", description: "Held", prompt: "Wait" },
+        { ...toolContext(parent, "cancel"), signal: caller.signal },
+      )
+      .then(
+        (value) => {
+          settled = true;
+          return value;
+        },
+        (error: unknown) => {
+          settled = true;
+          return error;
+        },
+      );
     await entered.promise;
     caller.abort();
     const acquired = await Promise.all(

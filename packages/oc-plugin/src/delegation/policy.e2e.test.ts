@@ -6,112 +6,106 @@ import { archivedAt, rootSession, scriptNext, toolTurn } from "./subagent-fixtur
 
 const shared = sharedServices();
 
-for (const holdNativeAdmissionEvents of [false, true])
-  test(`child permission denial and a later cancellation stay distinct with held admission=${holdNativeAdmissionEvents}`, async () => {
-    const service = await shared({
-      workerPermissions: [{ action: "shell", resource: "*", effect: "ask" }],
-      holdNativeAdmissionEvents,
-    });
-    try {
-      const settled = new Set<string>();
-      const track = <T>(name: string, pending: Promise<T>) => {
-        void pending.then(
-          () => settled.add(name),
-          () => settled.add(name),
-        );
-        return pending;
-      };
-      async function lastShell(sessionID: string) {
-        const history = await service.client.session.context({ sessionID });
-        return history
-          .flatMap((message) => (message.type === "assistant" ? message.content : []))
-          .findLast((part) => part.type === "tool" && part.name === "shell");
-      }
-      const parent = await rootSession(service);
-      service.worker[0] = {
-        toolCalls: [{ name: "shell", args: { command: "printf denied-child" } }],
-      };
-      const input = {
-        agent: "worker",
-        description: "Human denial",
-        prompt: "Ask for the shell tool",
-      };
-      const first = track("first", callTool(service.client, parent.id, "subagent", input));
-      let childID = "";
-      let requestID = "";
-      await eventually(async () => {
-        const child = (await service.client.session.list({ parentID: parent.id })).data[0];
-        expect(child).toBeDefined();
-        childID = child.id;
-        const permission = (await service.client.permission.list({ sessionID: childID }))[0];
-        expect(permission).toBeDefined();
-        requestID = permission.id;
-      });
-      expect(await first).toMatchObject({
-        status: "completed",
-        metadata: { sessionID: childID, status: "running" },
-      });
-      await service.client.permission.reply({ sessionID: childID, requestID, decision: "reject" });
-      await service.client.experimental.session.wait({ sessionID: childID });
-      expect(await lastShell(childID)).toMatchObject({
-        state: {
-          status: "error",
-          error: { type: "aborted", message: "The user declined this tool call" },
-        },
-      });
-      const next = service.model.requests.filter((request) => request.model === "worker").length;
-      service.worker[next] = {
-        toolCalls: [{ name: "shell", args: { command: "printf interrupted-child" } }],
-      };
-      const second = track(
-        "second",
-        callTool(service.client, parent.id, "subagent", {
-          ...input,
-          sessionID: childID,
-          prompt: "Ask again, then wait",
-        }),
+test("child permission denial and a later cancellation stay distinct", async () => {
+  const service = await shared({
+    workerPermissions: [{ action: "shell", resource: "*", effect: "ask" }],
+  });
+  try {
+    const settled = new Set<string>();
+    const track = <T>(name: string, pending: Promise<T>) => {
+      void pending.then(
+        () => settled.add(name),
+        () => settled.add(name),
       );
-      let secondRequestID = "";
-      await eventually(async () => {
-        const permission = (await service.client.permission.list({ sessionID: childID }))[0];
-        expect(permission).toBeDefined();
-        expect(permission.id).not.toBe(requestID);
-        secondRequestID = permission.id;
-      });
-      expect(secondRequestID).not.toBe(requestID);
-      expect(await second).toMatchObject({
-        status: "completed",
-        metadata: { sessionID: childID, status: "running" },
-      });
-      await service.client.session.interrupt({ sessionID: childID });
-      const cancelled = await second;
-      expect(cancelled).toMatchObject({
-        status: "completed",
-        metadata: { sessionID: childID, status: "running" },
-      });
-      expect(JSON.stringify(cancelled)).not.toContain(
-        "The user declined a tool call in this child",
-      );
-      await service.client.experimental.session.wait({ sessionID: childID });
-      expect((await service.client.session.get({ sessionID: childID })).outcome).toBe(
-        "interrupted",
-      );
-      expect(await service.client.permission.list({ sessionID: childID })).toEqual([]);
-      const interrupted = await lastShell(childID);
-      expect(interrupted).toMatchObject({
-        state: {
-          status: "error",
-          error: {
-            type: "tool.execution",
-            message: "Command interrupted by the user before it started.",
-          },
-        },
-      });
-      expect(JSON.stringify(interrupted)).not.toContain("The user declined this tool call");
-    } finally {
-      await shared.release(service);
+      return pending;
+    };
+    async function lastShell(sessionID: string) {
+      const history = await service.client.session.context({ sessionID });
+      return history
+        .flatMap((message) => (message.type === "assistant" ? message.content : []))
+        .findLast((part) => part.type === "tool" && part.name === "shell");
     }
-  }, 35_000);
+    const parent = await rootSession(service);
+    service.worker[0] = {
+      toolCalls: [{ name: "shell", args: { command: "printf denied-child" } }],
+    };
+    const input = {
+      agent: "worker",
+      description: "Human denial",
+      prompt: "Ask for the shell tool",
+    };
+    const first = track("first", callTool(service.client, parent.id, "subagent", input));
+    let childID = "";
+    let requestID = "";
+    await eventually(async () => {
+      const child = (await service.client.session.list({ parentID: parent.id })).data[0];
+      expect(child).toBeDefined();
+      childID = child.id;
+      const permission = (await service.client.permission.list({ sessionID: childID }))[0];
+      expect(permission).toBeDefined();
+      requestID = permission.id;
+    });
+    expect(await first).toMatchObject({
+      status: "completed",
+      metadata: { sessionID: childID, status: "running" },
+    });
+    await service.client.permission.reply({ sessionID: childID, requestID, decision: "reject" });
+    await service.client.experimental.session.wait({ sessionID: childID });
+    expect(await lastShell(childID)).toMatchObject({
+      state: {
+        status: "error",
+        error: { type: "aborted", message: "The user declined this tool call" },
+      },
+    });
+    const next = service.model.requests.filter((request) => request.model === "worker").length;
+    service.worker[next] = {
+      toolCalls: [{ name: "shell", args: { command: "printf interrupted-child" } }],
+    };
+    const second = track(
+      "second",
+      callTool(service.client, parent.id, "subagent", {
+        ...input,
+        sessionID: childID,
+        prompt: "Ask again, then wait",
+      }),
+    );
+    let secondRequestID = "";
+    await eventually(async () => {
+      const permission = (await service.client.permission.list({ sessionID: childID }))[0];
+      expect(permission).toBeDefined();
+      expect(permission.id).not.toBe(requestID);
+      secondRequestID = permission.id;
+    });
+    expect(secondRequestID).not.toBe(requestID);
+    expect(await second).toMatchObject({
+      status: "completed",
+      metadata: { sessionID: childID, status: "running" },
+    });
+    await service.client.session.interrupt({ sessionID: childID });
+    const cancelled = await second;
+    expect(cancelled).toMatchObject({
+      status: "completed",
+      metadata: { sessionID: childID, status: "running" },
+    });
+    expect(JSON.stringify(cancelled)).not.toContain("The user declined a tool call in this child");
+    await service.client.experimental.session.wait({ sessionID: childID });
+    expect((await service.client.session.get({ sessionID: childID })).outcome).toBe("interrupted");
+    expect(await service.client.permission.list({ sessionID: childID })).toEqual([]);
+    const interrupted = await lastShell(childID);
+    expect(interrupted).toMatchObject({
+      state: {
+        status: "error",
+        error: {
+          type: "tool.execution",
+          message: "Command interrupted by the user before it started.",
+        },
+      },
+    });
+    expect(JSON.stringify(interrupted)).not.toContain("The user declined this tool call");
+  } finally {
+    await shared.release(service);
+  }
+}, 35_000);
 
 test("delegation preserves explicitly restricted parent permissions", async () => {
   const service = await shared();

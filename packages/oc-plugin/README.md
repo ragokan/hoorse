@@ -89,9 +89,7 @@ Every Location shares one stream to this OpenCode service (`src/runtime/event-hu
 The streams are keyed process-wide, never by a client object: a development entry gives each Location its own copy
 of the plugin. With a stream per watched child, a busy host can fill the pool; until
 enough holders close, no plugin RPC that reads its own server finishes, nor do OpenCode's model
-catalog refresh or MCP connects. Keep any new long-lived fetch shared or bounded. Native admission
-streams are bounded process-wide too: at most 32, or half the configured fetch limit if smaller,
-so own-service requests keep capacity while admissions wait.
+catalog refresh or MCP connects. Keep any new long-lived fetch shared or bounded.
 
 OpenCode owns the delegation depth limit
 ([`experimental.subagent_depth`](../../docs/opencode.md#agents)). A rejected model or
