@@ -28,23 +28,3 @@ test("hoorse daemon run prints nothing after the foreground daemon exits", async
   }
   expect(written).toEqual([]);
 });
-
-test.each([
-  ["start", "--port", "6767", "hoorse daemon config set daemon.listen <value>"],
-  ["start", "--listen", "auto:6767", "hoorse daemon config set daemon.listen <value>"],
-  ["start", "--hostnames", "a.test", "hoorse daemon config set daemon.hostnames <value>"],
-  ["start", "--allowed-hosts", "a.test", "hoorse daemon config set daemon.hostnames <value>"],
-  ["start", "--foreground", undefined, "hoorse daemon run --home <path>"],
-  ["run", "--port", "6767", "hoorse daemon config set daemon.listen <value>"],
-  ["restart", "--port", "6767", "hoorse daemon config set daemon.listen <value>"],
-])("hoorse daemon %s %s names what replaced the flag", async (command, flag, value, instead) => {
-  await expect(
-    createCli({ identity: { name: "hoorse", channel: "stable" } })
-      .exitOverride()
-      .configureOutput({ writeErr: () => {} })
-      .parseAsync(["hoorse", "hoorse", "daemon", command, flag, ...(value ? [value] : [])]),
-  ).rejects.toMatchObject({
-    code: "REMOVED_LAUNCH_OPTION",
-    message: expect.stringContaining(`${flag} was removed. Use ${instead}`),
-  });
-});

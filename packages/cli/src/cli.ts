@@ -1,10 +1,6 @@
 import { Command } from "commander";
 import { createDaemonCommand } from "./commands/daemon/index.js";
-import { startCommand as daemonStartCommand } from "./commands/daemon/start.js";
-import { daemonStatusCommand } from "./commands/daemon/status.js";
-import { daemonRestartCommand } from "./commands/daemon/restart.js";
 import { cliIdentity, type CliIdentity } from "@hoorse/server/daemon-control";
-import { defaultHome } from "./utils/daemon-target.js";
 import { resolveCliVersion } from "./version.js";
 
 const VERSION = resolveCliVersion();
@@ -63,11 +59,11 @@ export function createCli(options: { identity?: CliIdentity } = {}): Command {
     .version(VERSION, "-v, --version", "output the version number")
     // Output is always JSON. The Mac app and older scripts still pass this.
     .option("--json", "no effect: output is always JSON")
-    .option("--home <path>", `Local daemon home (default: ${defaultHome(identity)})`, sameHome)
-    // Top-level local daemon shortcuts
-    .addCommand(daemonStartCommand())
-    .addCommand(daemonStatusCommand())
-    .addCommand(daemonRestartCommand())
+    .option(
+      "--home <path>",
+      "Local daemon home (default: ~/.hoorse; hoorse-beta: ~/.hoorse-beta)",
+      sameHome,
+    )
     .addCommand(createDaemonCommand());
 
   program.setOptionValue("identity", identity);

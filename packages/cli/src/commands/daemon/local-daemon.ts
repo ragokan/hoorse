@@ -1,4 +1,3 @@
-import { Command, Option } from "commander";
 import {
   resolveHoorseHome,
   startDaemonInstance,
@@ -44,29 +43,4 @@ export function parseTimeoutMs(raw: unknown, fallback = 600_000): number {
   if (!Number.isFinite(seconds) || seconds <= 0)
     throw { code: "INVALID_TIMEOUT", message: "Timeout must be a positive number of seconds." };
   return Math.ceil(seconds * 1000);
-}
-
-const REMOVED_LAUNCH_FLAGS: Record<string, string> = {
-  "--port <port>": "daemon.listen",
-  "--listen <listen>": "daemon.listen",
-  "--hostnames <hosts>": "daemon.hostnames",
-  "--allowed-hosts <hosts>": "daemon.hostnames",
-  "--foreground": "",
-};
-
-export function rejectRemovedLaunchFlags(command: Command): Command {
-  for (const flag of Object.keys(REMOVED_LAUNCH_FLAGS))
-    command.addOption(new Option(flag).hideHelp());
-  command.hook("preAction", () => {
-    const cli: string = command.optsWithGlobals().identity.name;
-    for (const [flag, configPath] of Object.entries(REMOVED_LAUNCH_FLAGS)) {
-      const name = new Option(flag).attributeName();
-      if (command.getOptionValueSource(name) !== "cli") continue;
-      throw {
-        code: "REMOVED_LAUNCH_OPTION",
-        message: `${flag.split(" ")[0]} was removed. ${configPath ? `Use ${cli} daemon config set ${configPath} <value> --home <path>, then start or restart.` : `Use ${cli} daemon run --home <path> for foreground deployment.`} Deployment environment overrides belong to ${cli} daemon run.`,
-      };
-    }
-  });
-  return command;
 }
