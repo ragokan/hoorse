@@ -124,6 +124,16 @@ function browserCandidates(): string[] {
   return [...new Set(candidates)].filter((path) => existsSync(path));
 }
 
+/** What the page threw and wrote to `console.error`. */
+interface PageEvents {
+  exceptions: string[];
+  consoleErrors: string[];
+}
+
+interface ExceptionThrown {
+  exceptionDetails: { exception?: { description?: string }; text: string };
+}
+
 interface FakeDaemonState {
   handshake: number;
   hellos: Array<Record<string, unknown>>;
@@ -141,122 +151,6 @@ interface FakeDaemonState {
   tunnelDown: boolean;
   /** Navigations answered 530, with whether each came as the worker's navigation preload. */
   downNavigations: string[];
-}
-
-interface CdpEvents {
-  exceptions: string[];
-  consoleErrors: string[];
-}
-
-interface CdpEventParams {
-  exceptionDetails?: { exception?: { description?: string }; text?: string };
-  type?: string;
-  args?: Array<{ value?: unknown; description?: string }>;
-}
-
-interface CdpMessage {
-  id?: number;
-  result?: unknown;
-  error?: { message?: string };
-  method?: string;
-  params?: CdpEventParams;
-}
-
-interface Cdp {
-  send<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
-  close(): void;
-  events: CdpEvents;
-}
-
-function recordCdpEvent(message: CdpMessage, events: CdpEvents): void {
-  if (message.method === "Runtime.exceptionThrown") {
-    const details = message.params?.exceptionDetails;
-    events.exceptions.push(details?.exception?.description ?? details?.text ?? "unknown exception");
-    return;
-  }
-  if (message.method !== "Runtime.consoleAPICalled" || message.params?.type !== "error") return;
-  const args = message.params.args ?? [];
-  events.consoleErrors.push(
-    args
-      .map((arg) =>
-        typeof arg.value === "string" ? arg.value : (arg.description ?? JSON.stringify(arg)),
-      )
-      .join(" "),
-  );
-}
-
-async function connectCdp(webSocketDebuggerUrl: string): Promise<Cdp> {
-  const ws = new WebSocket(webSocketDebuggerUrl);
-  await new Promise<void>((resolveOpen, rejectOpen) => {
-    const timer = setTimeout(() => rejectOpen(new Error("CDP socket did not open")), 10_000);
-    ws.addEventListener("open", () => {
-      clearTimeout(timer);
-      resolveOpen();
-    });
-    ws.addEventListener("error", () => {
-      clearTimeout(timer);
-      rejectOpen(new Error("CDP socket failed to open"));
-    });
-  });
-  let nextId = 1;
-  const pending = new Map<
-    number,
-    {
-      resolve: (value: unknown) => void;
-      reject: (error: Error) => void;
-      timer: ReturnType<typeof setTimeout>;
-    }
-  >();
-  const events: CdpEvents = { exceptions: [], consoleErrors: [] };
-  ws.addEventListener("message", (event) => {
-    const message: CdpMessage = JSON.parse(String(event.data));
-    if (message.id === undefined) {
-      recordCdpEvent(message, events);
-      return;
-    }
-    const waiter = pending.get(message.id);
-    if (!waiter) return;
-    pending.delete(message.id);
-    clearTimeout(waiter.timer);
-    if (message.error) waiter.reject(new Error(message.error.message ?? "CDP error"));
-    else waiter.resolve(message.result);
-  });
-  const send = <T = unknown>(method: string, params: Record<string, unknown> = {}) =>
-    new Promise<T>((resolveCall, rejectCall) => {
-      const id = nextId++;
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        rejectCall(new Error(`CDP ${method} timed out`));
-      }, 15_000);
-      pending.set(id, {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Chrome answers with the shape the caller names; this test helper is the boundary
-        resolve: (value) => resolveCall(value as T),
-        reject: rejectCall,
-        timer,
-      });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  return { send, close: () => ws.close(), events };
-}
-
-interface EvaluateResult {
-  result?: { value?: unknown };
-  exceptionDetails?: { exception?: { description?: string }; text?: string };
-}
-
-async function evaluate<T>(cdp: Cdp, expression: string): Promise<T> {
-  const result = await cdp.send<EvaluateResult>("Runtime.evaluate", {
-    expression,
-    returnByValue: true,
-    awaitPromise: true,
-  });
-  if (result?.exceptionDetails) {
-    const description =
-      result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
-    throw new Error(`page evaluation failed: ${description ?? "unknown error"}`);
-  }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the page's value has the shape the caller names; this test helper is the boundary
-  return result?.result?.value as T;
 }
 
 async function waitFor<T>(
@@ -491,7 +385,7 @@ function startFakeDaemon(
 async function launchBrowser(
   executable: string,
   tempRoot: string,
-): Promise<{ browser: TestProcess; cdp: Cdp }> {
+): Promise<{ browser: TestProcess; view: Bun.WebView; events: PageEvents }> {
   const profileDir = join(tempRoot, "profile");
   const headlessShell = executable.toLowerCase().includes("headless-shell");
   const args = [
@@ -514,25 +408,41 @@ async function launchBrowser(
     "about:blank",
   ];
   const { browser, devtoolsUrl } = await startBrowser(executable, args, tempRoot);
-  const debugPort = new URL(devtoolsUrl).port;
-  const targetResponse = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, {
-    method: "PUT",
+  const events: PageEvents = { exceptions: [], consoleErrors: [] };
+  const view = new Bun.WebView({
+    backend: { type: "chrome", url: devtoolsUrl },
+    width: 390,
+    height: 844,
+    // The page's console calls arrive only here: Bun dispatches no `Runtime.consoleAPICalled` event.
+    console: (type, ...values) => {
+      if (type !== "error") return;
+      events.consoleErrors.push(
+        values
+          .map((arg) =>
+            typeof arg === "string"
+              ? arg
+              : (Reflect.get(Object(arg), "description") ?? JSON.stringify(arg)),
+          )
+          .join(" "),
+      );
+    },
   });
-  if (!targetResponse.ok) throw new Error(`CDP target creation failed (${targetResponse.status})`);
-  const target: { webSocketDebuggerUrl: string } = await targetResponse.json();
-  const cdp = await connectCdp(target.webSocketDebuggerUrl);
-  await cdp.send("Page.enable");
-  await cdp.send("Runtime.enable");
-  return { browser, cdp };
+  // A CDP event carries its params as `data`.
+  view.addEventListener("Runtime.exceptionThrown", (event) => {
+    const { exceptionDetails }: ExceptionThrown = Reflect.get(event, "data");
+    events.exceptions.push(exceptionDetails.exception?.description ?? exceptionDetails.text);
+  });
+  // The first navigation attaches the session `cdp()` sends to.
+  await view.navigate("about:blank");
+  return { browser, view, events };
 }
 
 async function stopBrowser(browser: TestProcess | null): Promise<void> {
   await browser?.stop();
 }
 
-function readPage(cdp: Cdp): Promise<PageSnapshot> {
-  return evaluate<PageSnapshot>(
-    cdp,
+function readPage(view: Bun.WebView): Promise<PageSnapshot> {
+  return view.evaluate<PageSnapshot>(
     `(async () => {
       const link = document.querySelector('link[rel="manifest"]');
       const meta = (name) => document.querySelector('meta[name="' + name + '"]')?.getAttribute("content") ?? null;
@@ -565,7 +475,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
   const siteDir = join(tempRoot, "site");
   let browser: TestProcess | null = null;
   let server: ReturnType<typeof Bun.serve> | null = null;
-  let cdp: Cdp | null = null;
+  let view: Bun.WebView | null = null;
   try {
     // 1. Build the real Trustme web package (Trustme manifest + NSH web output + sw.js).
     await buildTrustmeWeb({ out: siteDir });
@@ -625,23 +535,23 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     }
     const launched = await launchBrowser(executable, tempRoot);
     browser = launched.browser;
-    cdp = launched.cdp;
-    const pageCdp = launched.cdp;
+    view = launched.view;
+    const pageView = launched.view;
     // A household member signed in to Access: the browser holds its cookie for the origin.
-    await pageCdp.send("Network.setCookie", {
+    await pageView.cdp("Network.setCookie", {
       name: ACCESS_COOKIE.split("=")[0],
       value: ACCESS_COOKIE.split("=")[1],
       url: origin,
       httpOnly: true,
       sameSite: "Lax",
     });
-    await pageCdp.send("Emulation.setDeviceMetricsOverride", {
+    await pageView.cdp("Emulation.setDeviceMetricsOverride", {
       width: 390,
       height: 844,
       deviceScaleFactor: 2,
       mobile: true,
     });
-    await pageCdp.send("Page.navigate", { url: origin + "/" });
+    await pageView.cdp("Page.navigate", { url: origin + "/" });
 
     // 4. The fake daemon sees the Noise handshake and the Access-admitted hello; server_info goes back.
     await waitFor(
@@ -666,8 +576,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     const storageText = await waitFor(
       "the saved host in web storage",
       () =>
-        evaluate<string>(
-          pageCdp,
+        pageView.evaluate<string>(
           `JSON.stringify(Object.fromEntries(Array.from({ length: localStorage.length }, (_, i) => { const key = localStorage.key(i); return [key, localStorage.getItem(key)]; })))`,
         ),
       (text) => text.includes(SERVER_ID) && text.includes(publicKey),
@@ -680,7 +589,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     // 6. The page is the Trustme PWA, lists the daemon's agent and registered /sw.js; it fits the phone viewport.
     const page = await waitFor(
       "the Trustme page to settle",
-      () => readPage(pageCdp),
+      () => readPage(pageView),
       (value) =>
         value.ready === "complete" &&
         value.agentShown &&
@@ -744,21 +653,20 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
 
     // Chrome reads the manifest without an error and finds nothing in the way of installing; Access let every
     // request through, the manifest, its icons and the worker included, because each carried the cookie.
-    const appManifest = await pageCdp.send<{ url: string; errors: unknown[]; data?: string }>(
+    const appManifest = await pageView.cdp<{ url: string; errors: unknown[]; data?: string }>(
       "Page.getAppManifest",
     );
     expect(appManifest.url).toBe(origin + "/manifest.webmanifest");
     expect(appManifest.errors).toEqual([]);
     expect(JSON.parse(appManifest.data ?? "{}").name).toBe("Trustme");
-    const installable = await pageCdp.send<{ installabilityErrors: unknown[] }>(
+    const installable = await pageView.cdp<{ installabilityErrors: unknown[] }>(
       "Page.getInstallabilityErrors",
     );
     expect(installable.installabilityErrors).toEqual([]);
     expect(state.refused).toEqual([]);
     // Without the cookie Access answers the manifest with its sign-in page: a manifest link without
     // crossorigin="use-credentials" asks that way, even from its own origin.
-    const bare = await evaluate<string>(
-      pageCdp,
+    const bare = await pageView.evaluate<string>(
       `fetch("/manifest.webmanifest", { credentials: "omit", redirect: "manual", cache: "no-store" }).then((r) => r.type)`,
     );
     expect(bare).toBe("opaqueredirect");
@@ -787,14 +695,14 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(page.menuButton!.width).toBeGreaterThanOrEqual(44);
 
     if (process.env.TRUSTME_WEB_SCREENSHOT) {
-      const shot = await pageCdp.send<{ data: string }>("Page.captureScreenshot", {
+      const shot = await pageView.cdp<{ data: string }>("Page.captureScreenshot", {
         format: "png",
         captureBeyondViewport: false,
       });
       await Bun.write(process.env.TRUSTME_WEB_SCREENSHOT, Buffer.from(shot.data, "base64"));
     }
-    expect(pageCdp.events.exceptions).toEqual([]);
-    expect(pageCdp.events.consoleErrors.filter((line) => /\[trustme\]/i.test(line))).toEqual([]);
+    expect(launched.events.exceptions).toEqual([]);
+    expect(launched.events.consoleErrors.filter((line) => /\[trustme\]/i.test(line))).toEqual([]);
     // The host remains connected; the socket stays up after the exchange.
     await Bun.sleep(300);
     expect(state.closed).toEqual([]);
@@ -803,24 +711,26 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     // 7. Once the worker controls the page, it keeps the page: a load takes the kept page at once while the network's
     //    replaces it, so a deploy shows on the load after. With the host down the kept page still opens the app.
     const bodyText = () =>
-      evaluate<string>(pageCdp, `document.body?.innerText ?? ""`).catch(() => "");
+      pageView.evaluate<string>(`document.body?.innerText ?? ""`).catch(() => "");
     const keptPage = () =>
-      evaluate<string>(
-        pageCdp,
-        `caches.open("trustme-page-v1").then((cache) => cache.match("/")).then((page) => (page ? page.text() : ""))`,
-      ).catch(() => "");
+      pageView
+        .evaluate<string>(
+          `caches.open("trustme-page-v1").then((cache) => cache.match("/")).then((page) => (page ? page.text() : ""))`,
+        )
+        .catch(() => "");
     const build = () =>
-      evaluate<string>(
-        pageCdp,
-        `document.querySelector('meta[name="trustme-test-build"]')?.content ?? "first"`,
-      ).catch(() => "");
+      pageView
+        .evaluate<string>(
+          `document.querySelector('meta[name="trustme-test-build"]')?.content ?? "first"`,
+        )
+        .catch(() => "");
     const reloadToDashboard = async (what: string) => {
-      await pageCdp.send("Page.reload");
+      await pageView.cdp("Page.reload");
       await waitFor(what, bodyText, (text) => text.includes(DASHBOARD));
     };
     await waitFor(
       "the worker to control the page",
-      () => evaluate<boolean>(pageCdp, "!!navigator.serviceWorker.controller"),
+      () => pageView.evaluate<boolean>("!!navigator.serviceWorker.controller"),
       Boolean,
     );
     await reloadToDashboard("the Dashboard through the worker");
@@ -844,7 +754,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     await reloadToDashboard("the Dashboard with the host down");
     expect(await bodyText()).not.toContain("Can't reach Trustme");
     if (process.env.TRUSTME_WEB_SCREENSHOT) {
-      const shot = await pageCdp.send<{ data: string }>("Page.captureScreenshot", {
+      const shot = await pageView.cdp<{ data: string }>("Page.captureScreenshot", {
         format: "png",
       });
       await Bun.write(
@@ -861,15 +771,14 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     // 8. The browser's Back (an installed web app's system Back) closes the compact drawer before it leaves the page: the
     //    player hands the press to the app while it listens to Back, and a press nothing takes leaves.
     const bodyTextNow = () =>
-      evaluate<string>(pageCdp, `document.body?.innerText ?? ""`).catch(() => "");
+      pageView.evaluate<string>(`document.body?.innerText ?? ""`).catch(() => "");
     const drawerOpen = () =>
-      evaluate<boolean>(
-        pageCdp,
+      pageView.evaluate<boolean>(
         `(() => { const e = document.querySelector('[aria-label="Close sidebar"]'); return !!e && e.getBoundingClientRect().right > 0; })()`,
       );
     const press = async (x: number, y: number) => {
       for (const type of ["mousePressed", "mouseReleased"]) {
-        await pageCdp.send("Input.dispatchMouseEvent", {
+        await pageView.cdp("Input.dispatchMouseEvent", {
           type,
           x,
           y,
@@ -878,36 +787,36 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
         });
       }
     };
-    const menu = (await readPage(pageCdp)).menuButton!;
+    const menu = (await readPage(pageView)).menuButton!;
     expect(await drawerOpen()).toBe(false);
     await press(menu.x + menu.width / 2, menu.y + menu.height / 2);
     await waitFor("the drawer to open", drawerOpen, Boolean);
-    await evaluate(pageCdp, "history.back()").catch(() => undefined);
+    await pageView.evaluate("history.back()").catch(() => undefined);
     await waitFor("Back to close the drawer", drawerOpen, (open) => !open);
-    expect(await evaluate<string>(pageCdp, "location.pathname")).toBe("/");
+    expect(await pageView.evaluate<string>("location.pathname")).toBe("/");
     expect(await bodyTextNow()).toContain(DASHBOARD);
     // Nothing left to close: the next Back leaves the page, back to the blank tab it was opened from.
-    await evaluate(pageCdp, "history.back()").catch(() => undefined);
+    await pageView.evaluate("history.back()").catch(() => undefined);
     await waitFor(
       "the next Back to leave",
-      () => evaluate<string>(pageCdp, "location.href").catch(() => ""),
+      () => pageView.evaluate<string>("location.href").catch(() => ""),
       (href) => href === "about:blank",
     );
 
     const agentListsBefore = state.agentLists;
     // 9. Signed out (Access's cookie gone): the kept page opens, its bootstrap read is redirected, and the page drops it
     //    and loads again from the network, which sends the person to sign in. The app never starts on what it kept.
-    await pageCdp.send("Network.deleteCookies", {
+    await pageView.cdp("Network.deleteCookies", {
       name: ACCESS_COOKIE.split("=")[0],
       url: origin + "/",
     });
     state.refused.length = 0;
-    await pageCdp.send("Page.navigate", { url: origin + "/" });
+    await pageView.cdp("Page.navigate", { url: origin + "/" });
     const history = await waitFor(
       "Access's sign-in page",
       () =>
-        pageCdp
-          .send<{ currentIndex: number; entries: Array<{ url: string }> }>(
+        pageView
+          .cdp<{ currentIndex: number; entries: Array<{ url: string }> }>(
             "Page.getNavigationHistory",
           )
           // Mid-navigation (the page swaps to the sign-in origin) the page is briefly not attached: read again.
@@ -923,7 +832,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(state.agentLists).toBe(agentListsBefore);
   } finally {
     try {
-      cdp?.close();
+      view?.close();
     } catch {}
     await stopBrowser(browser);
     try {
