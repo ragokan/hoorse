@@ -191,7 +191,6 @@ function start(scenario: string, probe: boolean): void {
                 model: "claude-agent/claude-sonnet-5-6#high",
                 instructions: "",
                 instructionsSource: "file",
-                browser: false,
                 web: true,
                 images: true,
                 google: { gmail: false, calendar: false },

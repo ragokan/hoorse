@@ -26,7 +26,6 @@ export interface TrustmeAgentEntry {
   modelString: string;
   instructions: string;
   permissions: TrustmePermission[];
-  browser: boolean;
   google: { gmail: boolean; calendar: boolean; person?: string };
   messageAgents: string[];
 }
@@ -117,7 +116,7 @@ function parseMessageAgents(value: unknown): string[] | string {
 function parseEntry(directory: string, value: unknown): TrustmeAgentEntry | string {
   if (!directory.startsWith("/")) return "directory key must be an absolute path";
   if (!isRecord(value)) return "entry must be an object";
-  const { id, name, model, instructions, permissions, browser, google, messageAgents } = value;
+  const { id, name, model, instructions, permissions, google, messageAgents } = value;
   if (typeof id !== "string" || !/^[a-z0-9-]{1,48}$/.test(id))
     return "id must match [a-z0-9-]{1,48}";
   const folder = basename(directory.replace(/\/+$/, ""));
@@ -130,7 +129,6 @@ function parseEntry(directory: string, value: unknown): TrustmeAgentEntry | stri
   if (typeof instructions !== "string") return "instructions must be a string";
   const rules = parsePermissions(permissions);
   if (typeof rules === "string") return rules;
-  if (browser !== undefined && typeof browser !== "boolean") return "browser must be boolean";
   const googleSettings = parseGoogle(google);
   if (typeof googleSettings === "string") return googleSettings;
   const targets = parseMessageAgents(messageAgents);
@@ -143,7 +141,6 @@ function parseEntry(directory: string, value: unknown): TrustmeAgentEntry | stri
     modelString: model,
     instructions,
     permissions: rules,
-    browser: browser === true,
     google: googleSettings,
     messageAgents: targets,
   };

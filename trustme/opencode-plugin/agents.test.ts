@@ -25,8 +25,10 @@ function entry(overrides: Record<string, unknown> = {}): Record<string, unknown>
     permissions: [
       { action: "*", resource: "*", effect: "ask" },
       { action: "read", resource: "*", effect: "allow" },
+      { action: "browser_act", resource: "*", effect: "allow" },
     ],
-    browser: false,
+    // Entries written while agents had a browser keep this key and that rule: nothing reads them.
+    browser: true,
     google: { gmail: false, calendar: false },
     messageAgents: [],
     ...overrides,
@@ -64,7 +66,7 @@ test("trustme-agents.json parser accepts the contract shape and skips invalid en
         id: "bad-permissions",
         permissions: [{ action: "bash", resource: "*", effect: "maybe" }],
       }),
-      "/srv/fixture/agents/bad-browser": entry({ id: "bad-browser", browser: "yes" }),
+      "/srv/fixture/agents/bad-google": entry({ id: "bad-google", google: "yes" }),
       "/srv/fixture/agents/helper-alex-2": entry({ id: "helper-alex" }),
       "relative/path": entry({ id: "relative-path" }),
     },
@@ -82,15 +84,15 @@ test("trustme-agents.json parser accepts the contract shape and skips invalid en
     permissions: [
       { action: "*", resource: "*", effect: "ask" },
       { action: "read", resource: "*", effect: "allow" },
+      { action: "browser_act", resource: "*", effect: "allow" },
     ],
-    browser: false,
     google: { gmail: false, calendar: false },
     messageAgents: [],
   });
   expect(logs.length).toBeGreaterThanOrEqual(7);
   expect(logs.some((line) => line.includes("does not match folder name"))).toBe(true);
   expect(logs.some((line) => line.includes("bad-permissions"))).toBe(true);
-  expect(logs.some((line) => line.includes("bad-browser"))).toBe(true);
+  expect(logs.some((line) => line.includes("bad-google"))).toBe(true);
   expect(logs.some((line) => line.includes("bad-model"))).toBe(true);
 
   const malformedLogs: string[] = [];

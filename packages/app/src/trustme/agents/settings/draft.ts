@@ -15,7 +15,6 @@ export function createDraft(initial: AgentSettingsView) {
   const modelId = signal(model.id);
   const variant = signal(model.variant ?? "");
   const instructions = signal(initial.instructions);
-  const browser = signal(initial.browser);
   const web = signal(initial.web);
   const images = signal(initial.images);
   const gmail = signal(initial.google.gmail);
@@ -33,7 +32,6 @@ export function createDraft(initial: AgentSettingsView) {
     const nextModel = joinModel(modelId(), variant() || undefined);
     if (nextModel !== initial.model) input.model = nextModel;
     if (instructions() !== initial.instructions) input.instructions = instructions();
-    if (browser() !== initial.browser) input.browser = browser();
     if (web() !== initial.web) input.web = web();
     if (images() !== initial.images) input.images = images();
     const google: NonNullable<UpdateAgentInput["google"]> = {};
@@ -50,7 +48,6 @@ export function createDraft(initial: AgentSettingsView) {
     modelId,
     variant,
     instructions,
-    browser,
     web,
     images,
     gmail,

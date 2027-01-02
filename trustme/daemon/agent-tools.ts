@@ -1,6 +1,6 @@
-// The OpenCode permission rules an agent's tool settings stand for (the last matching rule wins). The settings sheet turns Gmail, Calendar, the browser, web search,
-// image generation and messaging on or off; this file rewrites just those rules and leaves every other rule of the
-// entry alone.
+// The OpenCode permission rules an agent's tool settings stand for (the last matching rule wins). The settings sheet turns
+// Gmail, Calendar, web search, image generation and messaging on or off; this file rewrites just those rules and leaves
+// every other rule of the entry alone.
 import type { AgentReach } from "@hoorse/protocol/trustme/views";
 import { ACTING_TOOLS, CALENDAR_TOOLS, GMAIL_TOOLS } from "../opencode-plugin/src/google/names";
 
@@ -17,7 +17,6 @@ const REACH_ACTIONS = new Set([
   ...CALENDAR_TOOLS,
   ...WEB_TOOLS,
   ...IMAGE_TOOLS,
-  "browser_act",
   "message_agent",
 ]);
 const PROTECTED_FILES = ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*"];
@@ -28,9 +27,7 @@ function googleEffect(action: string, on: boolean): Effect {
 }
 
 function reachRules(reach: AgentReach): Rule[] {
-  const rules: Rule[] = [
-    { action: "browser_act", resource: "*", effect: reach.browser ? "allow" : "deny" },
-  ];
+  const rules: Rule[] = [];
   for (const action of WEB_TOOLS)
     rules.push({ action, resource: "*", effect: reach.web ? "allow" : "deny" });
   for (const action of IMAGE_TOOLS)
@@ -62,7 +59,7 @@ export function webAndImages(rules: readonly Rule[]): { web: boolean; images: bo
 }
 
 /**
- * What a new agent starts with: the household default (web and images on), no Google, browser or messaging, no shell.
+ * What a new agent starts with: the household default (web and images on), no Google or messaging, no shell.
  * The shell rule stays stored so a build without agent computers never runs an agent's command on the host; the
  * plugin's sandbox lifts it and gates the shell itself (opencode-plugin/src/sandbox).
  */

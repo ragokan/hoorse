@@ -68,7 +68,6 @@ export interface AgentGoogle {
 
 /** What an agent may use. */
 export interface AgentReach {
-  browser: boolean;
   /** Searching the web and reading a page. */
   web: boolean;
   /** Making pictures. */

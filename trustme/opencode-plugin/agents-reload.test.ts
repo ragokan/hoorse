@@ -17,7 +17,6 @@ function entry(variant: string, instructions: string): Record<string, unknown> {
     model: `hoorse-test/scripted#${variant}`,
     instructions,
     permissions: [{ action: "*", resource: "*", effect: "ask" }],
-    browser: false,
     google: { gmail: false, calendar: false },
     messageAgents: [],
   };

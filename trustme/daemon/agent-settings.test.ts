@@ -88,7 +88,6 @@ test("create makes an agent the caller owns: folder, opencode.json, AGENTS.md, e
     id: "garden-helper",
     name: "Garden Helper",
     model: "claude-agent/claude-opus-5-5#high",
-    browser: false,
     messageAgents: [],
   });
   const rules = JSON.parse(await readFile(join(root, "daemon", "agents.json"), "utf8"));
@@ -261,7 +260,6 @@ test("the owner edits name, model, instructions and reach; the entry's rules fol
     name: "Renamed",
     model: "google/gemini-4-neon",
     instructions: "New rules.",
-    browser: true,
     google: { gmail: true, person: "alex" },
     messageAgents: [other.agent.directory],
   });
@@ -270,7 +268,6 @@ test("the owner edits name, model, instructions and reach; the entry's rules fol
     model: "google/gemini-4-neon",
     instructions: "New rules.",
     instructionsSource: "file",
-    browser: true,
     google: { gmail: true, calendar: false, person: "alex" },
     messageAgents: [other.agent.directory],
   });
@@ -280,7 +277,6 @@ test("the owner edits name, model, instructions and reach; the entry's rules fol
   ).agents[directory];
   const effect = (action: string) =>
     entry.permissions.findLast((rule: { action: string }) => rule.action === action).effect;
-  expect(effect("browser_act")).toBe("allow");
   expect(effect("gmail_search_threads")).toBe("allow");
   expect(effect("gmail_send_message")).toBe("ask");
   expect(effect("calendar_list_events")).toBe("deny");
@@ -290,17 +286,39 @@ test("the owner edits name, model, instructions and reach; the entry's rules fol
   expect(changes()).toBeGreaterThanOrEqual(3);
   const turnedOff = await settings.update(who("alex"), {
     directory,
-    browser: false,
     messageAgents: [],
   });
   expect(turnedOff.settings).toMatchObject({
-    browser: false,
     messageAgents: [],
     google: { gmail: true },
   });
   expect(await mode(join(root, "opencode", "config", "opencode", "trustme-agents.json"))).toBe(
     0o600,
   );
+});
+
+test("an entry from when agents had a browser still reads and saves, and nothing else changes", async () => {
+  const { settings, who, directory, root } = await ownedBy("alex");
+  const file = join(root, "opencode", "config", "opencode", "trustme-agents.json");
+  const stored = async () => JSON.parse(await readFile(file, "utf8")).agents[directory];
+  // The last rule for an action and resource is the one that counts.
+  const effects = (rules: { action: string; resource: string; effect: string }[]) =>
+    Object.fromEntries(rules.map((rule) => [`${rule.action} ${rule.resource}`, rule.effect]));
+  const doc = JSON.parse(await readFile(file, "utf8"));
+  doc.agents[directory].browser = true;
+  doc.agents[directory].permissions.push({ action: "browser_act", resource: "*", effect: "allow" });
+  await writeFile(file, JSON.stringify(doc));
+  const older = await stored();
+
+  const before = settings.settings(who("alex"), { directory }).settings;
+  expect(before).not.toHaveProperty("browser");
+  // An app from before the removal still sends the switch: it is ignored.
+  const saved = await settings.update(who("alex"), { directory, name: "Renamed", browser: false });
+  expect(saved.settings).toEqual({ ...before, name: "Renamed" });
+  const entry = await stored();
+  expect(effects(entry.permissions)).toEqual(effects(older.permissions));
+  // Left as written: nothing reads the key, and the rule names a tool that no longer exists.
+  expect(entry.browser).toBe(true);
 });
 
 test("web search and image generation read from the entry's rules and write back to them", async () => {
@@ -381,9 +399,9 @@ test("updates refuse unknown people, agents you can't reach, bad models and over
       settings.update(who("alex"), { directory, instructions: "x".repeat(70_000) }),
     ),
   ).toContain("64 KB");
-  expect(
-    await refusal(() => settings.update(who("alex"), { directory, browser: "yes" })),
-  ).toContain("browser");
+  expect(await refusal(() => settings.update(who("alex"), { directory, web: "yes" }))).toContain(
+    "web",
+  );
   expect(await refusal(() => settings.update(who("alex"), { directory, name: "" }))).toContain(
     "name",
   );

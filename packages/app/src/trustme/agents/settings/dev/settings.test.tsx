@@ -37,13 +37,10 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
   await app.press("id:trustme-settings-tab-tools");
   await app.waitFor("id:trustme-settings-gmail");
   expect(String(app.accessibility("id:trustme-settings-gmail-switch")?.checked)).toBe("true");
-  expect(String(app.accessibility("id:trustme-settings-browser-switch")?.checked)).toBe("false");
-  expect(app.texts().some((text) => text.includes("only works when the person whose browser it is asks"))).toBe(true);
   // Web search and pictures are on for this agent; turning pictures off sends just that.
   expect(String(app.accessibility("id:trustme-settings-web-switch")?.checked)).toBe("true");
   expect(String(app.accessibility("id:trustme-settings-images-switch")?.checked)).toBe("true");
   await app.press("id:trustme-settings-images-switch");
-  await app.press("id:trustme-settings-browser-switch");
   await app.press("id:trustme-settings-message-aurora-switch");
   await app.press("id:trustme-settings-tab-general");
   await app.waitFor("id:trustme-settings-name");
@@ -54,7 +51,6 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
   expect(lastCall(app, "trustme.agent.update")).toEqual({
     directory: FOLDERS.harbor,
     model: "claude-agent/claude-sonnet-5-6#xhigh",
-    browser: true,
     images: false,
     messageAgents: [FOLDERS.aurora],
   });
@@ -160,7 +156,7 @@ test("a refused save shows the daemon's text and keeps the sheet open", async ()
   await app.waitFor("id:trustme-settings-dialog");
   await app.waitFor("id:trustme-settings-general");
   await app.press("id:trustme-settings-tab-tools");
-  await app.press("id:trustme-settings-browser-switch");
+  await app.press("id:trustme-settings-web-switch");
   await app.press("id:trustme-settings-save");
   await app.waitFor("id:trustme-settings-error");
   expect(app.texts()).toContain("No such agent");

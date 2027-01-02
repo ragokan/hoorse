@@ -24,7 +24,6 @@ import { TURNED_OFF, UNLOADED } from "./src/settings/permissions";
 
 const checkout = resolve(import.meta.dir, "../..");
 const OFF: AgentReach = {
-  browser: false,
   google: { gmail: false, calendar: false },
   messageAgents: [],
   web: false,
@@ -157,7 +156,6 @@ beforeAll(async () => {
       model: id === "broken" ? "no-model" : "hoorse-test/scripted",
       instructions: "You help with the fixtures.",
       permissions: defaultPermissions(reach),
-      browser: reach.browser,
       google: reach.google,
       messageAgents: reach.messageAgents,
     };
