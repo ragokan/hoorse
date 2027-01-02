@@ -457,15 +457,13 @@ async function started(root: string, certs?: AccessCerts) {
     }),
   );
   const extension = createTrustmeExtension({ root, ...(certs ? { certs } : {}) });
-  const projects = {
-    output: [
-      {
-        canonical: notes,
-        name: "Notes",
-        icon: { override: "data:image/png;base64,AAAA", color: "#336699" },
-      },
-    ],
-  };
+  const projects = [
+    {
+      canonical: notes,
+      name: "Notes",
+      icon: { override: "data:image/png;base64,AAAA", color: "#336699" },
+    },
+  ];
   await startExtension(extension, root, { forward: async () => openCodeResponse(projects) });
   const rpc = rpcOf(extension);
   return { extension, rpc, notes };
