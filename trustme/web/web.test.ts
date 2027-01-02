@@ -20,6 +20,7 @@ import {
 } from "@hoorse/client/e2ee";
 import { nobleE2eePrimitives } from "@hoorse/client/e2ee/noble";
 import type { TestProcess } from "../../test-utils/opencode-process";
+import nshManifest from "../../packages/app/nsh.json";
 import { startBrowser } from "./browser";
 import { buildTrustmeWeb, type TrustmeWebManifest, WEB_COLORS } from "./build.mjs";
 
@@ -30,7 +31,8 @@ const ACCESS_SIGN_IN = "https://access.example.test/cdn-cgi/access/login";
 const HOSTNAME = "trustme-test-host";
 /** On the Dashboard with the host there or away. */
 const DASHBOARD = "Coming up";
-const DAEMON_VERSION = "0.1.0";
+// The app connects only to a daemon of its own release.
+const DAEMON_VERSION = nshManifest.version;
 const PERSON = { id: "alex", name: "Alex" };
 const AGENT = {
   directory: "/srv/agents/garden",
