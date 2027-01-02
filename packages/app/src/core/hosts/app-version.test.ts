@@ -8,11 +8,11 @@
 import { appInfo } from "nsh";
 import { describe, expect, test } from "nsh/test";
 import nshJson from "../../../nsh.json";
-import { APP_VERSION } from "./connection";
+import { helloAppVersion } from "./connection";
 
-describe("APP_VERSION (the hello's appVersion)", () => {
+describe("helloAppVersion (the hello's appVersion)", () => {
   test("is nsh-<nsh.json's version>, read through appInfo()", () => {
     expect(appInfo().version?.trim()).toBe(nshJson.version);
-    expect(APP_VERSION).toBe(`nsh-${nshJson.version}`);
+    expect(helloAppVersion()).toBe(`nsh-${nshJson.version}`);
   });
 });

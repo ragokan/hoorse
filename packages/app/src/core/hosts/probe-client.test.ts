@@ -87,7 +87,7 @@ function expectedHello() {
     clientType: "mobile",
     protocolVersion: 2,
     auth: { kind: "password", password: PASSWORD },
-    // APP_VERSION's value (hosts/connection.ts:106) from nsh.json, as app-version.test.ts reads it:
+    // helloAppVersion() (hosts/connection.ts) from nsh.json, as app-version.test.ts reads it:
     // a literal here went stale with every version bump.
     appVersion: `nsh-${nshJson.version}`,
     check: true,

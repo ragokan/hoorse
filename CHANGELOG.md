@@ -8,6 +8,10 @@ What each version changed, newest first.
 - **Finished subagents stay listed** until you or an agent archives them. They are no longer archived after ten idle minutes.
 - **Messages between chats** now go through OpenCode's own tools, so an agent can write to another of your chats or start a new one. They show as **Message from** with their full text. Messages sent the old way no longer show.
 - **Commits in the Git tab** refresh while an agent is still running, also in a repository with no base branch.
+- **Code on the Mac** is drawn in SF Mono. It was usually Menlo.
+- **Project and host pickers** look the same everywhere: the line is above the search box, and Escape clears what you typed before it closes.
+- **Menus above the message box** use the app's standard sheets on phones. In a narrow Mac window, attach opens as a small popup.
+- **Subagents that need you** show the same mark as everywhere else in the app.
 - **Folder suggestions** match text the way the app's pickers do, so their order can differ a little. Exact names still come first.
 - **Images** are stored at up to 1568 px on the long side, the most Claude looks at. It was 2000 px.
 - **Trustme: helpers no longer have a Browser setting.** The browser tool never worked on Trustme's host.

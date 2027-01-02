@@ -13,7 +13,7 @@ import {
   type DaemonAuthFailureReason,
 } from "../client/daemon-client";
 import { createClientId } from "../ids";
-import { APP_VERSION } from "./connection";
+import { helloAppVersion } from "./connection";
 import { needsRoutes, routedClientOptions, type RoutedHost } from "./routes";
 import { appRoutePlatform } from "./websocket";
 import { ensureLocalNetworkPermission } from "./local-network-permission";
@@ -130,7 +130,7 @@ function defaultClient(input: HostProbeInput): ProbeClient {
     check: true,
     // What core's connections send (host-runtime: "mobile").
     clientType: "mobile",
-    appVersion: APP_VERSION,
+    appVersion: helloAppVersion(),
     ...(input.password ? { password: input.password } : {}),
     connectTimeoutMs: CONNECT_TIMEOUT_MS,
     helloTimeoutMs: HELLO_TIMEOUT_MS,

@@ -104,9 +104,10 @@ export interface HostLink extends AppStateTarget {
  * What the hello sends as appVersion, and what Settings > Devices shows for this app: the release
  * this build is, under the nsh- prefix. appInfo() gives nsh.json's version for a development build
  * and what `nsh package` was given for a packaged one. A daemon takes only its own release
- * (docs/protocol-compatibility.md).
+ * (docs/protocol-compatibility.md). Read when it is sent: in a split web build this module runs before
+ * the entry has told NSH the version, so a constant here would be empty.
  */
-export const APP_VERSION = `nsh-${appInfo().version?.trim() ?? ""}`;
+export const helloAppVersion = (): string => `nsh-${appInfo().version?.trim() ?? ""}`;
 
 /**
  * A daemon's `server_info` payload as core's ServerInfo, or null when there is none. Missing
@@ -620,7 +621,7 @@ export class HostConnection implements HostLink {
       clientId,
       // Every platform sends it; the daemon does not branch on it.
       clientType: "mobile",
-      appVersion: APP_VERSION,
+      appVersion: helloAppVersion(),
       clientInfo,
       createTextFrameReader: textFrameReaders(),
       ...(entry.kind === "local"
