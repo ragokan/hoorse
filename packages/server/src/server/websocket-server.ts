@@ -21,13 +21,13 @@ import {
   WSInboundMessageSchema,
   type WSOutboundMessage,
   wrapSessionMessage,
-  SESSION_INBOUND_MESSAGE_TYPES,
 } from "@hoorse/protocol/messages";
 import { asUint8Array, decodeBinaryFrame } from "@hoorse/protocol/binary-frames/index";
 import { TEXT_COMPRESSION_ENCODING } from "@hoorse/protocol/binary-frames/compressed-text";
 import { field } from "@hoorse/protocol/guards";
 import { errorCode } from "../utils/errno.js";
 import { releaseOf } from "@hoorse/protocol/release";
+import { INBOUND_PERMISSION } from "./authorization/operation-permissions.js";
 import type { HostnamesConfig } from "./hostnames.js";
 import { isHostnameAllowed } from "./hostnames.js";
 import { Session, type ConnectedClientsSource } from "./session.js";
@@ -80,8 +80,6 @@ import {
   type WebSocketConnectionIdentity,
 } from "./websocket/connection-identity.js";
 import { encodeDaemonPublicKey, sealedByteLength, type E2eeKeyPair } from "@hoorse/client/e2ee";
-
-const knownRequestTypes: ReadonlySet<string> = new Set(SESSION_INBOUND_MESSAGE_TYPES);
 
 const WS_CLOSE_DAEMON_AUTH_FAILED = 4401;
 
@@ -260,6 +258,8 @@ const WS_CLOSE_SERVER_SHUTDOWN = 1001;
 const WS_CLOSE_MESSAGE_TOO_BIG = 1009;
 
 const WS_CLOSE_TRY_AGAIN_LATER = 1013;
+
+const knownRequestTypes: ReadonlySet<string> = new Set(Object.keys(INBOUND_PERMISSION));
 
 // A hello is a few hundred bytes. Bun buffers up to 100 MiB before the daemon sees a
 // frame, so refuse a larger unadmitted frame before decoding or parsing it.
@@ -1144,9 +1144,9 @@ export class HoorseWebSocketServer {
       !knownRequestTypes.has(requestInfo.requestType ?? "");
     const issues = summarizeIssues(error);
 
-    // A request this daemon does not know is version skew, usually a newer app against a daemon not
-    // yet updated: the app shows the mismatch and retries, so it is not a problem to retain. A
-    // known request with a bad payload is a bug on one side.
+    // A request this daemon does not know is version skew (a newer CLI before `daemon restart`),
+    // which the caller is told about, so it is not a problem to retain. A known request with a bad
+    // payload is a bug on one side.
     log[isUnknownSchema ? "info" : "warn"](
       {
         clientId: activeConnection?.clientId,

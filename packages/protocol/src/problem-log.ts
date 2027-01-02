@@ -38,7 +38,6 @@ export const ProblemLogFileSchema = type({
 
 export type ProblemLevel = typeof ProblemLevelSchema.infer;
 export type ProblemSource = typeof ProblemSourceSchema.infer;
-export type ProblemContext = typeof ProblemContextSchema.infer;
 export type ProblemEntry = typeof ProblemEntrySchema.infer;
 export type ProblemLogFile = typeof ProblemLogFileSchema.infer;
 

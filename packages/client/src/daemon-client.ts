@@ -1752,45 +1752,6 @@ export class DaemonClient {
       },
     });
   }
-  private sendCorrelatedSessionRequest<TResponseType extends CorrelatedResponseType>(params: {
-    requestId?: string;
-    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
-    responseType: TResponseType;
-    timeout?: number;
-  }): Promise<CorrelatedResponsePayload<TResponseType>>;
-  private sendCorrelatedSessionRequest<
-    TResponseType extends CorrelatedResponseType,
-    TResult,
-  >(params: {
-    requestId?: string;
-    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
-    responseType: TResponseType;
-    timeout?: number;
-    selectPayload: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
-  }): Promise<TResult>;
-  private sendCorrelatedSessionRequest<
-    TResponseType extends CorrelatedResponseType,
-    TResult,
-  >(params: {
-    requestId?: string;
-    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
-    responseType: TResponseType;
-    timeout?: number;
-    selectPayload?: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
-  }): Promise<CorrelatedResponsePayload<TResponseType> | TResult> {
-    const resolvedRequestId = this.createRequestId(params.requestId);
-    const message = SessionInboundMessageSchema.assert({
-      ...params.message,
-      requestId: resolvedRequestId,
-    });
-    return this.sendCorrelatedRequest({
-      requestId: resolvedRequestId,
-      message,
-      responseType: params.responseType,
-      timeout: params.timeout,
-      ...(params.selectPayload ? { selectPayload: params.selectPayload } : {}),
-    });
-  }
   async getMachineSnapshot(sort: MachineSort) {
     const { snapshot } = await this.call({ type: "machine.snapshot.request", sort });
     return { kind: "snapshot", snapshot } as const;
@@ -1886,10 +1847,13 @@ export class DaemonClient {
       selectPayload?: (payload: CallPayload<T>) => TResult | null;
     } = {},
   ): Promise<CallPayload<T> | TResult> {
-    return this.sendCorrelatedSessionRequest({
-      ...options,
-      message,
+    const requestId = this.createRequestId(options.requestId);
+    return this.sendCorrelatedRequest({
+      requestId,
+      message: SessionInboundMessageSchema.assert({ ...message, requestId }),
       responseType: callResponseType(message.type),
+      timeout: options.timeout,
+      ...(options.selectPayload ? { selectPayload: options.selectPayload } : {}),
     });
   }
   /** A call answered by its payload alone: the request id is this client's, not the caller's. */

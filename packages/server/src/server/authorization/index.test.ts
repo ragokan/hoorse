@@ -1,13 +1,17 @@
 import { expect, test } from "bun:test";
-import { keysOf, SESSION_INBOUND_MESSAGE_TYPES } from "@hoorse/protocol/messages";
 import { DAEMON_PERMISSIONS, OWNER_PERMISSIONS, SessionAuthorization } from "./index.js";
-import { OUTBOUND_PERMISSION } from "./operation-permissions.js";
+import { INBOUND_PERMISSION, OUTBOUND_PERMISSION } from "./operation-permissions.js";
+
+/** `Object.keys` with the keys' own type. */
+function keysOf<K extends string>(record: Record<K, unknown>): K[];
+function keysOf(record: Record<string, unknown>): string[] {
+  return Object.keys(record);
+}
 
 test("the owner can use every retained operation and an empty grant cannot mutate files", () => {
   const owner = new SessionAuthorization(OWNER_PERMISSIONS);
   expect(owner.listPermissions()).toEqual([...DAEMON_PERMISSIONS]);
-  for (const type of SESSION_INBOUND_MESSAGE_TYPES)
-    expect(owner.allowsInbound({ type })).toBe(true);
+  for (const type of keysOf(INBOUND_PERMISSION)) expect(owner.allowsInbound({ type })).toBe(true);
   for (const type of keysOf(OUTBOUND_PERMISSION)) expect(owner.allowsOutbound({ type })).toBe(true);
   const empty = new SessionAuthorization([]);
   expect(empty.allowsInbound({ type: "fs.entry.create.request" })).toBe(false);

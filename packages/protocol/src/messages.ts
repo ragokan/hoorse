@@ -640,59 +640,6 @@ export const WSOutboundMessageSchema = type.or(
   WSSessionOutboundSchema,
   WSHelloRejectedMessageSchema,
 );
-
-// Every request's tag, for code that dispatches or authorizes by tag: a validator has no branches to
-// read. The record fails to compile when a message is added or removed without it.
-export function keysOf<K extends string>(record: Record<K, unknown>): K[];
-export function keysOf(record: Record<string, unknown>): string[] {
-  return Object.keys(record);
-}
-const SESSION_INBOUND_TAGS = {
-  client_heartbeat: true,
-  "daemon.clients.subscribe.request": true,
-  "daemon.config.reload.request": true,
-  "daemon.get_status.request": true,
-  "daemon.logs.clear.request": true,
-  "daemon.logs.delete.request": true,
-  "daemon.logs.list.request": true,
-  directory_suggestions_request: true,
-  "file.upload.request": true,
-  file_download_token_request: true,
-  file_explorer_request: true,
-  "fs.entry.create.request": true,
-  "fs.entry.delete.request": true,
-  "fs.file.subscribe.request": true,
-  get_daemon_config_request: true,
-  "machine.icon.request": true,
-  "machine.list.request": true,
-  "machine.remote.snapshot.request": true,
-  "git.repos.request": true,
-  "git.status.request": true,
-  "git.diff.request": true,
-  "git.branches.request": true,
-  "git.commits.request": true,
-  "git.commitDiff.request": true,
-  "git.stage.request": true,
-  "git.unstage.request": true,
-  "git.discard.request": true,
-  "git.commit.request": true,
-  "git.branch.checkout.request": true,
-  "git.stash.request": true,
-  "git.sync.request": true,
-  "git.worktree.unreachable.request": true,
-  "machine.snapshot.request": true,
-  "usage.opendesign.get.request": true,
-  "opencode.call.cancel.request": true,
-  "opencode.call.request": true,
-  "opencode.events.subscribe.request": true,
-  ping: true,
-  "push.unregister.request": true,
-  register_push_token: true,
-  restart_server_request: true,
-  "subscription.release.request": true,
-} satisfies Record<SessionInboundMessage["type"], true>;
-export const SESSION_INBOUND_MESSAGE_TYPES = keysOf(SESSION_INBOUND_TAGS);
-
 export type WSInboundMessage = typeof WSInboundMessageSchema.infer;
 
 export type WSOutboundMessage = typeof WSOutboundMessageSchema.infer;

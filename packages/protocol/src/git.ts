@@ -73,7 +73,6 @@ export const GitStatusRequest = type({
   requestId: "string",
   directory: nonEmpty,
 });
-export type GitStatusRequest = typeof GitStatusRequest.infer;
 export const GitStatusResponse = type({
   type: "'git.status.response'",
   payload: {
@@ -106,7 +105,6 @@ export const GitDiffRequest = type({
   "context?": "0 <= number.integer <= 100",
   "ignoreWhitespace?": "boolean",
 });
-export type GitDiffRequest = typeof GitDiffRequest.infer;
 export const GitDiffResponse = type({
   type: "'git.diff.response'",
   payload: {
@@ -115,6 +113,7 @@ export const GitDiffResponse = type({
     "error?": "string | null",
   },
 });
+export type GitDiffRequest = typeof GitDiffRequest.infer;
 export type GitDiffResponse = typeof GitDiffResponse.infer;
 
 export const GitBranchesRequest = type({
@@ -124,7 +123,6 @@ export const GitBranchesRequest = type({
   "search?": "string",
   "limit?": "1 <= number.integer <= 500",
 });
-export type GitBranchesRequest = typeof GitBranchesRequest.infer;
 export const GitBranchesResponse = type({
   type: "'git.branches.response'",
   payload: {
@@ -143,7 +141,6 @@ export const GitCommitsRequest = type({
   "base?": nonEmpty,
   "limit?": "1 <= number.integer <= 200",
 });
-export type GitCommitsRequest = typeof GitCommitsRequest.infer;
 export const GitCommitsResponse = type({
   type: "'git.commits.response'",
   payload: {
@@ -163,7 +160,6 @@ export const GitCommitDiffRequest = type({
   directory: nonEmpty,
   sha: nonEmpty,
 });
-export type GitCommitDiffRequest = typeof GitCommitDiffRequest.infer;
 export const GitCommitDiffResponse = type({
   type: "'git.commitDiff.response'",
   payload: {
@@ -199,7 +195,6 @@ export const GitReposRequest = type({
   directory: nonEmpty,
   "refresh?": "boolean",
 });
-export type GitReposRequest = typeof GitReposRequest.infer;
 export const GitReposResponse = type({
   type: "'git.repos.response'",
   payload: {
@@ -217,7 +212,6 @@ export const GitWorktreeUnreachableRequest = type({
   requestId: "string",
   directory: nonEmpty,
 });
-export type GitWorktreeUnreachableRequest = typeof GitWorktreeUnreachableRequest.infer;
 export const GitWorktreeUnreachableResponse = type({
   type: "'git.worktree.unreachable.response'",
   payload: {
@@ -237,12 +231,10 @@ export const GitStageRequest = type({
   "paths?": nonEmptyArray,
   "all?": "boolean",
 });
-export type GitStageRequest = typeof GitStageRequest.infer;
 export const GitStageResponse = type({
   type: "'git.stage.response'",
   payload: { requestId: "string", "error?": "string | null" },
 });
-export type GitStageResponse = typeof GitStageResponse.infer;
 
 export const GitUnstageRequest = type({
   type: "'git.unstage.request'",
@@ -251,12 +243,10 @@ export const GitUnstageRequest = type({
   "paths?": nonEmptyArray,
   "all?": "boolean",
 });
-export type GitUnstageRequest = typeof GitUnstageRequest.infer;
 export const GitUnstageResponse = type({
   type: "'git.unstage.response'",
   payload: { requestId: "string", "error?": "string | null" },
 });
-export type GitUnstageResponse = typeof GitUnstageResponse.infer;
 
 export const GitDiscardRequest = type({
   type: "'git.discard.request'",
@@ -268,12 +258,10 @@ export const GitDiscardRequest = type({
   /** The file was picked under Staged: it goes back to HEAD. Without it staged edits are kept. */
   "staged?": "boolean",
 });
-export type GitDiscardRequest = typeof GitDiscardRequest.infer;
 export const GitDiscardResponse = type({
   type: "'git.discard.response'",
   payload: { requestId: "string", "error?": "string | null" },
 });
-export type GitDiscardResponse = typeof GitDiscardResponse.infer;
 
 export const GitCommitRequest = type({
   type: "'git.commit.request'",
@@ -282,7 +270,6 @@ export const GitCommitRequest = type({
   message: "string",
   "amend?": "boolean",
 });
-export type GitCommitRequest = typeof GitCommitRequest.infer;
 export const GitCommitResponse = type({
   type: "'git.commit.response'",
   payload: {
@@ -301,7 +288,6 @@ export const GitBranchCheckoutRequest = type({
   "create?": "boolean",
   "startPoint?": nonEmpty,
 });
-export type GitBranchCheckoutRequest = typeof GitBranchCheckoutRequest.infer;
 export const GitBranchCheckoutResponse = type({
   type: "'git.branch.checkout.response'",
   payload: {
@@ -326,7 +312,6 @@ export const GitStashRequest = type({
   /** The entry `pop` takes, as `find` returned it; without it the newest. */
   "entry?": "string",
 });
-export type GitStashRequest = typeof GitStashRequest.infer;
 export const GitStashResponse = type({
   type: "'git.stash.response'",
   payload: { requestId: "string", "error?": "string | null", "entry?": "string | null" },
@@ -339,7 +324,6 @@ export const GitSyncRequest = type({
   directory: nonEmpty,
   action: "'fetch' | 'pull' | 'push'",
 });
-export type GitSyncRequest = typeof GitSyncRequest.infer;
 export const GitSyncResponse = type({
   type: "'git.sync.response'",
   payload: {
