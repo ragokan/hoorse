@@ -1,7 +1,6 @@
 // Gallery page for the settings fields: the TextField boxes the settings pages draw (font family / size, a
 // number committed on blur, add host, rename) with their input props, and code text at the code face's weight.
 import { signal, View } from "nsh";
-import { codeFontWeight, monoFont } from "../appearance/store";
 import { TextField } from "../controls/fields";
 import { UiText } from "../text";
 import { Caption, Row, Section } from "./parts";
@@ -56,7 +55,6 @@ export function SettingsFieldsPage() {
           <UiText size="code" mono testID="mono-sample">
             const amount = cents / 100;
           </UiText>
-          <Caption testID="mono-weight">{`${monoFont().family} · weight ${codeFontWeight() ?? "none"}`}</Caption>
         </Row>
       </Section>
     </View>

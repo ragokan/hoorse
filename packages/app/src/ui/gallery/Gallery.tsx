@@ -26,7 +26,7 @@ import { ToastHost } from "../controls/toast";
 import { Select } from "../controls/select";
 import { appearanceSettings, updateAppearance } from "../appearance/store";
 import { SHADOW_CLASS, SHADOW_ELEVATION, THEME_OPTIONS, type ThemePreference } from "../tokens";
-import { DEFAULT_MONO_FONT_STACK, DEFAULT_UI_FONT_STACK } from "../appearance/fonts";
+import { DEFAULT_MONO_FONT, DEFAULT_UI_FONT } from "../appearance/fonts";
 import { Caption, Row, Section } from "./parts";
 import { FieldsPage, SelectsPage } from "./pages-forms";
 import { MenusPage, OverlaysPage } from "./pages-overlays";
@@ -143,10 +143,10 @@ function TypographyPage() {
           <UiText weight="bold">bold</UiText>
         </Row>
       </Section>
-      <Section title="This platform's default stacks (font-stacks.web / .ios / Android) and shadows (elevation on Android)">
+      <Section title="The default faces and shadows (elevation on Android)">
         <Row>
-          <UiText testID="gallery-ui-sample">{`UI: ${DEFAULT_UI_FONT_STACK.split(",")[0]}`}</UiText>
-          <UiText mono testID="gallery-mono-sample">{`Code: ${DEFAULT_MONO_FONT_STACK.split(",")[0]}`}</UiText>
+          <UiText testID="gallery-ui-sample">{`UI: ${DEFAULT_UI_FONT}`}</UiText>
+          <UiText mono testID="gallery-mono-sample">{`Code: ${DEFAULT_MONO_FONT}`}</UiText>
         </Row>
         <Row>
           <Each of={["sm", "md", "lg"] as const}>

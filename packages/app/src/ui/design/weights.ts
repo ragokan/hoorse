@@ -23,8 +23,8 @@ export const WEIGHT_BASE = {
 export type WeightName = keyof typeof WEIGHT_BASE;
 
 /**
- * The code face's numbers for the weight tokens. Code does not take the lighter text weights: the code face is a static
- * family (on the build Mac the code stack drew Menlo, where 350 and 450 snap to a neighbouring face), so its weights keep
+ * The code face's numbers for the weight tokens. Code does not take the lighter text weights: the code face may be
+ * static (Android's system monospace), where 350 and 450 snap to a neighbouring face, so its weights keep
  * the former numbers. Covers code blocks, diffs, command output and the file Editor; never offset by Font weight.
  */
 export const CODE_WEIGHT_BASE = { normal: 400, book: 500, medium: 550, semibold: 600, bold: 600 } as const;

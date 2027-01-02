@@ -5,7 +5,7 @@ import { expect, test } from "nsh/test";
 import { codeFontStyle } from "../appearance";
 import { diffViewClasses } from "./diff-view-classes";
 
-test("the DiffView's content weight is the code face's: 400 for the default stack, unchanged by the lighter text weights", () => {
+test("the DiffView's content weight is the code face's: 400 for the default face, unchanged by the lighter text weights", () => {
   expect(diffViewClasses().content).toBe("font-[400]");
   expect(codeFontStyle().fontWeight).toBe("400");
 });

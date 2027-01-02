@@ -3,14 +3,12 @@
 //   nsh test src/ui/design/weights.test.ts
 import { expect, test } from "nsh/test";
 import { APPEARANCE_SETTING_KEYS, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings } from "../appearance/settings";
-import { candidateFor, DEFAULT_FONT_STACKS, parseFontStack } from "../appearance/fonts";
 import { chatBodyWeightClass, composerTextWeightClass, scopedInputWeightClass } from "../text";
 import {
   bindWeightOffset,
   CODE_WEIGHT_BASE,
   codeWeightValue,
   fontWeightOffset,
-  MAX_CODE_WEIGHT,
   MAX_TEXT_WEIGHT,
   MIN_TEXT_WEIGHT,
   parseTextWeightOffset,
@@ -78,12 +76,6 @@ test("text is clamped to 200…650 at every token and offset; numeric bases are 
   expect(weightValue(900)).toBe(650);
   expect(weightValue(100)).toBe(200);
   expect(codeWeightValue(900)).toBe(600);
-  // Every code font stack face (a custom stack's `SFMono-Bold` included) and default stack stays within 600.
-  const faces = ["SFMono-Regular", "SFMono-Medium", "SFMono-SemiBold", "SFMono-Bold", "SF Mono", ...Object.values(DEFAULT_FONT_STACKS).flatMap((stacks) => [...parseFontStack(stacks.ui), ...parseFontStack(stacks.mono)])];
-  for (const face of faces) {
-    const weight = candidateFor(face).weight;
-    if (weight !== undefined) expect(codeWeightValue(weight)).toBeLessThanOrEqual(MAX_CODE_WEIGHT);
-  }
 });
 
 test("the composer's text, placeholder and measuring copies take the chat body's weight (book, 400) plus the step, at every step", () => {

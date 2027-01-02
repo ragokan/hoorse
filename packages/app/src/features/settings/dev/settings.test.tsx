@@ -275,7 +275,7 @@ test("Appearance: a typed number replaces a saved Work column width and keeps th
 test("iPad: the Work column width field is the touch settings field, reaching 44 pt through its press slop", async () => {
   const slop = settingsFieldHitSlop("touch")!;
   for (const size of [IPAD, IPAD_LANDSCAPE]) {
-    using app = await launch(size, { kind: "settings", page: "appearance" }, { ...NO_FONTS, "@hoorse:app-settings": JSON.stringify({ workWidth: 60 }) });
+    using app = await launch(size, { kind: "settings", page: "appearance" }, { "@hoorse:app-settings": JSON.stringify({ workWidth: 60 }) });
     await app.waitFor(workWidthField);
     expect(app.value(workWidthField)).toBe("60");
     const field = app.layout(workWidthField)!;
@@ -285,7 +285,7 @@ test("iPad: the Work column width field is the touch settings field, reaching 44
 
 test("phone: the Work column width row is hidden on the compact layout", async () => {
   for (const size of [PHONE, SPLIT_VIEW]) {
-    using app = await launch(size, { kind: "settings", page: "appearance" }, { ...NO_FONTS, "@hoorse:app-settings": JSON.stringify({ workWidth: 60 }) });
+    using app = await launch(size, { kind: "settings", page: "appearance" }, { "@hoorse:app-settings": JSON.stringify({ workWidth: 60 }) });
     await app.waitFor("id:settings-appearance");
     expect(app.count("id:appearance-work-width-row")).toBe(0);
     expect(app.texts()).not.toContain("Work column width");
@@ -423,9 +423,9 @@ test("Appearance: choosing Geist, Inter and Geist Mono sets each bundled family,
   expect(again.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter Variable");
 });
 
-test("Appearance: the font rows and every bundled font are offered even when no font is installed here", async () => {
+test("Appearance: the font rows and every bundled font are offered, installed here or not", async () => {
   const base = at("appearance");
-  using app = await open(ENTRY, { ...base, storage: { ...base.storage, ...NO_FONTS } });
+  using app = await open(ENTRY, base);
   await app.waitFor("id:appearance-ui-font-trigger");
   expect(app.count("id:appearance-ui-font-row")).toBe(1);
   expect(app.count("id:appearance-code-font-row")).toBe(1);
@@ -625,9 +625,6 @@ const IPAD_LANDSCAPE = { ...IPAD, width: 1194, height: 834 };
 const SPLIT_VIEW = { ...IPAD, width: 375 };
 const ROOT = { kind: "settings", page: "" };
 
-const FONTS_KEY = "@hoorse:dev/settings-fonts";
-/** The probe reports no listed font installed; the bundled fonts are still offered. */
-const NO_FONTS = { [FONTS_KEY]: "[]" };
 
 /** Opens headless at `size`; on a device (`--target`) the app fills the screen instead. */
 async function launch(size: Record<string, unknown>, route: object, extra: Record<string, string> = {}): Promise<App> {
@@ -647,7 +644,7 @@ async function launch(size: Record<string, unknown>, route: object, extra: Recor
 const height = (app: App, id: string) => app.layout(`id:${id}`)?.height ?? 0;
 
 test("phone: the root is the list of islands; a page pushes over it and Back returns", async () => {
-  using app = await launch(PHONE, ROOT, NO_FONTS);
+  using app = await launch(PHONE, ROOT);
   await app.waitFor("id:settings-compact-body");
   expect(app.count("id:settings-detail-pane")).toBe(0);
   for (const label of ["Settings", "This device", "Saved hosts", "Appearance", "Logs", "About", "Host"]) {
@@ -730,7 +727,7 @@ test("phone: removing a host from its page returns to Saved hosts without it, an
 
 test("iPad: the split view with 44 pt touch rows, in both orientations", async () => {
   for (const size of [IPAD, IPAD_LANDSCAPE]) {
-    using app = await launch(size, { kind: "settings", page: "appearance" }, NO_FONTS);
+    using app = await launch(size, { kind: "settings", page: "appearance" });
     await app.waitFor("id:settings-detail-pane");
     expect(app.layout("id:settings-sidebar")?.width).toBe(320);
     expect(app.accessibility("id:settings-section-appearance")?.selected).toBe(true);
@@ -761,7 +758,7 @@ test("iPad Split View below 600 pt is the compact stack", async () => {
   await app.waitFor("id:settings-about-app-version");
   app.dispose();
 
-  using compact = await launch(SPLIT_VIEW, { kind: "settings", page: "appearance" }, NO_FONTS);
+  using compact = await launch(SPLIT_VIEW, { kind: "settings", page: "appearance" });
   await compact.waitFor("id:settings-appearance");
   expect(compact.count("id:appearance-chat-width-row")).toBe(0);
 });

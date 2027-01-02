@@ -80,25 +80,23 @@ export function parseCornerStyle(value: unknown): CornerStyle {
   return CORNER_STYLES.find((option) => option.id === value)?.id ?? "default";
 }
 
-/** The stored id of Default: the platform's system face (`DEFAULT_UI_FONT_STACK`, `DEFAULT_MONO_FONT_STACK`). */
+/** The stored id of Default: the platform's system face (`DEFAULT_UI_FONT`, `DEFAULT_MONO_FONT`). */
 export const DEFAULT_FONT_ID = "default";
 
-/** A font the Settings menus offer: its stored id, its name, and the CSS-style stack it resolves from. */
+/** A font the Settings menus offer: its stored id and its name. The id picks the bundled file (bundled-fonts.ts). */
 export interface FontChoice {
   readonly id: string;
   readonly label: string;
-  readonly stack: string;
 }
 
 /** The Interface font choices, in menu order (Default comes first, added by the menu). */
 export const UI_FONT_CHOICES: readonly FontChoice[] = [
-  { id: "geist", label: "Geist", stack: `"Geist"` },
-  // Inter 4.1's variable font registers under the family "Inter Variable" (its name table), not "Inter".
-  { id: "inter", label: "Inter", stack: `"Inter Variable"` },
+  { id: "geist", label: "Geist" },
+  { id: "inter", label: "Inter" },
 ];
 
 /** The Code font choices, in menu order. */
-export const CODE_FONT_CHOICES: readonly FontChoice[] = [{ id: "geist-mono", label: "Geist Mono", stack: `"Geist Mono"` }];
+export const CODE_FONT_CHOICES: readonly FontChoice[] = [{ id: "geist-mono", label: "Geist Mono" }];
 
 /** A stored font id the list has, or Default: anything else (unknown, removed, not a string) reads as Default. */
 export function parseFontChoice(value: unknown, choices: readonly FontChoice[]): string {

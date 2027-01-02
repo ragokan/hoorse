@@ -1,7 +1,7 @@
 // The appearance store: the user's appearance settings, persisted in NSH Storage under
 // `@hoorse:app-settings`, applied with `setTheme`.
 
-import { batch, colorScheme, computed, platform, setColorScheme, setTheme, signal, Storage, untracked } from "nsh";
+import { batch, colorScheme, computed, setColorScheme, setTheme, signal, Storage, untracked } from "nsh";
 import { isNative } from "../../app/platform/form-factor";
 import { bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
 import {
@@ -16,23 +16,9 @@ import {
   type SizeInput,
   UI_FONT_CHOICES,
 } from "./settings";
-import { BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
+import { BUNDLED_FONT_FAMILIES, BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
 import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, scaleWorkFontSize, themeScheme, type UiStep, type WorkFontSizes } from "./theme";
-import {
-  DEFAULT_CODE_FONT_LABEL,
-  DEFAULT_MONO_FONT_STACK,
-  NO_LIGATURES,
-  DEFAULT_UI_FONT_LABEL,
-  DEFAULT_UI_FONT_STACK,
-  bundledFace,
-  candidateFor,
-  drawableFace,
-  familiesToProbe,
-  fontMenuOptions,
-  parseFontStack,
-  type ResolvedFont,
-  resolveFontStack,
-} from "./fonts";
+import { DEFAULT_CODE_FONT_LABEL, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_LABEL, fontMenuOptions, NO_LIGATURES } from "./fonts";
 
 /** What this device is used with: it picks the type ladder and the starting sizes (the phone frame's on a touch screen). */
 const SIZE_INPUT: SizeInput = isNative ? "touch" : "pointer";
@@ -45,10 +31,6 @@ const textWeightOffset = computed(() => settings().textWeightOffset);
 bindWeightOffset(textWeightOffset);
 const loaded = signal(false);
 const applied = signal(false);
-/** Families the probe has measured: name → installed. */
-const installedFamilies = signal<Record<string, boolean>>({});
-/** Families waiting for the probe canvas. */
-const pendingFamilies = signal<string[]>([]);
 let started = false;
 
 /** The current appearance settings (tracked). */
@@ -82,10 +64,6 @@ export function scaleDeviceFontSize(uiBaseSize: number, contentSize: number, cod
 /** True once the stored settings were read and the theme applied: mount screens after it. */
 export const appearanceReady = (): boolean => applied();
 
-function isInstalled(family: string): boolean {
-  return installedFamilies()[family] === true;
-}
-
 /** The listed font the id names; none on iOS, where the platform bundles no font (a saved choice there reads as System). */
 const choiceFor = <T extends FontChoice>(choices: readonly T[], id: string): T | undefined =>
   BUNDLED_FONTS_SUPPORTED ? choices.find((c) => c.id === id) : undefined;
@@ -106,100 +84,22 @@ export const uiFontOptions = computed(() => fontMenuOptions(listedFonts(UI_FONT_
 /** The Code font menu: Default, then every listed bundled font (tracked). */
 export const codeFontOptions = computed(() => fontMenuOptions(listedFonts(CODE_FONT_CHOICES), DEFAULT_CODE_FONT_LABEL));
 
-/** The UI face the theme uses (`font-sans`): the chosen bundled Interface font, or the default's stack. */
-export const uiFont = computed<ResolvedFont>(() => {
-  const choice = uiChoice();
-  if (!choice) return resolveFontStack(DEFAULT_UI_FONT_STACK, isInstalled);
-  const family = bundledFontRegistry()[choice.id];
-  return family ? { family } : bundledFace(choice);
-});
+/** The family a font setting draws: the chosen bundled font's (as NSH reported it), else the system's. */
+const familyOf = (choice: FontChoice | undefined, fallback: string): string =>
+  choice ? (bundledFontRegistry()[choice.id] ?? BUNDLED_FONT_FAMILIES[choice.id]!) : fallback;
+/** The UI face the theme uses (`font-sans`). */
+export const uiFont = computed(() => familyOf(uiChoice(), DEFAULT_UI_FONT));
+/** The code face (`font-mono`). */
+export const monoFont = computed(() => familyOf(codeChoice(), DEFAULT_MONO_FONT));
 
-/**
- * The code face (`font-mono`): the chosen bundled Code font, or the default stack (SF Mono where it is installed,
- * else Menlo, as the desktop convention, at the regular weight; the mockup's mono is 400 everywhere). On macOS SF Mono
- * is the system's (`ui-monospace`), which NSH draws at every weight (`drawableFace`); `weight` is the face's, set only
- * by a stack that names one (`SFMono-SemiBold` is 600).
- */
-export const monoFont = computed<ResolvedFont>(() => {
-  const choice = codeChoice();
-  const family = choice ? bundledFontRegistry()[choice.id] : undefined;
-  const face = choice ? (family ? { family } : bundledFace(choice)) : resolveFontStack(DEFAULT_MONO_FONT_STACK, isInstalled, { family: "monospace" });
-  return drawableFace(face, platform.os);
-});
-
-/**
- * The code look as a text style: the code family and its face's weight (the regular 400 for the default
- * `SFMono-Regular`; 600 where a stack names `SFMono-SemiBold`). Tracked: read it in JSX.
- */
+/** The code look as a text style: the code family at its regular weight. Tracked: read it in JSX. */
 export function codeFontStyle(): { fontFamily: string; fontWeight: `${number}`; fontFeatureSettings: string } {
-  const font = monoFont();
-  return { fontFamily: font.family, fontWeight: `${codeWeightValue(font.weight ?? CODE_WEIGHT_BASE.normal)}`, fontFeatureSettings: NO_LIGATURES };
+  return { fontFamily: monoFont(), fontWeight: `${codeWeightValue(CODE_WEIGHT_BASE.normal)}`, fontFeatureSettings: NO_LIGATURES };
 }
 
-/**
- * The weight code text draws at: the code face's (none for the default stack's regular SF Mono and Menlo), or the one
- * asked for when it is heavier, so mono text is the regular 400 unless a role asks for bold (600); NSH needs
- * the weight as a style. `undefined` when the face has none and nothing is asked. Tracked: read it in JSX.
- */
+/** The weight a role asks code text for (`bold` is 600), which NSH needs as a style; `undefined` when nothing is asked. */
 export function codeFontWeight(requested?: CodeWeightName): `${number}` | undefined {
-  const face = monoFont().weight;
-  const asked = requested === undefined ? undefined : CODE_WEIGHT_BASE[requested];
-  const weight = face === undefined ? asked : asked === undefined ? face : Math.max(face, asked);
-  return weight === undefined ? undefined : `${codeWeightValue(weight)}`;
-}
-
-/** Whether the stack's choice is settled: some family is installed or a generic entry is reached. */
-function stackSettled(stack: string): boolean {
-  const known = installedFamilies();
-  for (const name of parseFontStack(stack)) {
-    const c = candidateFor(name);
-    if (c.generic) return true;
-    if (!(c.family in known)) return false;
-    if (known[c.family]) return true;
-  }
-  return true;
-}
-
-/** Queues the families the probe has not measured yet. */
-function requestFamilies(families: string[]) {
-  const known = installedFamilies();
-  const pending = new Set(pendingFamilies());
-  for (const family of families) if (!(family in known)) pending.add(family);
-  if (pending.size !== pendingFamilies().length) pendingFamilies.set([...pending]);
-}
-
-/**
- * Asks the probe for the next family of each stack that is not settled: the pick only needs the
- * families up to the first installed one.
- */
-function requestProbe(stacks: string[]) {
-  const known = installedFamilies();
-  requestFamilies(
-    stacks.flatMap((stack) => {
-      const next = familiesToProbe(stack).find((f) => !(f in known));
-      return next && !stackSettled(stack) ? [next] : [];
-    }),
-  );
-}
-
-/** The probe canvas reports what it measured (internal: `FontProbe`). */
-export function reportProbe(results: Record<string, boolean>) {
-  batch(() => {
-    installedFamilies.set({ ...installedFamilies(), ...results });
-    pendingFamilies.set(pendingFamilies().filter((f) => !(f in results)));
-  });
-  applyNow();
-}
-
-/** Families the probe canvas should measure now (internal: `FontProbe`). */
-export const familiesPending = (): string[] => pendingFamilies();
-
-/** The stacks still needing the probe before they apply: a default the saved settings use (the bundled choices need none). */
-function stacksInUse(s: AppearanceSettings): string[] {
-  const stacks: string[] = [];
-  if (!choiceFor(UI_FONT_CHOICES, s.uiFont)) stacks.push(DEFAULT_UI_FONT_STACK);
-  if (!choiceFor(CODE_FONT_CHOICES, s.codeFont)) stacks.push(DEFAULT_MONO_FONT_STACK);
-  return stacks;
+  return requested === undefined ? undefined : `${codeWeightValue(CODE_WEIGHT_BASE[requested])}`;
 }
 
 /** The bundled choice ids the settings select (System/Default selects none). */
@@ -229,13 +129,8 @@ function applyNow() {
     void ensureSelectedFonts(s).then(() => applyNow());
     return;
   }
-  const stacks = stacksInUse(s);
-  if (!stacks.every(stackSettled)) {
-    requestProbe(stacks);
-    return;
-  }
-  const uiFamily = uiFont().family;
-  const monoFamily = monoFont().family;
+  const uiFamily = uiFont();
+  const monoFamily = monoFont();
   // The theme reads these settings only: a Font weight change reapplies weights without rebuilding the theme.
   const key = JSON.stringify([s.theme, s.corners, s.uiFont, s.codeFont, s.uiBaseFontSize, s.contentFontSize, s.codeFontSize, s.workFontSize, s.chatWidth, uiFamily, monoFamily]);
   if (key !== appliedKey) {

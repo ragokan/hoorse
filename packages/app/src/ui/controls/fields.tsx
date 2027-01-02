@@ -1,7 +1,7 @@
 import { type AutoCapitalize, type Edges, type InputRef, type JSX, type KeyboardType, signal, type StyleProp, token, View, type ViewStyle } from "nsh";
 import { focusScopeHold } from "../../app/actions/registry";
 import { isNative } from "../../app/platform/form-factor";
-import { codeFontStyle, codeFontWeight } from "../appearance/store";
+import { codeFontStyle } from "../appearance/store";
 import { Input, type InputProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
 import { lineHeight, scopedInputWeightClass, textSize, UiText } from "../text";
@@ -199,7 +199,7 @@ export function TextField(props: TextFieldProps) {
           props.align && TEXT_ALIGN[props.align],
           props.multiline && "self-stretch",
         )}
-        style={props.mono ? { fontWeight: codeFontWeight() ?? codeFontStyle().fontWeight } : undefined}
+        style={props.mono ? { fontWeight: codeFontStyle().fontWeight } : undefined}
         onChange={(e) => props.onChange?.(e.value)}
         submitBehavior={props.submitBehavior}
         returnKeyType={props.returnKeyType}

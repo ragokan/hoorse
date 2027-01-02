@@ -323,18 +323,18 @@ describe("timeline.controls.test", () => {
     expect(app.viewStyle("id:diff-line:old:2")?.backgroundColor).toBe("#f871711f");
     // The +/- signs are their own texts beside the code, not part of the line.
     await app.waitUntil(() => app.texts().includes("+") && app.texts().includes("\u2212"));
-    // The code face at its weight (`codeFontStyle()`: SF Mono SemiBold), its keyword in the theme's syntax
+    // The code face at its weight (`codeFontStyle()`: the system monospace, regular), its keyword in the theme's syntax
     // colours (the default Monokai Pro Darker's red). The native parse lands after the first frame (plain until then),
     // hence the wait.
     await app.waitUntil(() => app.spanStyle("id:diff-viewer >> text:const base").color === "#fc618dff", { timeout: 10_000 });
     const added = app.spanStyle("id:diff-viewer >> text:const base");
-    expect(added.fontFamily).toBe("ui-monospace");
+    expect(added.fontFamily).toBe("ui-monospace, monospace");
     expect(added.fontWeight).toBe(400);
     expect(added.fontSize).toBe(15);
     expect(added.color).toBe("#fc618dff");
     // The reply's code block draws in the same face.
     const block = app.spanStyle("text:export function backoff(attempt: number): number { >> nth=0");
-    expect(block.fontFamily).toBe("ui-monospace");
+    expect(block.fontFamily).toBe("ui-monospace, monospace");
     expect(block.fontWeight).toBe(400);
   });
 

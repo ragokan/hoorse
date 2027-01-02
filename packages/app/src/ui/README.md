@@ -26,7 +26,7 @@ meaning (packages/app/docs/design.md §5):
 | Palette | `palette-white`, `palette-black`, `palette-{blue,green,red,amber}-<n>` (Tailwind 3 hex; never `text-amber-500`) | `text-palette-amber-500` |
 | Identity | `identity-fg-<name>` (the identity colours as text, glyphs, tiles and swatches); 24 names ordered for the picker grids, `indigo periwinkle violet mauve rose pink blush red coral orange stone amber gold lime forest mint emerald aqua teal lagoon cyan sky azure blue` (`IDENTITY_COLOR_NAMES`, shared with the host palette) | `bg-identity-fg-sky` |
 | Sizes (numbers) | `text-size-{2xs,xs,meta,sm,note,compact,base,lg,xl,2xl,3xl,4xl,content,code}`, `line-height-{sm,base,content,bubble,code}` (`LINE_HEIGHT_RATIO` × the size: 1.4 UI text, 1.6 content and code), `content-max-width` (the transcript: Standard 900, Wide 1040, Wider 1240 or Full window 100%), `dock-max-width` (the composer, the cards waiting for an answer and the notices: the same column and width) | `text-(length:--text-size-base)`, `leading-(--line-height-base)`, `max-w-(--content-max-width)` |
-| Fonts | `font-sans` (UI), `font-mono` (code: SF Mono where installed, else Menlo) | `font-mono` |
+| Fonts | `font-sans` (UI), `font-mono` (code: the system monospace, SF Mono on Apple) | `font-mono` |
 | shadcn extras | `card`, `primary-foreground`, `secondary`, `muted`, `input`, `ring`, `sidebar*` (for NSH built-ins only) | |
 
 Rules:
@@ -56,8 +56,7 @@ mount(() => (
 ));
 ```
 
-- `AppearanceProvider` reads `@hoorse:app-settings` from NSH `Storage`, probes the installed fonts a default stack
-  needs (one family per stack at a time, so no "font not available" warnings), calls `setTheme`, then renders its children. It fills its parent (`flex-1`). The bundled fonts register on demand: `App.tsx` awaits `prepareBundledFonts()` before mounting the root, which reads the saved choice from `Storage` and registers only the selected bundled font(s) (`bundled-fonts.ts`); System registers none, and picking another bundled font registers it then. They need no probe. The bundled fonts are Mac, desktop web and Android only (`BUNDLED_FONTS_SUPPORTED`, `!isMobilePlatform || isAndroid`): on iOS and the phone/tablet idiom nothing is registered or offered, and the iOS packages hold no font file (`#bundled-font-files`, `font-files-none.ts`).
+- `AppearanceProvider` reads `@hoorse:app-settings` from NSH `Storage`, calls `setTheme`, then renders its children. It fills its parent (`flex-1`). The bundled fonts register on demand: `App.tsx` awaits `prepareBundledFonts()` before mounting the root, which reads the saved choice from `Storage` and registers only the selected bundled font(s) (`bundled-fonts.ts`); System registers none, and picking another bundled font registers it then. The bundled fonts are Mac, desktop web and Android only (`BUNDLED_FONTS_SUPPORTED`, `!isMobilePlatform || isAndroid`): on iOS and the phone/tablet idiom nothing is registered or offered, and the iOS packages hold no font file (`#bundled-font-files`, `font-files-none.ts`).
 - `appearanceSettings()` (tracked) → `{ theme, uiFont, codeFont, uiBaseFontSize, contentFontSize, codeFontSize }`:
   `uiFont` and `codeFont` are ids of `UI_FONT_CHOICES` / `CODE_FONT_CHOICES` (`settings.ts`), `"default"` for the system face.
   The sizes are half points (13.5) and default by input (`DEFAULT_APPEARANCE_SETTINGS`, picked by `isNative`): the
@@ -75,23 +74,19 @@ mount(() => (
 - Options for pickers: `THEME_OPTIONS` (`name`, `label`, `group`, `colors`; Dark and OpenCode Dark, then the Monokai ones; a saved theme the app no longer
   has, such as Dual Rail, falls back to the default), bounds `MIN_/MAX_UI_BASE_FONT_SIZE` (10–21), `…CONTENT…` (10–21),
   `…CODE…` (9–22).
-- Default stacks per platform (`DEFAULT_FONT_STACKS`, chosen at run time by the shell's contract as
-  `FONT_STACK_PLATFORM`): the Mac keeps the desktop stacks (`-apple-system, …` / `SFMono-Regular, Menlo, …`), iOS
-  takes `system-ui` / `ui-monospace`, Android takes `normal` (React Native's name for Roboto) / `monospace`, and a
-  browser in the phone or tablet idiom takes `system-ui` / `ui-monospace`. All mobile stacks are the system faces at
-  their regular weight. The Default label is "System" on phones and tablets (`isMobilePlatform`; on iOS no other font is offered there) and "Default (SF Pro)"
-  / "Default (SF Mono)" on the desktop (where the mono default still probes SF Mono, falling back to Menlo). On the
-  desktop and mobile web the UI default's first entry is generic (`system-ui`), so it resolves with no probe.
-  `DEFAULT_UI_FONT_STACK` / `DEFAULT_MONO_FONT_STACK` are this platform's.
-- Fonts: `uiFont()`, `monoFont()` (computed) → `{ family, weight? }`. `monoFont().weight` is
-  set only by a stack that names a weight (`SFMono-SemiBold` is 600; the default `SFMono-Regular` has none); code surfaces apply
-  it with `style={codeFontStyle()}` (`{ fontFamily, fontWeight? }`, tracked). On macOS an SF Mono face resolves to
-  `ui-monospace` (`SYSTEM_MONO_FAMILY`, `drawableFace(font, os)`): NSH finds an installed `SF Mono` only at its
-  regular weight (at 600 or bold it draws the proportional system font, measured on macOS 27), while
-  `ui-monospace` is the system's SF Mono at every weight. The family is still probed first, so a Mac without SF
-  Mono falls to Menlo. `SFMono-*`, `SF Mono` and `SFMono` all resolve this way. Ligatures and contextual alternates are off everywhere (`NO_LIGATURES` in `appearance/fonts.ts`, `liga`/`clig`/`calt`/`dlig` at 0): the static `fontFeatureSettings` style inherits from `AppearanceProvider`'s root view and is carried by `UiText` and `codeFontStyle()`/`codeTextStyle()`.
-- Code weight: the default stack is `SFMono-Regular`, so every code surface draws the regular 400 (the mockup's) and code keeps its own weights when text draws lighter. `UiText mono` and `TextField mono` take
-  `codeFontWeight(requested?)`: the face's weight if the stack names one, or the asked one (`weight="bold"` is 600); `undefined` otherwise. Code `Text` with
+- The system faces are `DEFAULT_UI_FONT` (`system-ui`) and `DEFAULT_MONO_FONT` (`ui-monospace, monospace`) on every
+  platform: NSH draws them with the platform's own faces, SF Mono on Apple at every weight. Keep `monospace` in the
+  code face: Chrome has no `ui-monospace`, so the web build would draw code in the proportional system font. Don't name
+  `SF Mono` itself: NSH finds an installed one at its regular weight only. The Default label is "System" on phones and
+  tablets (`isMobilePlatform`; on iOS no other font is offered there) and "Default (SF Pro)" / "Default (SF Mono)" on the
+  desktop. Ligatures and contextual alternates are off everywhere (`NO_LIGATURES` in `appearance/fonts.ts`,
+  `liga`/`clig`/`calt`/`dlig` at 0): the static `fontFeatureSettings` style inherits from `AppearanceProvider`'s root view
+  and is carried by `UiText` and `codeFontStyle()`/`codeTextStyle()`.
+- Fonts: `uiFont()`, `monoFont()` (computed) → the family name. Code surfaces apply the code face with
+  `style={codeFontStyle()}` (`{ fontFamily, fontWeight }`, tracked).
+- Code weight: every code surface draws the regular 400 (the mockup's), and code keeps its own weights when text draws
+  lighter. `UiText mono` and `TextField mono` take the regular weight, or the asked one (`codeFontWeight`:
+  `weight="bold"` is 600). Code `Text` with
   the raw `font-mono` class takes the face with `style={codeFontStyle()}`.
 - Pure helpers: `scaleFontSize(ui, content, code, input)`, `FONT_SIZE` (the ladder per input), `LINE_HEIGHT_RATIO` / `lineHeightOf(size, ratio)` (every computed line height), `buildNshTheme(...)`.
 - Colour maths: `src/ui/color.ts` (`parseHexColor`, `hexColorWithAlpha`, `flattenColorOver`, `oklabLightness`,
@@ -130,7 +125,7 @@ frame, the iPad too), scaled by the base's ratio to that input's default in half
 `round(base × 1.4)`), `content` 1.62 (prose), `bubble` 1.55, `code` 1.6 (a code block's 22 px lines at 13.5 px). `leading` on a
 `UiText` takes `sm`, `base`, `content`, `bubble` or `code`.
 
-**Weights** live in `ui/design/weights.ts`, the only file with a weight number: `WEIGHT_BASE` (equal to `nsh.json` `tailwind.fontWeight`, which `weights.test.ts` and `scripts/weights.test.mjs` check) is the text table: regular 350, normal 300, book 400, medium 450, semibold 500, bold 550, the same on every device. Settings › Appearance › Fonts › **Font weight** (`textWeightOffset`: −100, −50, 0, +50, +100; default 0, per device) adds its step to text weights only, clamped to 200–650 (`MIN_TEXT_WEIGHT`/`MAX_TEXT_WEIGHT`: normal at −100 is 200 and bold at +100 is 650, so the six tokens stay different at every step); the appearance store binds one reader (`bindWeightOffset`) to the settings signal, so a change re-runs what reads a weight and nothing else. Code never takes the offset: `CODE_WEIGHT_BASE` (normal 400, book 500, medium 550, semibold 600, bold 600) tops out at 600 (`MAX_CODE_WEIGHT`; a stack's `SFMono-Bold` is 600 too) and covers code blocks, diffs, command output and the file Editor. `weightClass(name)` (a `font-[NNN]` class) and `weightValue(name)` resolve a text weight; `codeWeightValue(name)` resolves a code weight. Never a `font-<name>` class or a numeric `fontWeight` (`scripts/weights.test.mjs` fails on both, outside the module; test files are skipped). NSH's `font-<name>` classes are build-time constants and `font-(number:--w)` / `font-[var(--w)]` do not resolve a weight, which is why the weight is a number resolved in JS. `AppearanceProvider`'s root carries the regular weight at the offset, which every `Text` with no weight of its own inherits; code (`codeFontStyle`, `codeFontWeight`), the Editor and the DiffView carry the code face's weights. Native menus and pickers, notifications and window titles, TextView's task-list check and the syntax colours' own weights keep their native weights. On macOS a numeric weight draws continuously (measured in headless macOS frames: text width and ink change at every 50 step, so a 50 step moves every token). iOS is not verified; NSH maps it there to nine system faces, 100 apart, which would move a 50 step only where it crosses 350, 450, 550 or 650. Android's variable fonts draw the exact number. A text that does not change between 0 and ±50 on the Mac is one the offset misses; on iOS compare it at ±100 too until that is measured. The sidebar rows,
+**Weights** live in `ui/design/weights.ts`, the only file with a weight number: `WEIGHT_BASE` (equal to `nsh.json` `tailwind.fontWeight`, which `weights.test.ts` and `scripts/weights.test.mjs` check) is the text table: regular 350, normal 300, book 400, medium 450, semibold 500, bold 550, the same on every device. Settings › Appearance › Fonts › **Font weight** (`textWeightOffset`: −100, −50, 0, +50, +100; default 0, per device) adds its step to text weights only, clamped to 200–650 (`MIN_TEXT_WEIGHT`/`MAX_TEXT_WEIGHT`: normal at −100 is 200 and bold at +100 is 650, so the six tokens stay different at every step); the appearance store binds one reader (`bindWeightOffset`) to the settings signal, so a change re-runs what reads a weight and nothing else. Code never takes the offset: `CODE_WEIGHT_BASE` (normal 400, book 500, medium 550, semibold 600, bold 600) tops out at 600 (`MAX_CODE_WEIGHT`) and covers code blocks, diffs, command output and the file Editor. `weightClass(name)` (a `font-[NNN]` class) and `weightValue(name)` resolve a text weight; `codeWeightValue(name)` resolves a code weight. Never a `font-<name>` class or a numeric `fontWeight` (`scripts/weights.test.mjs` fails on both, outside the module; test files are skipped). NSH's `font-<name>` classes are build-time constants and `font-(number:--w)` / `font-[var(--w)]` do not resolve a weight, which is why the weight is a number resolved in JS. `AppearanceProvider`'s root carries the regular weight at the offset, which every `Text` with no weight of its own inherits; code (`codeFontStyle`, `codeFontWeight`), the Editor and the DiffView carry the code face's weights. Native menus and pickers, notifications and window titles, TextView's task-list check and the syntax colours' own weights keep their native weights. On macOS a numeric weight draws continuously (measured in headless macOS frames: text width and ink change at every 50 step, so a 50 step moves every token). iOS is not verified; NSH maps it there to nine system faces, 100 apart, which would move a 50 step only where it crosses 350, 450, 550 or 650. Android's variable fonts draw the exact number. A text that does not change between 0 and ±50 on the Mac is one the offset misses; on iOS compare it at ±100 too until that is measured. The sidebar rows,
 chat and Markdown body, the cards' labels and the composer's text and toolbar labels draw at book (400); in the stream the
 cards' titles and buttons keep medium (450), headings stay bold (550) and strong text draws semibold (500 at 0); the stream's one-step lift stops there. The settings-like views (Choose host,
 Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
@@ -139,7 +134,7 @@ wrap in `BookTextProvider`, which draws their regular text
 (no weight, or normal) at book (400) and leaves set weights and control labels (buttons, menus, segmented controls) alone;
 inputs inside take `scopedInputWeightClass()` (book, like the composer). The mockup's weights take the
 nearest token (`MOCKUP_WEIGHT`, in `ui/design/weights.ts`): 400 and 450 → normal, 500 and 550 → medium, 600 and 620 → semibold, 650 → bold. Code is the regular
-weight (400; the default stack is `SFMono-Regular`): a role asks for bold with `weight="bold"` (600).
+weight (400): a role asks for bold with `weight="bold"` (600).
 
 **Tracking** is the `tracking` prop of `UiText` (`TRACKING`, em of the size, drawn as points): `snug` −0.005em (the Mac's header title), `tight`
 −0.01em (titles, headings), `wide` 0.08em (uppercase section labels).
@@ -400,8 +395,7 @@ submenus in place and right clicks don't exist. Overlays play exit transitions: 
   remeasured as the anchor grows and reopens),
   `nsh test src/ui/controls/text-range.test.ts` (which lines a text range covers),
   `nsh test src/ui/tokens.test.ts` (the theme tables: the 9 presets, Darkest, half-strength lines, the table grid, the tree guides, the shadows and their Android elevation),
-  `nsh test src/ui/appearance/fonts.test.tsx` (each platform's default stacks, in the app on iOS, Android and the
-  Mac), `nsh test src/ui/motion.test.ts` (the shared
+  `nsh test src/ui/appearance/fonts.test.tsx` (the system faces, in the app on the Mac, iOS and Android), `nsh test src/ui/motion.test.ts` (the shared
   indicator clock).
 - `nsh test src/ui/controls/host-filter.test.ts`: the host
   filter's label, local-first order, dot colours and the Connecting ring. `nsh test src/ui/icons/dev/icon-tints.test.tsx`: every color an

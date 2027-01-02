@@ -146,7 +146,7 @@ export function themeScheme(theme: AppearanceSettings["theme"]): "light" | "dark
 
 export interface NshThemeInput {
   settings: AppearanceSettings;
-  /** One installed family for `font-sans` (`resolveFontStack`); `system-ui` is the system font. */
+  /** The `font-sans` family (`uiFont`); `system-ui` is the system font. */
   uiFamily: string;
   /** One installed family for `font-mono`. */
   monoFamily: string;

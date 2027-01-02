@@ -11,7 +11,7 @@ import { trustme } from "#trustme";
 const theme = buildNshTheme({
   settings: DEFAULT_APPEARANCE_SETTINGS.pointer,
   uiFamily: "system-ui",
-  monoFamily: "Menlo", // replaced at run time by the probed family (SF Mono where installed)
+  monoFamily: "ui-monospace, monospace", // `DEFAULT_MONO_FONT` (fonts.ts imports nsh, which Bun cannot load)
 });
 const out = new URL(trustme ? "../../../trustme-theme.json" : "../../../theme.json", import.meta.url);
 await Bun.write(out, JSON.stringify(theme, null, 2) + "\n");

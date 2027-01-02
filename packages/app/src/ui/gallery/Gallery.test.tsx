@@ -408,11 +408,7 @@ test("text field: settings boxes, right aligned, read only, number pad, commit o
 
 test("code text takes the code face's weight", async () => {
   const app = await openGallery("settings-fields");
-  const weight = app.texts().find((t) => t.includes(" · weight "))!;
-  const style = app.spanStyle("text:const amount = cents / 100;");
-  const face = weight.split(" · weight ")[1];
-  if (face === "none") expect(style.fontWeight).toBe(400);
-  else expect(String(style.fontWeight)).toBe(face);
+  expect(app.spanStyle("text:const amount = cents / 100;").fontWeight).toBe(400);
 });
 
 test("combobox popover: arrows and Return pick, the query ranks, empty line, error footer, Escape", async () => {
