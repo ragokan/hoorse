@@ -82,7 +82,7 @@ async function registry() {
     replaceIntegrity(value: unknown) {
       registryIntegrity = value;
     },
-    async stop() {
+    async [Symbol.asyncDispose]() {
       await server.stop(true);
       await rm(root, { recursive: true, force: true });
     },
@@ -90,64 +90,54 @@ async function registry() {
 }
 
 test("installs an exact verified npm tarball once into the versioned cache, reusable offline", async () => {
-  const fixture = await registry();
-  try {
-    const installed = await installTestOpenCode(fixture);
-    expect(installed.version).toBe(TESTED_OPENCODE_VERSION);
-    expect(installed.binary).toBe(
-      join(
-        fixture.cacheRoot,
-        TESTED_OPENCODE_VERSION,
-        `${process.platform}-${process.arch}`,
-        "opencode",
-      ),
-    );
-    expect(await Bun.file(installed.binary).text()).toContain(
-      `opencode v${TESTED_OPENCODE_VERSION}`,
-    );
-    const cached = await installTestOpenCode({
-      cacheRoot: fixture.cacheRoot,
-      registryURL: "http://127.0.0.1:1",
-    });
-    expect(cached).toEqual(installed);
-    expect(fixture.requests).toEqual([
-      `/@opencode%2Fcli-${process.platform}-${process.arch}/${TESTED_OPENCODE_VERSION}`,
-      `/@opencode/cli-${process.platform}-${process.arch}/-/cli-${process.platform}-${process.arch}-${TESTED_OPENCODE_VERSION}.tgz`,
-    ]);
-    expect(await readdir(join(fixture.cacheRoot, TESTED_OPENCODE_VERSION))).toEqual([
-      `${process.platform}-${process.arch}`,
-    ]);
-    expect((await readdir(join(installed.binary, ".."))).sort()).toEqual([
-      "opencode",
-      "opencode.sha512",
-    ]);
-  } finally {
-    await fixture.stop();
-  }
-});
-
-test("rejects corrupt tarballs before publication and releases the lock for a retry", async () => {
-  const fixture = await registry();
-  try {
-    fixture.corrupt();
-    await expect(installTestOpenCode(fixture)).rejects.toThrow("integrity");
-    const binary = join(
+  await using fixture = await registry();
+  const installed = await installTestOpenCode(fixture);
+  expect(installed.version).toBe(TESTED_OPENCODE_VERSION);
+  expect(installed.binary).toBe(
+    join(
       fixture.cacheRoot,
       TESTED_OPENCODE_VERSION,
       `${process.platform}-${process.arch}`,
       "opencode",
-    );
-    expect(
-      await access(binary).then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(false);
-    fixture.repair();
-    expect((await installTestOpenCode(fixture)).binary).toBe(binary);
-  } finally {
-    await fixture.stop();
-  }
+    ),
+  );
+  expect(await Bun.file(installed.binary).text()).toContain(`opencode v${TESTED_OPENCODE_VERSION}`);
+  const cached = await installTestOpenCode({
+    cacheRoot: fixture.cacheRoot,
+    registryURL: "http://127.0.0.1:1",
+  });
+  expect(cached).toEqual(installed);
+  expect(fixture.requests).toEqual([
+    `/@opencode%2Fcli-${process.platform}-${process.arch}/${TESTED_OPENCODE_VERSION}`,
+    `/@opencode/cli-${process.platform}-${process.arch}/-/cli-${process.platform}-${process.arch}-${TESTED_OPENCODE_VERSION}.tgz`,
+  ]);
+  expect(await readdir(join(fixture.cacheRoot, TESTED_OPENCODE_VERSION))).toEqual([
+    `${process.platform}-${process.arch}`,
+  ]);
+  expect((await readdir(join(installed.binary, ".."))).sort()).toEqual([
+    "opencode",
+    "opencode.sha512",
+  ]);
+});
+
+test("rejects corrupt tarballs before publication and releases the lock for a retry", async () => {
+  await using fixture = await registry();
+  fixture.corrupt();
+  await expect(installTestOpenCode(fixture)).rejects.toThrow("integrity");
+  const binary = join(
+    fixture.cacheRoot,
+    TESTED_OPENCODE_VERSION,
+    `${process.platform}-${process.arch}`,
+    "opencode",
+  );
+  expect(
+    await access(binary).then(
+      () => true,
+      () => false,
+    ),
+  ).toBe(false);
+  fixture.repair();
+  expect((await installTestOpenCode(fixture)).binary).toBe(binary);
 });
 
 // The cache is trusted only as the verified bytes at the verified path: each change is refused.
@@ -165,28 +155,18 @@ test.each([
     },
   ],
 ])("refuses a cached executable %s", async (_, change) => {
-  const fixture = await registry();
-  try {
-    const installed = await installTestOpenCode(fixture);
-    await change(installed.binary);
-    await expect(installTestOpenCode(fixture)).rejects.toThrow(
-      "Cached OpenCode integrity mismatch",
-    );
-    expect(fixture.requests).toHaveLength(2);
-  } finally {
-    await fixture.stop();
-  }
+  await using fixture = await registry();
+  const installed = await installTestOpenCode(fixture);
+  await change(installed.binary);
+  await expect(installTestOpenCode(fixture)).rejects.toThrow("Cached OpenCode integrity mismatch");
+  expect(fixture.requests).toHaveLength(2);
 });
 
 test("requires registry integrity metadata", async () => {
-  const fixture = await registry();
-  try {
-    fixture.omitIntegrity();
-    await expect(installTestOpenCode(fixture)).rejects.toThrow("integrity");
-    expect(fixture.requests).toHaveLength(1);
-  } finally {
-    await fixture.stop();
-  }
+  await using fixture = await registry();
+  fixture.omitIntegrity();
+  await expect(installTestOpenCode(fixture)).rejects.toThrow("integrity");
+  expect(fixture.requests).toHaveLength(1);
 });
 
 test.each([
@@ -194,88 +174,70 @@ test.each([
   ["sha256:invalid", "sha256:invalid"],
   ["sha512:abc", "sha512:abc"],
 ])("refuses malformed registry integrity (%s) and publishes nothing", async (_, integrity) => {
-  const fixture = await registry();
-  try {
-    fixture.replaceIntegrity(integrity);
-    await expect(installTestOpenCode(fixture)).rejects.toThrow("integrity");
-    const binary = join(
-      fixture.cacheRoot,
-      TESTED_OPENCODE_VERSION,
-      `${process.platform}-${process.arch}`,
-      "opencode",
-    );
-    expect(
-      await access(binary).then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(false);
-  } finally {
-    await fixture.stop();
-  }
+  await using fixture = await registry();
+  fixture.replaceIntegrity(integrity);
+  await expect(installTestOpenCode(fixture)).rejects.toThrow("integrity");
+  const binary = join(
+    fixture.cacheRoot,
+    TESTED_OPENCODE_VERSION,
+    `${process.platform}-${process.arch}`,
+    "opencode",
+  );
+  expect(
+    await access(binary).then(
+      () => true,
+      () => false,
+    ),
+  ).toBe(false);
 });
 
 test("parallel processes share one first-use download and see only the complete executable", async () => {
-  const fixture = await registry();
-  try {
-    const module = fileURLToPath(new URL("./opencode-binary.ts", import.meta.url));
-    const options = JSON.stringify({
-      cacheRoot: fixture.cacheRoot,
-      registryURL: fixture.registryURL,
-    });
-    const script = `import {installTestOpenCode} from ${JSON.stringify(module)}; process.stdout.write(JSON.stringify(await installTestOpenCode(${options})));`;
-    const results = await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        const child = Bun.spawn([process.execPath, "-e", script], {
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        const output = await new Response(child.stdout).text();
-        const error = await new Response(child.stderr).text();
-        expect({ exit: await child.exited, error }).toEqual({ exit: 0, error: "" });
-        return JSON.parse(output);
-      }),
-    );
-    expect(results.every((result) => result.binary === results[0].binary)).toBe(true);
-    expect(fixture.requests.filter((path) => path.endsWith(".tgz"))).toHaveLength(1);
-    expect(fixture.requests).toHaveLength(2);
-    expect((await readdir(join(results[0].binary, ".."))).sort()).toEqual([
-      "opencode",
-      "opencode.sha512",
-    ]);
-  } finally {
-    await fixture.stop();
-  }
+  await using fixture = await registry();
+  const module = fileURLToPath(new URL("./opencode-binary.ts", import.meta.url));
+  const options = JSON.stringify({
+    cacheRoot: fixture.cacheRoot,
+    registryURL: fixture.registryURL,
+  });
+  const script = `import {installTestOpenCode} from ${JSON.stringify(module)}; process.stdout.write(JSON.stringify(await installTestOpenCode(${options})));`;
+  const results = await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      const child = Bun.spawn([process.execPath, "-e", script], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const output = await new Response(child.stdout).text();
+      const error = await new Response(child.stderr).text();
+      expect({ exit: await child.exited, error }).toEqual({ exit: 0, error: "" });
+      return JSON.parse(output);
+    }),
+  );
+  expect(results.every((result) => result.binary === results[0].binary)).toBe(true);
+  expect(fixture.requests.filter((path) => path.endsWith(".tgz"))).toHaveLength(1);
+  expect(fixture.requests).toHaveLength(2);
+  expect((await readdir(join(results[0].binary, ".."))).sort()).toEqual([
+    "opencode",
+    "opencode.sha512",
+  ]);
 });
 
 test("resolves the registry latest tag to a concrete version before installation", async () => {
-  const fixture = await registry();
-  try {
-    expect(await latestOpenCodeVersion(fixture.registryURL)).toBe(TESTED_OPENCODE_VERSION);
-    expect(fixture.requests).toEqual([
-      `/@opencode%2Fcli-${process.platform}-${process.arch}/latest`,
-    ]);
-  } finally {
-    await fixture.stop();
-  }
+  await using fixture = await registry();
+  expect(await latestOpenCodeVersion(fixture.registryURL)).toBe(TESTED_OPENCODE_VERSION);
+  expect(fixture.requests).toEqual([`/@opencode%2Fcli-${process.platform}-${process.arch}/latest`]);
 });
 
 test("exports the verified pinned binary and concrete version for CI even after a cache hit", async () => {
-  const fixture = await registry();
-  try {
-    await installTestOpenCode(fixture);
-    const installed = await installTestOpenCode({
-      cacheRoot: fixture.cacheRoot,
-      registryURL: "http://127.0.0.1:1",
-    });
-    const envFile = join(fixture.cacheRoot, "opencode.env");
-    await exportTestOpenCode(installed, envFile);
-    expect(await Bun.file(envFile).text()).toBe(
-      `HOORSE_TEST_OPENCODE_BIN=${installed.binary}\nHOORSE_TEST_OPENCODE_VERSION=${TESTED_OPENCODE_VERSION}\nOPENCODE_DISABLE_AUTOUPDATE=1\n`,
-    );
-  } finally {
-    await fixture.stop();
-  }
+  await using fixture = await registry();
+  await installTestOpenCode(fixture);
+  const installed = await installTestOpenCode({
+    cacheRoot: fixture.cacheRoot,
+    registryURL: "http://127.0.0.1:1",
+  });
+  const envFile = join(fixture.cacheRoot, "opencode.env");
+  await exportTestOpenCode(installed, envFile);
+  expect(await Bun.file(envFile).text()).toBe(
+    `HOORSE_TEST_OPENCODE_BIN=${installed.binary}\nHOORSE_TEST_OPENCODE_VERSION=${TESTED_OPENCODE_VERSION}\nOPENCODE_DISABLE_AUTOUPDATE=1\n`,
+  );
 });
 
 test("uses the tested version by default and a concrete explicit version for the nightly run", () => {

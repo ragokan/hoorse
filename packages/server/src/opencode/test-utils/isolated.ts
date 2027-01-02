@@ -14,6 +14,7 @@ import {
   spawnTestProcess,
   type TestProcess,
 } from "../../../../../test-utils/opencode-process.js";
+import { closing } from "../../../../../test-utils/closing.js";
 import { isProcessRunning } from "../../../../../test-utils/process-liveness";
 
 // The harness's version seam: the harness installs that release and checks the binary against
@@ -103,7 +104,7 @@ export async function isolatedOpenCode(
     await model.stop();
     throw error;
   }
-  return {
+  return closing({
     root,
     directory,
     password,
@@ -230,7 +231,7 @@ export async function isolatedOpenCode(
         });
       });
     },
-  };
+  });
 }
 async function stopGroup(pid: number) {
   signalGroup(pid, "SIGTERM");

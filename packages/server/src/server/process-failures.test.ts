@@ -3,18 +3,13 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test, onTestFinished } from "bun:test";
 import { DaemonProblemStore } from "./problem-log/store.js";
 import { installProcessFailureCapture } from "./process-failures.js";
 
-const homes: string[] = [];
-afterEach(() => {
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
-});
-
 function makeHome(): string {
   const home = mkdtempSync(path.join(tmpdir(), "process-failures-"));
-  homes.push(home);
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   return home;
 }
 

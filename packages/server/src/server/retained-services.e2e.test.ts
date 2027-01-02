@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 import { createLogger } from "./logger.js";
 import { DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { createHoorseDaemon, type HoorseDaemon } from "./bootstrap.js";
@@ -20,59 +21,52 @@ test("config RPC keeps unapplied startup edits pending across reloads and clears
   };
   let daemon: HoorseDaemon | undefined;
   let client: DaemonClient | undefined;
-  try {
-    await writeFile(file, JSON.stringify(startup));
-    daemon = await createHoorseDaemon(
-      loadConfig(home, { env: {} }),
-      createLogger({ level: "silent" }),
-      {
-        opencodeDiscovery: { environment: fixture.environment },
-      },
-    );
-    await daemon.start();
-    const target = daemon.getListenTarget();
-    if (target?.type !== "tcp") throw new Error("Expected a TCP listener");
-    client = new DaemonClient({
-      url: `ws://127.0.0.1:${target.port}/ws`,
-      clientId: "reload-baseline-test",
-      clientType: "cli",
-    });
-    await client.connect();
-    await writeFile(
-      file,
-      JSON.stringify({
-        ...startup,
-        daemon: { ...startup.daemon, listen: "localhost:0", hostnames: ["reload-baseline-test"] },
-      }),
-    );
-    for (const appliedPaths of [["daemon.hostnames"], []]) {
-      expect(await client.reloadDaemonConfig()).toMatchObject({
-        appliedPaths,
-        restartRequiredPaths: ["daemon.listen"],
-        overrideControlledPaths: [],
-      });
-      expect(daemon.getListenTarget()).toEqual(target);
-      expect((await client.getDaemonStatus()).serverId).toBe(daemon.getServerId());
-      expect((await client.getDaemonConfig()).config.hostnames).toEqual(["reload-baseline-test"]);
-    }
-    await writeFile(file, JSON.stringify(startup));
+  // Disposed in reverse: the client, then the daemon, then its OpenCode.
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(() => fixture.close());
+  cleanup.defer(() => daemon?.stop());
+  cleanup.defer(() => client?.close());
+  await writeFile(file, JSON.stringify(startup));
+  daemon = await createHoorseDaemon(
+    loadConfig(home, { env: {} }),
+    createLogger({ level: "silent" }),
+    {
+      opencodeDiscovery: { environment: fixture.environment },
+    },
+  );
+  await daemon.start();
+  const target = daemon.getListenTarget();
+  if (target?.type !== "tcp") throw new Error("Expected a TCP listener");
+  client = new DaemonClient({
+    url: `ws://127.0.0.1:${target.port}/ws`,
+    clientId: "reload-baseline-test",
+    clientType: "cli",
+  });
+  await client.connect();
+  await writeFile(
+    file,
+    JSON.stringify({
+      ...startup,
+      daemon: { ...startup.daemon, listen: "localhost:0", hostnames: ["reload-baseline-test"] },
+    }),
+  );
+  for (const appliedPaths of [["daemon.hostnames"], []]) {
     expect(await client.reloadDaemonConfig()).toMatchObject({
-      appliedPaths: ["daemon.hostnames"],
-      restartRequiredPaths: [],
+      appliedPaths,
+      restartRequiredPaths: ["daemon.listen"],
       overrideControlledPaths: [],
     });
     expect(daemon.getListenTarget()).toEqual(target);
-  } finally {
-    try {
-      await client?.close();
-    } finally {
-      try {
-        await daemon?.stop();
-      } finally {
-        await fixture.close();
-      }
-    }
+    expect((await client.getDaemonStatus()).serverId).toBe(daemon.getServerId());
+    expect((await client.getDaemonConfig()).config.hostnames).toEqual(["reload-baseline-test"]);
   }
+  await writeFile(file, JSON.stringify(startup));
+  expect(await client.reloadDaemonConfig()).toMatchObject({
+    appliedPaths: ["daemon.hostnames"],
+    restartRequiredPaths: [],
+    overrideControlledPaths: [],
+  });
+  expect(daemon.getListenTarget()).toEqual(target);
 }, 30_000);
 
 test("an empty home serves machine RPCs without a configured runtime", async () => {
@@ -168,6 +162,7 @@ test("an empty home serves machine RPCs without a configured runtime", async () 
 // since both change only on restart, and a refused reload applies nothing.
 test("config reload refuses hostnames a proxy could serve on a daemon with no password", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "hoorse-reload-refusal-"));
+  using _removal = removeAfter(home);
   const file = path.join(home, "config.json");
   const env = { HOORSE_LISTEN: "127.0.0.1:0" };
   const start = async () => {
@@ -204,73 +199,67 @@ test("config reload refuses hostnames a proxy could serve on a daemon with no pa
           : String(error),
     );
   const refusedOrigins = { allowedOrigins: ["https://refused.example.test"] };
-  try {
-    await writeFile(file, JSON.stringify({ version: 1, daemon: { hostnames: ["app.localhost"] } }));
-    running = await start();
-    const client = running.client;
-    const unchanged = async () => {
-      const { config } = await client.getDaemonConfig();
-      expect(config.hostnames).toEqual(["app.localhost"]);
-      expect(config.cors?.allowedOrigins ?? []).toEqual([]);
-    };
-    for (const [daemon, refusal] of [
-      [
-        { hostnames: ["app.localhost", "hoorse.example.test"] },
-        "Refusing daemon.hostnames hoorse.example.test with no daemon password:",
-      ],
-      [{ hostnames: true }, "Refusing daemon.hostnames true, which accepts any Host, with no"],
-      // An entry no Host can match, in either list, is refused whatever the password.
-      [
-        { hostnames: ["hoorse.example.test:443"] },
-        "Refusing daemon.hostnames entries hoorse.example.test:443.",
-      ],
-      [
-        { hostnames: ["app.localhost"], encryptedHostnames: ["https://hoorse.example.test"] },
-        "Refusing daemon.encryptedHostnames entries https://hoorse.example.test.",
-      ],
-    ] as const) {
-      // The CORS origin edited alongside stays out too: a refused reload applies nothing.
-      await writeFile(
-        file,
-        JSON.stringify({ version: 1, daemon: { ...daemon, cors: refusedOrigins } }),
-      );
-      const message = await refusalOf(client.reloadDaemonConfig());
-      expect(message).toStartWith(refusal);
-      expect(message).toEndWith("The daemon keeps its current configuration.");
-      await unchanged();
-    }
-    // Loopback names still reload.
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(stop);
+  await writeFile(file, JSON.stringify({ version: 1, daemon: { hostnames: ["app.localhost"] } }));
+  running = await start();
+  const client = running.client;
+  const unchanged = async () => {
+    const { config } = await client.getDaemonConfig();
+    expect(config.hostnames).toEqual(["app.localhost"]);
+    expect(config.cors?.allowedOrigins ?? []).toEqual([]);
+  };
+  for (const [daemon, refusal] of [
+    [
+      { hostnames: ["app.localhost", "hoorse.example.test"] },
+      "Refusing daemon.hostnames hoorse.example.test with no daemon password:",
+    ],
+    [{ hostnames: true }, "Refusing daemon.hostnames true, which accepts any Host, with no"],
+    // An entry no Host can match, in either list, is refused whatever the password.
+    [
+      { hostnames: ["hoorse.example.test:443"] },
+      "Refusing daemon.hostnames entries hoorse.example.test:443.",
+    ],
+    [
+      { hostnames: ["app.localhost"], encryptedHostnames: ["https://hoorse.example.test"] },
+      "Refusing daemon.encryptedHostnames entries https://hoorse.example.test.",
+    ],
+  ] as const) {
+    // The CORS origin edited alongside stays out too: a refused reload applies nothing.
     await writeFile(
       file,
-      JSON.stringify({ version: 1, daemon: { hostnames: ["127.0.0.2", "other.localhost"] } }),
+      JSON.stringify({ version: 1, daemon: { ...daemon, cors: refusedOrigins } }),
     );
-    expect((await running.client.reloadDaemonConfig()).appliedPaths).toEqual(["daemon.hostnames"]);
-    expect((await running.client.getDaemonConfig()).config.hostnames).toEqual([
-      "127.0.0.2",
-      "other.localhost",
-    ]);
-    await stop();
-
-    // Started with the opt-in, the daemon takes them: its owner says the proxy authenticates.
-    const optedIn = { version: 1, daemon: { allowNetworkWithoutPassword: true } };
-    await writeFile(file, JSON.stringify(optedIn));
-    running = await start();
-    await writeFile(
-      file,
-      JSON.stringify({
-        ...optedIn,
-        daemon: { ...optedIn.daemon, hostnames: ["hoorse.example.test"] },
-      }),
-    );
-    expect((await running.client.reloadDaemonConfig()).appliedPaths).toEqual(["daemon.hostnames"]);
-    expect((await running.client.getDaemonConfig()).config.hostnames).toEqual([
-      "hoorse.example.test",
-    ]);
-  } finally {
-    try {
-      await stop();
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
+    const message = await refusalOf(client.reloadDaemonConfig());
+    expect(message).toStartWith(refusal);
+    expect(message).toEndWith("The daemon keeps its current configuration.");
+    await unchanged();
   }
+  // Loopback names still reload.
+  await writeFile(
+    file,
+    JSON.stringify({ version: 1, daemon: { hostnames: ["127.0.0.2", "other.localhost"] } }),
+  );
+  expect((await running.client.reloadDaemonConfig()).appliedPaths).toEqual(["daemon.hostnames"]);
+  expect((await running.client.getDaemonConfig()).config.hostnames).toEqual([
+    "127.0.0.2",
+    "other.localhost",
+  ]);
+  await stop();
+
+  // Started with the opt-in, the daemon takes them: its owner says the proxy authenticates.
+  const optedIn = { version: 1, daemon: { allowNetworkWithoutPassword: true } };
+  await writeFile(file, JSON.stringify(optedIn));
+  running = await start();
+  await writeFile(
+    file,
+    JSON.stringify({
+      ...optedIn,
+      daemon: { ...optedIn.daemon, hostnames: ["hoorse.example.test"] },
+    }),
+  );
+  expect((await running.client.reloadDaemonConfig()).appliedPaths).toEqual(["daemon.hostnames"]);
+  expect((await running.client.getDaemonConfig()).config.hostnames).toEqual([
+    "hoorse.example.test",
+  ]);
 }, 30_000);

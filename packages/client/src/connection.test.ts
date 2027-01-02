@@ -416,40 +416,34 @@ test.each([22_000, 25_000, 40_000, 30 * 60_000])(
 
 test("a flapping host retains backoff until its connection has stayed healthy", async () => {
   let now = 1_000_000;
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
-  const random = spyOn(Math, "random").mockReturnValue(1);
-  const h = connection({ reconnect: true });
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
+  using _random = spyOn(Math, "random").mockReturnValue(1);
+  await using h = connection({ reconnect: true });
   const nextDelay = () => {
     const state = h.client.getConnectionState();
     return state.status === "disconnected" && state.nextRetryAt
       ? Date.parse(state.nextRetryAt) - now
       : null;
   };
-  try {
-    await h.establish();
-    h.disconnect();
-    expect(nextDelay()).toBe(250);
-    now += 250;
-    await h.establish();
-    h.disconnect();
-    expect(nextDelay()).toBe(500);
-    now += 500;
-    await h.establish();
-    h.disconnect();
-    expect(nextDelay()).toBe(1000);
-    now += 1000;
-    await h.establish();
-    for (let tick = 0; tick < 3; tick++) {
-      now += 10_000;
-      h.pong();
-    }
-    h.disconnect();
-    expect(nextDelay()).toBe(250);
-  } finally {
-    await h.client.close();
-    clock.mockRestore();
-    random.mockRestore();
+  await h.establish();
+  h.disconnect();
+  expect(nextDelay()).toBe(250);
+  now += 250;
+  await h.establish();
+  h.disconnect();
+  expect(nextDelay()).toBe(500);
+  now += 500;
+  await h.establish();
+  h.disconnect();
+  expect(nextDelay()).toBe(1000);
+  now += 1000;
+  await h.establish();
+  for (let tick = 0; tick < 3; tick++) {
+    now += 10_000;
+    h.pong();
   }
+  h.disconnect();
+  expect(nextDelay()).toBe(250);
 });
 
 test.each([
@@ -457,25 +451,19 @@ test.each([
   [0, [187, 375, 750, 1125, 1125, 1125]],
 ])("after a drop the client redials on the ladder, at jitter %d", async (jitter, expected) => {
   let now = 1_000_000;
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
-  const random = spyOn(Math, "random").mockReturnValue(jitter);
-  const h = connection({ reconnect: true });
-  try {
-    await h.establish();
+  using _clock = spyOn(Date, "now").mockImplementation(() => now);
+  using _random = spyOn(Math, "random").mockReturnValue(jitter);
+  await using h = connection({ reconnect: true });
+  await h.establish();
+  h.disconnect({ code: 1006 });
+  const delays = [retryDelay(h.client, now)];
+  while (delays.length < expected.length) {
+    now += delays.at(-1)!;
+    h.client.ensureConnected({ reason: "retry" });
     h.disconnect({ code: 1006 });
-    const delays = [retryDelay(h.client, now)];
-    while (delays.length < expected.length) {
-      now += delays.at(-1)!;
-      h.client.ensureConnected({ reason: "retry" });
-      h.disconnect({ code: 1006 });
-      delays.push(retryDelay(h.client, now));
-    }
-    expect(delays).toEqual(expected);
-  } finally {
-    await h.client.close();
-    clock.mockRestore();
-    random.mockRestore();
+    delays.push(retryDelay(h.client, now));
   }
+  expect(delays).toEqual(expected);
 });
 
 test.each([
@@ -487,41 +475,34 @@ test.each([
   async (_platform, prolongedMaxMs, capMs) => {
     let now = 1_000_000;
     let elapsed = 0;
-    const wall = spyOn(Date, "now").mockImplementation(() => now);
-    const monotonic = spyOn(performance, "now").mockImplementation(() => elapsed);
-    const random = spyOn(Math, "random").mockReturnValue(1);
-    const h = connection({
+    using _wall = spyOn(Date, "now").mockImplementation(() => now);
+    using _monotonic = spyOn(performance, "now").mockImplementation(() => elapsed);
+    using _random = spyOn(Math, "random").mockReturnValue(1);
+    await using h = connection({
       reconnect: true,
       reconnectPolicy: prolongedMaxMs
         ? { prolongedOffline: { afterMs: 120_000, maxDelayMs: prolongedMaxMs } }
         : {},
     });
-    try {
-      await h.establish();
+    await h.establish();
+    h.disconnect({ code: 1006 });
+    const ladder: number[] = [];
+    let delay = retryDelay(h.client, now);
+    while (elapsed < 120_000) {
+      ladder.push(delay);
+      now += delay;
+      elapsed += delay;
+      h.client.ensureConnected({ reason: "retry" });
       h.disconnect({ code: 1006 });
-      const ladder: number[] = [];
-      let delay = retryDelay(h.client, now);
-      while (elapsed < 120_000) {
-        ladder.push(delay);
-        now += delay;
-        elapsed += delay;
-        h.client.ensureConnected({ reason: "retry" });
-        h.disconnect({ code: 1006 });
-        delay = retryDelay(h.client, now);
-      }
-      expect(ladder.slice(0, 4)).toEqual([250, 500, 1000, 1500]);
-      expect(new Set(ladder.slice(3))).toEqual(new Set([1500]));
-      // At the slowest jitter; the fastest makes 55 and the mean about 47.
-      let dialAt = 0;
-      const dialsInFirstMinute = ladder.filter((wait) => (dialAt += wait) < 60_000).length;
-      expect(dialsInFirstMinute).toBe(41);
-      expect(delay).toBe(capMs);
-    } finally {
-      await h.client.close();
-      wall.mockRestore();
-      monotonic.mockRestore();
-      random.mockRestore();
+      delay = retryDelay(h.client, now);
     }
+    expect(ladder.slice(0, 4)).toEqual([250, 500, 1000, 1500]);
+    expect(new Set(ladder.slice(3))).toEqual(new Set([1500]));
+    // At the slowest jitter; the fastest makes 55 and the mean about 47.
+    let dialAt = 0;
+    const dialsInFirstMinute = ladder.filter((wait) => (dialAt += wait) < 60_000).length;
+    expect(dialsInFirstMinute).toBe(41);
+    expect(delay).toBe(capMs);
   },
 );
 
@@ -613,9 +594,9 @@ test("a retired transport cannot send hello, admit or disconnect the replacement
 });
 
 test("foreground gets exactly one quick retry, then ordinary backoff even with another trigger", async () => {
-  const random = spyOn(Math, "random").mockReturnValue(0);
+  using _random = spyOn(Math, "random").mockReturnValue(0);
   const quick = Promise.withResolvers<void>();
-  const h = connection({
+  await using h = connection({
     reconnect: true,
     quickForegroundRetry: true,
     logger: {
@@ -629,23 +610,18 @@ test("foreground gets exactly one quick retry, then ordinary backoff even with a
       },
     },
   });
-  try {
-    const original = h.client.connect().catch(() => {});
-    const wake = {};
-    h.client.ensureConnected({ resume: true, wake });
-    h.disconnect({ code: 1006 });
-    await quick.promise;
-    h.disconnect({ code: 1006 });
-    const backoff = h.client.getConnectionState();
-    expect(backoff).toMatchObject({ status: "disconnected", nextRetryAt: expect.any(String) });
-    h.client.ensureConnected({ restartBackoff: true, wake, reason: "notification" });
-    expect(h.client.getConnectionState()).toEqual(backoff);
-    await h.client.close();
-    await original;
-  } finally {
-    random.mockRestore();
-    await h.client.close();
-  }
+  const original = h.client.connect().catch(() => {});
+  const wake = {};
+  h.client.ensureConnected({ resume: true, wake });
+  h.disconnect({ code: 1006 });
+  await quick.promise;
+  h.disconnect({ code: 1006 });
+  const backoff = h.client.getConnectionState();
+  expect(backoff).toMatchObject({ status: "disconnected", nextRetryAt: expect.any(String) });
+  h.client.ensureConnected({ restartBackoff: true, wake, reason: "notification" });
+  expect(h.client.getConnectionState()).toEqual(backoff);
+  await h.client.close();
+  await original;
 });
 
 test.each(["focus", "notification"] as const)(
@@ -653,60 +629,53 @@ test.each(["focus", "notification"] as const)(
   async (trigger) => {
     let now = 1_000_000;
     let monotonic = 0;
-    const clock = spyOn(Date, "now").mockImplementation(() => now);
-    const elapsed = spyOn(performance, "now").mockImplementation(() => monotonic);
-    const random = spyOn(Math, "random").mockReturnValue(0);
+    using _clock = spyOn(Date, "now").mockImplementation(() => now);
+    using _elapsed = spyOn(performance, "now").mockImplementation(() => monotonic);
+    using _random = spyOn(Math, "random").mockReturnValue(0);
     const transitions: object[] = [];
-    const h = connection({
+    await using h = connection({
       reconnect: true,
       quickForegroundRetry: true,
       logger: recordTransitions(transitions),
     });
     const dials = () =>
       transitions.filter((entry) => Reflect.get(entry, "event") === "CONNECT_REQUEST").length;
-    try {
-      await h.establish();
-      h.disconnect({ code: 1000 });
-      const wake = {};
-      h.client.ensureConnected({ reason: trigger, restartBackoff: true, wake });
-      h.disconnect({ code: 1013 });
-      await Bun.sleep(15);
-      expect(dials()).toBe(3);
-      h.disconnect({ code: 1013 });
-      const backoff = h.client.getConnectionState();
-      for (let burst = 0; burst < 5; burst++) {
-        now += 180;
-        monotonic += 180;
-        h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
-        h.client.ensureConnected({ reason: "focus", restartBackoff: true, wake });
-      }
-      expect(dials()).toBe(3);
-      expect(h.client.getConnectionState()).toEqual(backoff);
-      now += 1_100;
-      monotonic += 1_100;
-      h.client.ensureConnected({ reason: "focus", restartBackoff: true, wake });
-      expect(dials()).toBe(4);
-      h.disconnect({ code: 1013 });
-      await Bun.sleep(15);
-      expect(dials()).toBe(4);
-      const state = h.client.getConnectionState();
-      // The notification starts a new wake; focus preserves the first passive failure.
-      expect(state.status === "disconnected" && Date.parse(state.nextRetryAt!) - now).toBe(
-        trigger === "focus" ? 750 : 375,
-      );
-      // A wall-clock correction must leave the interrupt interval on the monotonic clock.
-      now -= 60_000;
-      monotonic += 1_100;
+    await h.establish();
+    h.disconnect({ code: 1000 });
+    const wake = {};
+    h.client.ensureConnected({ reason: trigger, restartBackoff: true, wake });
+    h.disconnect({ code: 1013 });
+    await Bun.sleep(15);
+    expect(dials()).toBe(3);
+    h.disconnect({ code: 1013 });
+    const backoff = h.client.getConnectionState();
+    for (let burst = 0; burst < 5; burst++) {
+      now += 180;
+      monotonic += 180;
       h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
-      h.open();
-      expect(dials()).toBe(5);
-      expect(h.client.isConnected).toBe(true);
-    } finally {
-      await h.client.close();
-      clock.mockRestore();
-      elapsed.mockRestore();
-      random.mockRestore();
+      h.client.ensureConnected({ reason: "focus", restartBackoff: true, wake });
     }
+    expect(dials()).toBe(3);
+    expect(h.client.getConnectionState()).toEqual(backoff);
+    now += 1_100;
+    monotonic += 1_100;
+    h.client.ensureConnected({ reason: "focus", restartBackoff: true, wake });
+    expect(dials()).toBe(4);
+    h.disconnect({ code: 1013 });
+    await Bun.sleep(15);
+    expect(dials()).toBe(4);
+    const state = h.client.getConnectionState();
+    // The notification starts a new wake; focus preserves the first passive failure.
+    expect(state.status === "disconnected" && Date.parse(state.nextRetryAt!) - now).toBe(
+      trigger === "focus" ? 750 : 375,
+    );
+    // A wall-clock correction must leave the interrupt interval on the monotonic clock.
+    now -= 60_000;
+    monotonic += 1_100;
+    h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
+    h.open();
+    expect(dials()).toBe(5);
+    expect(h.client.isConnected).toBe(true);
   },
 );
 
@@ -788,43 +757,36 @@ test.each(["cooldown", "earlier dial"])(
 test("mobile prolonged-offline backoff uses monotonic age across a wall-clock rollback", async () => {
   let wallMs = 5_000_000;
   let monotonicMs = 0;
-  const wall = spyOn(Date, "now").mockImplementation(() => wallMs);
-  const monotonic = spyOn(performance, "now").mockImplementation(() => monotonicMs);
-  const random = spyOn(Math, "random").mockReturnValue(0.5);
-  const h = connection({
+  using _wall = spyOn(Date, "now").mockImplementation(() => wallMs);
+  using _monotonic = spyOn(performance, "now").mockImplementation(() => monotonicMs);
+  using _random = spyOn(Math, "random").mockReturnValue(0.5);
+  await using h = connection({
     reconnect: true,
     reconnectPolicy: {
       maxDelayMs: 30_000,
       prolongedOffline: { afterMs: 120_000, maxDelayMs: 300_000 },
     },
   });
-  try {
-    await h.establish();
-    h.disconnect({ code: 1000 });
-    const wake = {};
-    for (let attempt = 0; attempt < 10; attempt++) {
-      monotonicMs += 25_000;
-      wallMs += 25_000;
-      h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
-      h.disconnect({ code: 1013 });
-    }
-    const delay = () => {
-      const state = h.client.getConnectionState();
-      expect(state.status).toBe("disconnected");
-      return state.status === "disconnected" ? Date.parse(state.nextRetryAt!) - wallMs : 0;
-    };
-    expect(delay()).toBe(225_000);
+  await h.establish();
+  h.disconnect({ code: 1000 });
+  const wake = {};
+  for (let attempt = 0; attempt < 10; attempt++) {
     monotonicMs += 25_000;
-    wallMs -= 3_600_000;
+    wallMs += 25_000;
     h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
     h.disconnect({ code: 1013 });
-    expect(delay()).toBe(225_000);
-  } finally {
-    await h.client.close();
-    wall.mockRestore();
-    monotonic.mockRestore();
-    random.mockRestore();
   }
+  const delay = () => {
+    const state = h.client.getConnectionState();
+    expect(state.status).toBe("disconnected");
+    return state.status === "disconnected" ? Date.parse(state.nextRetryAt!) - wallMs : 0;
+  };
+  expect(delay()).toBe(225_000);
+  monotonicMs += 25_000;
+  wallMs -= 3_600_000;
+  h.client.ensureConnected({ reason: "host_open", restartBackoff: true, wake });
+  h.disconnect({ code: 1013 });
+  expect(delay()).toBe(225_000);
 });
 
 test("a quick retry that admits and closes cannot rearm the same wake after one second", async () => {

@@ -34,40 +34,30 @@ test("the plugin imports only types, relative files and the runtime's builtins, 
 });
 
 test("Trustme's plugin adds the trustme Agent as the default, and a new session answers with its instructions", async () => {
-  const model = startFakeModel({ turns: [{ text: "Here is a short answer." }] });
-  try {
-    const service = await startOpenCode({ config: model.config, plugins: [plugin] });
-    try {
-      const location = { directory: service.directory };
-      await service.client.session.create({ location });
-      await awaitActivePlugins(service, "trustme");
-      const agents = await service.client.agent.list({ location });
-      expect(agents.data).toContainEqual(
-        expect.objectContaining({
-          id: TRUSTME_AGENT.id,
-          name: TRUSTME_AGENT.name,
-          mode: "primary",
-          instructions: TRUSTME_AGENT.instructions,
-        }),
-      );
-      // No agent named: the session runs the default, which the plugin made Trustme.
-      const session = await service.client.session.create({ location });
-      await service.client.session.prompt({ sessionID: session.id, text: "What can you do?" });
-      await service.client.experimental.session.wait({ sessionID: session.id });
-      const context = await service.client.session.context({ sessionID: session.id });
-      expect(JSON.stringify(context.find((message) => message.type === "assistant"))).toContain(
-        "Here is a short answer.",
-      );
-      const primary = model.requests.find((request) => request.kind === "primary");
-      expect(JSON.stringify(primary?.body)).toContain(
-        "You are Trustme, an assistant for a household.",
-      );
-    } finally {
-      await service.stop();
-    }
-  } finally {
-    await model.stop();
-  }
+  await using model = startFakeModel({ turns: [{ text: "Here is a short answer." }] });
+  await using service = await startOpenCode({ config: model.config, plugins: [plugin] });
+  const location = { directory: service.directory };
+  await service.client.session.create({ location });
+  await awaitActivePlugins(service, "trustme");
+  const agents = await service.client.agent.list({ location });
+  expect(agents.data).toContainEqual(
+    expect.objectContaining({
+      id: TRUSTME_AGENT.id,
+      name: TRUSTME_AGENT.name,
+      mode: "primary",
+      instructions: TRUSTME_AGENT.instructions,
+    }),
+  );
+  // No agent named: the session runs the default, which the plugin made Trustme.
+  const session = await service.client.session.create({ location });
+  await service.client.session.prompt({ sessionID: session.id, text: "What can you do?" });
+  await service.client.experimental.session.wait({ sessionID: session.id });
+  const context = await service.client.session.context({ sessionID: session.id });
+  expect(JSON.stringify(context.find((message) => message.type === "assistant"))).toContain(
+    "Here is a short answer.",
+  );
+  const primary = model.requests.find((request) => request.kind === "primary");
+  expect(JSON.stringify(primary?.body)).toContain("You are Trustme, an assistant for a household.");
 }, 90_000);
 
 test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, Gemini Helium and Gemini 4 Hydrogen, however many models OpenCode's catalog has for it", async () => {
@@ -79,46 +69,40 @@ test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, Gemin
       google: { ...GEMINI_AI_PROVIDER, settings: { apiKey: "fake-gemini-key-for-tests" } },
     },
   };
-  const service = await startOpenCode({ config, plugins: [plugin] });
-  try {
-    const location = { directory: service.directory };
-    await service.client.session.create({ location });
-    await awaitActivePlugins(service, "trustme");
-    const providers = await service.client.provider.list({ location });
-    expect(
-      providers.data
-        .filter((provider) => provider.id === "google")
-        .map((provider) => provider.name),
-    ).toEqual(["Gemini AI"]);
-    const models = await service.client.model.list({ location });
-    expect(
-      models.data
-        .filter((model) => model.providerID === "google")
-        .map((model) => model.id)
-        .toSorted(),
-    ).toEqual(["gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"]);
-    const neon = models.data.find((model) => model.id === "gemini-4-neon");
-    const helium = models.data.find((model) => model.id === "gemini-helium");
-    expect(neon?.name).toBe("Gemini 4 Neon");
-    expect(models.data.find((model) => model.id === "gemini-4-hydrogen")?.name).toBe(
-      "Gemini 4 Hydrogen",
-    );
-    // OpenCode's own entry: Neon's package, at Helium's price, on the provider's key.
-    expect(helium).toMatchObject({
-      name: "Gemini Helium",
-      package: neon?.package,
-      limit: neon?.limit,
-      cost: [{ input: 1.5, output: 7.5, cache: { read: 0.075, write: 0 } }],
-    });
-    expect(helium?.variants.map((variant) => variant.id)).toEqual([
-      "minimal",
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-    ]);
-    expect(helium?.settings).toEqual(neon?.settings);
-  } finally {
-    await service.stop();
-  }
+  await using service = await startOpenCode({ config, plugins: [plugin] });
+  const location = { directory: service.directory };
+  await service.client.session.create({ location });
+  await awaitActivePlugins(service, "trustme");
+  const providers = await service.client.provider.list({ location });
+  expect(
+    providers.data.filter((provider) => provider.id === "google").map((provider) => provider.name),
+  ).toEqual(["Gemini AI"]);
+  const models = await service.client.model.list({ location });
+  expect(
+    models.data
+      .filter((model) => model.providerID === "google")
+      .map((model) => model.id)
+      .toSorted(),
+  ).toEqual(["gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"]);
+  const neon = models.data.find((model) => model.id === "gemini-4-neon");
+  const helium = models.data.find((model) => model.id === "gemini-helium");
+  expect(neon?.name).toBe("Gemini 4 Neon");
+  expect(models.data.find((model) => model.id === "gemini-4-hydrogen")?.name).toBe(
+    "Gemini 4 Hydrogen",
+  );
+  // OpenCode's own entry: Neon's package, at Helium's price, on the provider's key.
+  expect(helium).toMatchObject({
+    name: "Gemini Helium",
+    package: neon?.package,
+    limit: neon?.limit,
+    cost: [{ input: 1.5, output: 7.5, cache: { read: 0.075, write: 0 } }],
+  });
+  expect(helium?.variants.map((variant) => variant.id)).toEqual([
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+  ]);
+  expect(helium?.settings).toEqual(neon?.settings);
 }, 90_000);

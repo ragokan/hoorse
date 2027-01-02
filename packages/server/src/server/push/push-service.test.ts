@@ -1,14 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLogger } from "../logger.js";
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test, onTestFinished } from "bun:test";
 
 import { createPushNotifications } from "./index.js";
 import { PushService } from "./push-service.js";
 import { createRootLogger } from "../logger.js";
 import { DaemonProblemStore } from "../problem-log/store.js";
 import { removeAfter } from "../../../../../test-utils/remove-after.js";
+import { closing } from "../../../../../test-utils/closing.js";
 
 interface ExpoMessage {
   to: string;
@@ -55,12 +56,6 @@ const THROTTLED_TICKET: Ticket = {
 };
 
 const PAYLOAD = { title: "Agent finished", body: "Done" };
-
-const stops: Array<() => void> = [];
-
-afterEach(() => {
-  for (const stop of stops.splice(0)) stop();
-});
 
 function tokenFor(project: string, n: number): string {
   return `ExponentPushToken[${project}-${n}]`;
@@ -120,7 +115,7 @@ function startFakeExpo(reply: (messages: ExpoMessage[]) => ExpoReply): FakeExpo 
       return Response.json(result.body, { status: result.status });
     },
   });
-  stops.push(() => void server.stop(true));
+  onTestFinished(() => void server.stop(true));
   return {
     baseUrl: `http://127.0.0.1:${server.port}`,
     requests,
@@ -151,7 +146,8 @@ describe("PushService", () => {
     "%s errors never disclose push tokens in logs or persisted problems",
     async (kind) => {
       const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-private-log-"));
-      const problems = new DaemonProblemStore({ hoorseHome: home });
+      using _removal = removeAfter(home);
+      await using problems = closing(new DaemonProblemStore({ hoorseHome: home }));
       const lines: string[] = [];
       const logger = createRootLogger(undefined, {
         destination: {
@@ -187,27 +183,22 @@ describe("PushService", () => {
       const service = new PushService(logger, (value) => revoked.push(value), {
         baseUrl: expo.baseUrl,
       });
-      try {
-        await service.sendPush([token], PAYLOAD);
-        expect(tokensOf(expo.requests[0].messages)).toEqual([token]);
-        expect(lines).toHaveLength(1);
-        expect(lines[0]).toContain("fixture rejection");
-        const view = problems.list();
-        expect(view.daemon.entries).toHaveLength(1);
-        problems.close();
-        for (const output of [
-          lines.join(""),
-          JSON.stringify(view),
-          readFileSync(path.join(home, "problem-log.json"), "utf8"),
-        ]) {
-          expect(output).not.toContain(token);
-          expect(output).not.toContain(otherToken);
-        }
-        expect(revoked).toEqual(kind === "ticket" ? [token] : []);
-      } finally {
-        problems.close();
-        rmSync(home, { recursive: true, force: true });
+      await service.sendPush([token], PAYLOAD);
+      expect(tokensOf(expo.requests[0].messages)).toEqual([token]);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("fixture rejection");
+      const view = problems.list();
+      expect(view.daemon.entries).toHaveLength(1);
+      problems.close();
+      for (const output of [
+        lines.join(""),
+        JSON.stringify(view),
+        readFileSync(path.join(home, "problem-log.json"), "utf8"),
+      ]) {
+        expect(output).not.toContain(token);
+        expect(output).not.toContain(otherToken);
       }
+      expect(revoked).toEqual(kind === "ticket" ? [token] : []);
     },
   );
 
@@ -311,7 +302,7 @@ describe("push notifications through Expo", () => {
         return Response.json({ data: [OK_TICKET] });
       },
     });
-    stops.push(() => {
+    onTestFinished(() => {
       blocked.resolve(new Response(null, { status: 503 }));
       void server.stop(true);
     });

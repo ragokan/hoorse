@@ -19,7 +19,7 @@ import { createTestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 
 import { waitFor } from "../../../../test-utils/bun.js";
 import { removeAfter } from "../../../../test-utils/remove-after.js";
-import { closing } from "../../../../test-utils/closing.js";
+import { closing, stopping } from "../../../../test-utils/closing.js";
 import { resolveDaemonVersion } from "./daemon-version.js";
 
 test("loopback origins stay forbidden without becoming retained warnings", async () => {
@@ -249,29 +249,25 @@ describe("hoorse daemon bootstrap", () => {
       const home = await mkdtemp(path.join(os.tmpdir(), "hoorse-fresh-home-"));
       const hoorseHome = path.join(home, ".hoorse");
       await mkdir(hoorseHome, { recursive: true });
-      const daemon = await startDaemonFromHome(hoorseHome);
-      try {
-        await expect(
-          probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, {
-            origin: HOSTED_WEB_ORIGIN,
-          }),
-        ).resolves.toEqual({ status: "rejected", statusCode: 403 });
+      using _removal = removeAfter(home);
+      await using daemon = stopping(await startDaemonFromHome(hoorseHome));
+      await expect(
+        probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, {
+          origin: HOSTED_WEB_ORIGIN,
+        }),
+      ).resolves.toEqual({ status: "rejected", statusCode: 403 });
 
-        const refused = await preflight(daemon.port, HOSTED_WEB_ORIGIN);
-        expect(refused.headers.get("access-control-allow-origin")).toBeNull();
-        expect(refused.headers.get("access-control-allow-credentials")).toBeNull();
+      const refused = await preflight(daemon.port, HOSTED_WEB_ORIGIN);
+      expect(refused.headers.get("access-control-allow-origin")).toBeNull();
+      expect(refused.headers.get("access-control-allow-credentials")).toBeNull();
 
-        // The old desktop scheme is not built in either: the native app sends no Origin.
-        expect(
-          (await preflight(daemon.port, "hoorse://app")).headers.get("access-control-allow-origin"),
-        ).toBeNull();
-        await expect(
-          probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, { origin: "hoorse://app" }),
-        ).resolves.toEqual({ status: "rejected", statusCode: 403 });
-      } finally {
-        await daemon.stop();
-        await rm(home, { recursive: true, force: true });
-      }
+      // The old desktop scheme is not built in either: the native app sends no Origin.
+      expect(
+        (await preflight(daemon.port, "hoorse://app")).headers.get("access-control-allow-origin"),
+      ).toBeNull();
+      await expect(
+        probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, { origin: "hoorse://app" }),
+      ).resolves.toEqual({ status: "rejected", statusCode: 403 });
     });
 
     test("an origin written to daemon.cors.allowedOrigins is admitted and the hosted one still is not", async () => {
@@ -284,29 +280,25 @@ describe("hoorse daemon bootstrap", () => {
         `${JSON.stringify({ version: 1, daemon: { cors: { allowedOrigins: [configured] } } }, null, 2)}\n`,
         "utf-8",
       );
-      const daemon = await startDaemonFromHome(hoorseHome);
-      try {
-        await expect(
-          probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, { origin: configured }),
-        ).resolves.toEqual({ status: "connected" });
-        expect(
-          (await preflight(daemon.port, configured)).headers.get("access-control-allow-origin"),
-        ).toBe(configured);
+      using _removal = removeAfter(home);
+      await using daemon = stopping(await startDaemonFromHome(hoorseHome));
+      await expect(
+        probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, { origin: configured }),
+      ).resolves.toEqual({ status: "connected" });
+      expect(
+        (await preflight(daemon.port, configured)).headers.get("access-control-allow-origin"),
+      ).toBe(configured);
 
-        await expect(
-          probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, {
-            origin: HOSTED_WEB_ORIGIN,
-          }),
-        ).resolves.toEqual({ status: "rejected", statusCode: 403 });
-        expect(
-          (await preflight(daemon.port, HOSTED_WEB_ORIGIN)).headers.get(
-            "access-control-allow-origin",
-          ),
-        ).toBeNull();
-      } finally {
-        await daemon.stop();
-        await rm(home, { recursive: true, force: true });
-      }
+      await expect(
+        probeWebSocketConnection(`ws://127.0.0.1:${daemon.port}/ws`, {
+          origin: HOSTED_WEB_ORIGIN,
+        }),
+      ).resolves.toEqual({ status: "rejected", statusCode: 403 });
+      expect(
+        (await preflight(daemon.port, HOSTED_WEB_ORIGIN)).headers.get(
+          "access-control-allow-origin",
+        ),
+      ).toBeNull();
     });
 
     // Hoorse Beta copies its config.json from production's (UPDATE.md "Beta on studio"), and
@@ -355,38 +347,36 @@ describe("hoorse daemon bootstrap", () => {
       });
       const config = loadConfig(betaHome, { env });
       const state = path.join(root, "state");
-      const daemon = await createHoorseDaemon(config, createLogger({ level: "silent" }), {
-        identity: { name: "hoorse-beta", channel: "beta" },
-        // External native discovery reads only this empty state root, never a real registration.
-        opencodeDiscovery: {
-          environment: {
-            HOME: root,
-            XDG_STATE_HOME: state,
-            XDG_CONFIG_HOME: path.join(root, "config"),
-            XDG_DATA_HOME: path.join(root, "data"),
-            XDG_CACHE_HOME: path.join(root, "cache"),
+      await using daemon = stopping(
+        await createHoorseDaemon(config, createLogger({ level: "silent" }), {
+          identity: { name: "hoorse-beta", channel: "beta" },
+          // External native discovery reads only this empty state root, never a real registration.
+          opencodeDiscovery: {
+            environment: {
+              HOME: root,
+              XDG_STATE_HOME: state,
+              XDG_CONFIG_HOME: path.join(root, "config"),
+              XDG_DATA_HOME: path.join(root, "data"),
+              XDG_CACHE_HOME: path.join(root, "cache"),
+            },
           },
-        },
+        }),
+      );
+      await daemon.start();
+      const target = daemon.getListenTarget();
+      if (target?.type !== "tcp") throw new Error("Expected a TCP listener");
+      expect(target.host).toBe("127.0.0.1");
+      expect(config.auth?.password).toBeUndefined();
+      expect(config.allowNetworkWithoutPassword).toBe(false);
+      expect(config.encryptedHostnames ?? []).toEqual([]);
+      expect(config.corsAllowedOrigins).toEqual([]);
+      // The beta app connects with no password and no Origin; a page at production's origin is refused.
+      await expect(probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`)).resolves.toEqual({
+        status: "connected",
       });
-      try {
-        await daemon.start();
-        const target = daemon.getListenTarget();
-        if (target?.type !== "tcp") throw new Error("Expected a TCP listener");
-        expect(target.host).toBe("127.0.0.1");
-        expect(config.auth?.password).toBeUndefined();
-        expect(config.allowNetworkWithoutPassword).toBe(false);
-        expect(config.encryptedHostnames ?? []).toEqual([]);
-        expect(config.corsAllowedOrigins).toEqual([]);
-        // The beta app connects with no password and no Origin; a page at production's origin is refused.
-        await expect(probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`)).resolves.toEqual(
-          { status: "connected" },
-        );
-        await expect(
-          probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`, { origin: configured }),
-        ).resolves.toEqual({ status: "rejected", statusCode: 403 });
-      } finally {
-        await daemon.stop();
-      }
+      await expect(
+        probeWebSocketConnection(`ws://127.0.0.1:${target.port}/ws`, { origin: configured }),
+      ).resolves.toEqual({ status: "rejected", statusCode: 403 });
     });
   });
 

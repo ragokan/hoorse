@@ -61,12 +61,9 @@ function plainClient(daemon: TestHoorseDaemon): DaemonClient {
 }
 
 async function withClient<T>(client: DaemonClient, run: (client: DaemonClient) => Promise<T>) {
-  try {
-    await client.connect();
-    return await run(client);
-  } finally {
-    await client.close();
-  }
+  await using _closing = closing(client);
+  await client.connect();
+  return await run(client);
 }
 
 /** Resolves with the first close or error of a plain WebSocket, or "open". */

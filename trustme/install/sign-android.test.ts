@@ -1,19 +1,14 @@
 // sign-android.sh with stand-ins for zipalign and apksigner: an APK signed by any other key is not handed out.
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "./lib";
 
 const KEY = "ab".repeat(32);
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function sign(printed: string, expected: string[]) {
   const root = mkdtempSync(join(tmpdir(), "trustme-sign-"));
-  roots.push(root);
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const put = (name: string, text: string) => {
     writeFileSync(join(root, name), text, { mode: 0o755 });
     return join(root, name);

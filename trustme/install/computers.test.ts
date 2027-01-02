@@ -1,20 +1,15 @@
 // The computers' status command (docs/trustme.md#agent-computers): what is on, what runs and what it holds. smolvm is
 // a small fake that lists two machines.
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { computersStatus, pullComputerImage } from "./computers";
 import { fakeSmolvm } from "./test/fakes/smolvm";
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function host() {
   const root = mkdtempSync(join(tmpdir(), "trustme-computers-"));
-  roots.push(root);
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const smolvm = join(root, "fake-smolvm");
   // The running machine's process is this test, so its memory can be read.
   const machines = [

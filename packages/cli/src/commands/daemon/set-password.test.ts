@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,14 +6,9 @@ import { Command } from "commander";
 import { isBearerTokenValidAsync } from "@hoorse/server/auth";
 import { runSetPasswordCommand, setDaemonPasswordInConfig } from "./set-password.ts";
 
-const homes: string[] = [];
-afterEach(async () => {
-  await Promise.all(homes.splice(0).map((home) => rm(home, { recursive: true, force: true })));
-});
-
 async function tempHome(prefix: string): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), prefix));
-  homes.push(home);
+  onTestFinished(() => rm(home, { recursive: true, force: true }));
   return home;
 }
 

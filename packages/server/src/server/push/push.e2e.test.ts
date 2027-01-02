@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test, onTestFinished } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { OC_PLUGIN_ROOT } from "../../../../../test-utils/opencode-plugin.js";
 import { waitFor } from "../../../../../test-utils/bun.js";
 import { OpenCodeBridge } from "../../opencode/index.js";
 import { openCodeRpcMethods } from "@hoorse/protocol/opencode-rpc-methods";
-import { createPushNotifications, type PushNotifications, type PushPayload } from "./index.js";
+import { createPushNotifications, type PushPayload } from "./index.js";
 import { ClientHeartbeatMessageSchema } from "@hoorse/protocol/messages";
 import { readSessionAttention } from "@hoorse/protocol/session-notification";
 import { createTestHoorseDaemon } from "../test-utils/hoorse-daemon.js";
@@ -42,7 +42,6 @@ let service: OpenCodeService;
 let bridge: OpenCodeBridge;
 let serviceFile: string;
 const events: OpenCodeNativeEvent[] = [];
-const consumers: PushNotifications[] = [];
 
 beforeAll(async () => {
   service = await startOpenCode({
@@ -74,10 +73,6 @@ beforeAll(async () => {
     },
     { timeout: 10_000, interval: 50 },
   );
-});
-
-afterEach(async () => {
-  for (const consumer of consumers.splice(0)) await consumer.close();
 });
 
 afterAll(async () => {
@@ -277,7 +272,7 @@ function attention(
       deliveries.push(payload);
     },
   });
-  consumers.push(notifications);
+  onTestFinished(() => notifications.close());
   notifications.renew("ExponentPushToken[test-device]");
   return { notifications, deliveries };
 }
@@ -1107,7 +1102,7 @@ test("closing push aborts a stalled Expo request and skips queued deliveries", a
     expo: { baseUrl: `http://127.0.0.1:${expo.port}` },
   });
   notifications.renew("ExponentPushToken[shutdown-device]");
-  consumers.push(notifications);
+  onTestFinished(() => notifications.close());
   const stalled = await service.client.session.create({
     title: "Stalled request",
     location: { directory: service.directory },

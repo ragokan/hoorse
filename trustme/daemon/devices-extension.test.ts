@@ -44,60 +44,57 @@ async function signedInHousehold() {
     disconnect: (principalId) => disconnected.push(principalId),
   });
   const rpc = rpcOf<Output>(extension);
-  return { root, agent, extension, rpc, disconnected };
+  async function dispose() {
+    await extension.stop!();
+    await rm(root, { recursive: true, force: true });
+  }
+  return { root, agent, extension, rpc, disconnected, [Symbol.asyncDispose]: dispose };
 }
 
 test("a device token connects as its person on the device path only, until they sign it out", async () => {
-  const h = await signedInHousehold();
-  try {
-    // Robin's phone signed in through Access, which issues its device token (Devices.issue, as device-access.ts does).
-    const { token } = new Devices(h.root).issue("robin", {
-      name: "Robin's phone",
-      platform: "android",
-    });
+  await using h = await signedInHousehold();
+  // Robin's phone signed in through Access, which issues its device token (Devices.issue, as device-access.ts does).
+  const { token } = new Devices(h.root).issue("robin", {
+    name: "Robin's phone",
+    platform: "android",
+  });
 
-    // The device path admits the token and nothing else, on the tunnel host and on the tailnet address.
-    expect(h.extension.e2eePaths).toContain(DEVICE_WS_PATH);
-    for (const encryptedHost of [true, false])
-      expect(
-        await h.extension.identify!(new Request(HOST + DEVICE_WS_PATH), encryptedHost),
-      ).toEqual({
-        extensionOnly: true,
-      });
-    // The tunnel's own route still wants an Access identity.
-    expect(await h.extension.identify!(new Request(HOST + "/ws/e2ee"), true)).toBeInstanceOf(
-      Response,
-    );
-    const admitted = h.extension.admitPassword!(token);
-    expect(admitted?.principalId).toMatch(/^device:/);
-    expect(h.extension.admitPassword!("the daemon password")).toBeUndefined();
-
-    // The device acts as Robin: Robin's agents, and it knows itself among Robin's devices.
-    const device = admitted!.principalId;
-    expect([...h.extension.openCodeScope!(device)!.visibleFolders!()]).toEqual([h.agent("garden")]);
-    const listed = await h.rpc(device, "trustme.devices.list");
-    expect(listed.body.output!.devices).toEqual([
-      expect.objectContaining({ name: "Robin's phone", platform: "android", current: true }),
-    ]);
-    // Alex sees none of Robin's devices and can't sign them out.
-    expect((await h.rpc("owner", "trustme.devices.list")).body.output!.devices).toEqual([]);
-    const id = listed.body.output!.devices![0].id;
-    expect(await h.rpc("owner", "trustme.devices.revoke", { id })).toEqual({
-      status: 400,
-      body: { error: "No such device" },
+  // The device path admits the token and nothing else, on the tunnel host and on the tailnet address.
+  expect(h.extension.e2eePaths).toContain(DEVICE_WS_PATH);
+  for (const encryptedHost of [true, false])
+    expect(await h.extension.identify!(new Request(HOST + DEVICE_WS_PATH), encryptedHost)).toEqual({
+      extensionOnly: true,
     });
+  // The tunnel's own route still wants an Access identity.
+  expect(await h.extension.identify!(new Request(HOST + "/ws/e2ee"), true)).toBeInstanceOf(
+    Response,
+  );
+  const admitted = h.extension.admitPassword!(token);
+  expect(admitted?.principalId).toMatch(/^device:/);
+  expect(h.extension.admitPassword!("the daemon password")).toBeUndefined();
 
-    // Robin signs it out from the web: its token stops at once and its connections close.
-    expect((await h.rpc("robin", "trustme.devices.revoke", { id })).body.output).toEqual({
-      ok: true,
-    });
-    expect(h.extension.admitPassword!(token)).toBeUndefined();
-    expect((await h.rpc(device, "trustme.agents.list")).status).toBe(403);
-    expect(h.extension.openCodeScope!(device)!.visibleFolders!().size).toBe(0);
-    await Bun.sleep(300);
-    expect(h.disconnected).toEqual([device]);
-  } finally {
-    await h.extension.stop!();
-    await rm(h.root, { recursive: true, force: true });
-  }
+  // The device acts as Robin: Robin's agents, and it knows itself among Robin's devices.
+  const device = admitted!.principalId;
+  expect([...h.extension.openCodeScope!(device)!.visibleFolders!()]).toEqual([h.agent("garden")]);
+  const listed = await h.rpc(device, "trustme.devices.list");
+  expect(listed.body.output!.devices).toEqual([
+    expect.objectContaining({ name: "Robin's phone", platform: "android", current: true }),
+  ]);
+  // Alex sees none of Robin's devices and can't sign them out.
+  expect((await h.rpc("owner", "trustme.devices.list")).body.output!.devices).toEqual([]);
+  const id = listed.body.output!.devices![0].id;
+  expect(await h.rpc("owner", "trustme.devices.revoke", { id })).toEqual({
+    status: 400,
+    body: { error: "No such device" },
+  });
+
+  // Robin signs it out from the web: its token stops at once and its connections close.
+  expect((await h.rpc("robin", "trustme.devices.revoke", { id })).body.output).toEqual({
+    ok: true,
+  });
+  expect(h.extension.admitPassword!(token)).toBeUndefined();
+  expect((await h.rpc(device, "trustme.agents.list")).status).toBe(403);
+  expect(h.extension.openCodeScope!(device)!.visibleFolders!().size).toBe(0);
+  await Bun.sleep(300);
+  expect(h.disconnected).toEqual([device]);
 });

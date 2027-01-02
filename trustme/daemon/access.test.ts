@@ -38,66 +38,59 @@ async function fixture() {
     advance: (ms: number) => {
       now += ms;
     },
+    [Symbol.asyncDispose]: () => rm(dir, { recursive: true, force: true }),
   };
 }
 
 test("a signed-in email or a service token names its person; anything else is refused", async () => {
-  const f = await fixture();
-  try {
-    const at = 1_000_000;
-    const verify = (token: string | null) => verifyAccess(token, f.people, f.certs, at);
-    expect(await verify(await f.sign({ ...f.base, email: "alex@example.test" }))).toMatchObject({
-      person: { id: "alex" },
-    });
-    expect(await verify(await f.sign({ ...f.base, email: "SAM@example.test" }))).toMatchObject({
-      person: { id: "sam" },
-    });
-    expect(
-      await verify(await f.sign({ ...f.base, common_name: "token-robin.access" })),
-    ).toMatchObject({ person: { id: "robin" } });
-    expect(await verify(await f.sign({ ...f.base, email: "stranger@example.test" }))).toEqual({
-      refused: "not a household member",
-    });
-    expect(
-      await verify(await f.sign({ ...f.base, aud: ["other"], email: "sam@example.test" })),
-    ).toEqual({ refused: "wrong Access audience" });
-    expect(
-      await verify(
-        await f.sign({
-          ...f.base,
-          iss: "https://other.cloudflareaccess.com",
-          email: "sam@example.test",
-        }),
-      ),
-    ).toEqual({ refused: "wrong Access issuer" });
-    expect(await verify(await f.sign({ ...f.base, exp: 900, email: "sam@example.test" }))).toEqual({
-      refused: "expired Access assertion",
-    });
-    expect(await verify(null)).toEqual({ refused: "no Access assertion" });
-    const good = await f.sign({ ...f.base, email: "sam@example.test" });
-    const [head, , signature] = good.split(".");
-    const forged = `${head}.${Buffer.from(JSON.stringify({ ...f.base, email: "alex@example.test" })).toString("base64url")}.${signature}`;
-    expect(await verify(forged)).toEqual({ refused: "bad Access signature" });
-  } finally {
-    await rm(f.dir, { recursive: true, force: true });
-  }
+  await using f = await fixture();
+  const at = 1_000_000;
+  const verify = (token: string | null) => verifyAccess(token, f.people, f.certs, at);
+  expect(await verify(await f.sign({ ...f.base, email: "alex@example.test" }))).toMatchObject({
+    person: { id: "alex" },
+  });
+  expect(await verify(await f.sign({ ...f.base, email: "SAM@example.test" }))).toMatchObject({
+    person: { id: "sam" },
+  });
+  expect(
+    await verify(await f.sign({ ...f.base, common_name: "token-robin.access" })),
+  ).toMatchObject({ person: { id: "robin" } });
+  expect(await verify(await f.sign({ ...f.base, email: "stranger@example.test" }))).toEqual({
+    refused: "not a household member",
+  });
+  expect(
+    await verify(await f.sign({ ...f.base, aud: ["other"], email: "sam@example.test" })),
+  ).toEqual({ refused: "wrong Access audience" });
+  expect(
+    await verify(
+      await f.sign({
+        ...f.base,
+        iss: "https://other.cloudflareaccess.com",
+        email: "sam@example.test",
+      }),
+    ),
+  ).toEqual({ refused: "wrong Access issuer" });
+  expect(await verify(await f.sign({ ...f.base, exp: 900, email: "sam@example.test" }))).toEqual({
+    refused: "expired Access assertion",
+  });
+  expect(await verify(null)).toEqual({ refused: "no Access assertion" });
+  const good = await f.sign({ ...f.base, email: "sam@example.test" });
+  const [head, , signature] = good.split(".");
+  const forged = `${head}.${Buffer.from(JSON.stringify({ ...f.base, email: "alex@example.test" })).toString("base64url")}.${signature}`;
+  expect(await verify(forged)).toEqual({ refused: "bad Access signature" });
 });
 
 test("an unknown signing key refetches the team's certs at most once a minute", async () => {
-  const f = await fixture();
-  try {
-    const token = await f.sign({ ...f.base, email: "sam@example.test" }, "k2");
-    expect(await verifyAccess(token, f.people, f.certs, 1_000_000)).toEqual({
-      refused: "unknown Access signing key",
-    });
-    expect(await verifyAccess(token, f.people, f.certs, 1_000_000)).toEqual({
-      refused: "unknown Access signing key",
-    });
-    expect(f.fetches()).toBe(1);
-    f.advance(61_000);
-    await verifyAccess(token, f.people, f.certs, 1_000_000);
-    expect(f.fetches()).toBe(2);
-  } finally {
-    await rm(f.dir, { recursive: true, force: true });
-  }
+  await using f = await fixture();
+  const token = await f.sign({ ...f.base, email: "sam@example.test" }, "k2");
+  expect(await verifyAccess(token, f.people, f.certs, 1_000_000)).toEqual({
+    refused: "unknown Access signing key",
+  });
+  expect(await verifyAccess(token, f.people, f.certs, 1_000_000)).toEqual({
+    refused: "unknown Access signing key",
+  });
+  expect(f.fetches()).toBe(1);
+  f.advance(61_000);
+  await verifyAccess(token, f.people, f.certs, 1_000_000);
+  expect(f.fetches()).toBe(2);
 });

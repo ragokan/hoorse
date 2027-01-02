@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -30,11 +30,6 @@ import { NOT_PUBLIC, privateAddress, type Resolve, urlRefusal } from "./network"
 import { agentFolderOf, patchPaths, staysInside } from "./policy";
 import { MANAGED, OUTSIDE_FOLDER, PICTURE_URL, refusal } from "./tools";
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 /** A resolver with fixed answers, so no test asks real DNS. */
 const fakeDns: Resolve = async (host) => {
   const answers: Record<string, string[]> = {
@@ -51,7 +46,7 @@ const fakeDns: Resolve = async (host) => {
 /** A Trustme root with two agent folders and a host secret beside them. */
 function layout() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "trustme-sandbox-")));
-  roots.push(root);
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const agents = join(root, "agents");
   for (const id of ["alpha", "beta"]) mkdirSync(join(agents, id), { recursive: true });
   writeFileSync(join(agents, "beta", "secret.txt"), "beta's\n");
@@ -332,7 +327,7 @@ async function hooksFor(
     { root, agentsDir: join(root, "agents"), settingsFile },
     { log: (message) => logged.push(message), resolveHost: fakeDns, watchMs },
   );
-  disposers.push(dispose);
+  onTestFinished(dispose);
   const shell = async (cwd: string) => {
     const invocation = {
       command: "ls",
@@ -359,11 +354,6 @@ async function hooksFor(
   };
   return { shell, tool, permission, tools, logged };
 }
-
-const disposers: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const dispose of disposers.splice(0)) await dispose();
-});
 
 const calls = (root: string) => readFileSync(join(root, "computers", "calls"), "utf8");
 const state = (root: string, id: string) =>

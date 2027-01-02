@@ -127,15 +127,11 @@ test("a picture swapped for a link after its path was checked is refused, not fo
     return real;
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- spyOn wants every overload of fs.realpath; the swap answers the string one the tool calls
-  const swap = spyOn(fs, "realpath").mockImplementation(swapAfter as typeof fs.realpath);
-  try {
-    await expect(show({ paths: ["images/daisy.png"] })).rejects.toThrow(
-      "images/daisy.png is outside this agent's folder.",
-    );
-    expect(swapped).toBe(true);
-  } finally {
-    swap.mockRestore();
-  }
+  using _swap = spyOn(fs, "realpath").mockImplementation(swapAfter as typeof fs.realpath);
+  await expect(show({ paths: ["images/daisy.png"] })).rejects.toThrow(
+    "images/daisy.png is outside this agent's folder.",
+  );
+  expect(swapped).toBe(true);
 });
 
 test("missing files, folders, non-pictures, subagents and bad input are refused", async () => {

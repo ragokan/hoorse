@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -10,6 +10,7 @@ import { createLogger, createRootLogger, resolveLogConfig } from "./logger.js";
 import { captureDiagnosticRecords, nativeDiagnostic } from "./diagnostic-records.js";
 import { DaemonProblemStore } from "./problem-log/store.js";
 import { removeAfter } from "../../../../test-utils/remove-after.js";
+import { closing } from "../../../../test-utils/closing.js";
 
 const repoRoot = path.resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const loggerModuleUrl = new URL("./logger.ts", import.meta.url).href;
@@ -69,37 +70,33 @@ describe("createRootLogger", () => {
     "retains warnings and errors independently of an %s console",
     async (level) => {
       const home = await mkdtemp(path.join(tmpdir(), "hoorse-logger-retention-"));
-      const problemLog = new DaemonProblemStore({ hoorseHome: home });
+      using _removal = removeAfter(home);
+      await using problemLog = closing(new DaemonProblemStore({ hoorseHome: home }));
       const lines: string[] = [];
-      try {
-        const logger = createRootLogger(
-          { log: { console: { level } } },
-          {
-            problemLog,
-            destination: {
-              write(line) {
-                lines.push(line);
-              },
+      const logger = createRootLogger(
+        { log: { console: { level } } },
+        {
+          problemLog,
+          destination: {
+            write(line) {
+              lines.push(line);
             },
           },
-        ).child({ module: "retention-regression" });
-        logger.info("not retained");
-        logger.warn("retained warning");
-        logger.error("retained error");
-        logger.fatal("retained fatal");
-        expect(lines.map((line) => JSON.parse(line).msg)).toEqual(
-          level === "error" ? ["retained error", "retained fatal"] : ["retained fatal"],
-        );
-        expect(
-          problemLog
-            .list()
-            .daemon.entries.map((entry) => entry.message)
-            .sort(),
-        ).toEqual(["retained error", "retained fatal", "retained warning"]);
-      } finally {
-        problemLog.close();
-        await rm(home, { recursive: true, force: true });
-      }
+        },
+      ).child({ module: "retention-regression" });
+      logger.info("not retained");
+      logger.warn("retained warning");
+      logger.error("retained error");
+      logger.fatal("retained fatal");
+      expect(lines.map((line) => JSON.parse(line).msg)).toEqual(
+        level === "error" ? ["retained error", "retained fatal"] : ["retained fatal"],
+      );
+      expect(
+        problemLog
+          .list()
+          .daemon.entries.map((entry) => entry.message)
+          .sort(),
+      ).toEqual(["retained error", "retained fatal", "retained warning"]);
     },
   );
 

@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { expect, spyOn, test, onTestFinished } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,15 +21,10 @@ test("the CLI exposes machine commands after the session command cut", () => {
   ).toContain("set-password");
 });
 
-const homes: string[] = [];
-afterEach(async () => {
-  for (const home of homes.splice(0)) await rm(home, { recursive: true, force: true });
-});
-
 /** An empty beta home and the beta CLI on it. */
 async function machine() {
   const betaHome = await mkdtemp(path.join(tmpdir(), "hoorse-beta-cli-"));
-  homes.push(betaHome);
+  onTestFinished(() => rm(betaHome, { recursive: true, force: true }));
   const run = (argv: string[]) =>
     createCli({ identity: BETA })
       .exitOverride()

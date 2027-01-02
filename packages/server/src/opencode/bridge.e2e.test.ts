@@ -1,7 +1,7 @@
 import { OC_PLUGIN_ROOT } from "../../../../test-utils/opencode-plugin";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isRecord } from "@hoorse/protocol/guards";
@@ -28,6 +28,7 @@ import { nativeFolderFind } from "../server/session/server-control/server-contro
 import { openSessionSocket } from "../server/test-utils/websocket-client.js";
 import { listFolderDirectory, nativeFolderList } from "../server/file-explorer/native-list.js";
 import { closing } from "../../../../test-utils/closing.js";
+import { removeAfter } from "../../../../test-utils/remove-after.js";
 
 let service: Awaited<ReturnType<typeof isolatedOpenCode>>;
 let bridge: OpenCodeBridge;
@@ -1313,21 +1314,24 @@ test("the composer's # search runs through the hashBridge for a reader, a write-
   // The harness gives the service this process's PATH: the fake gh leads it for the start only.
   const path = process.env.PATH;
   process.env.PATH = gh.env.PATH;
-  const scoped = await isolatedOpenCode({ plugins: [PLUGIN] }).finally(() => {
+  using _removal = removeAfter(root);
+  await using scoped = await isolatedOpenCode({ plugins: [PLUGIN] }).finally(() => {
     process.env.PATH = path;
   });
   const control = join(scoped.root, "data/opencode-improved/control");
   await mkdir(control, { recursive: true });
   const { openCodeRpcMethods } = await import("@hoorse/protocol/opencode-rpc-methods");
-  const hashBridge = new OpenCodeBridge({
-    serviceFile: scoped.serviceFile,
-    controlFolder: control,
-    // A method the allowlist admits and this plugin never registered, as an older plugin lacks work.search.
-    rpcMethods: {
-      ...openCodeRpcMethods,
-      "work.not_there": { permissions: ["session.read"], folder: "control", timeoutMs: 5_000 },
-    },
-  });
+  await using hashBridge = closing(
+    new OpenCodeBridge({
+      serviceFile: scoped.serviceFile,
+      controlFolder: control,
+      // A method the allowlist admits and this plugin never registered, as an older plugin lacks work.search.
+      rpcMethods: {
+        ...openCodeRpcMethods,
+        "work.not_there": { permissions: ["session.read"], folder: "control", timeoutMs: 5_000 },
+      },
+    }),
+  );
   const rpc = (permissions: readonly OpenCodePermission[], method: string, input: unknown) =>
     hashBridge.call(permissions, {
       type: "opencode.call.request",
@@ -1336,47 +1340,41 @@ test("the composer's # search runs through the hashBridge for a reader, a write-
       path: `/api/rpc/opencode-improved/${method}`,
       body: { input },
     });
-  try {
-    const folder = join(scoped.root, "acme");
-    await createFixtureRepo(folder, "api", { origin: "https://github.com/acme/api.git" });
-    const created = await hashBridge.call(OWNER, {
-      type: "opencode.call.request",
-      requestId: randomUUID(),
-      method: "POST",
-      path: "/api/session",
-      body: { location: { directory: folder } },
-    });
-    const sessionID = json<{ data: { id: string } }>(created).data.id;
-    const found = json<{ output: { gh: string; items: { number: number; url: string }[] } }>(
-      await rpc(["session.read"], "work.search", { sessionID, query: "67" }),
-    ).output;
-    expect(found.gh).toBe("ok");
-    expect(found.items.map((item) => item.number)).toEqual([672, 671]);
-    expect(found.items[0].url).toBe("https://github.com/acme/api/pull/672");
-    const resolved = json<{ output: { refs: Record<string, unknown[]> } }>(
-      await rpc(["session.read"], "work.resolve", { sessionID, numbers: [671, 5] }),
-    ).output;
-    expect(Object.keys(resolved.refs)).toEqual(["671"]);
-    expect(
-      (await rpc(["session.write"], "work.search", { sessionID, query: "" })).payload.error?.code,
-    ).toBe("permission_denied");
-    // The app tells an older plugin by this body (packages/app/src/core/api.ts, isUnsupportedMethod).
-    const missing = await rpc(["session.read"], "work.not_there", {});
-    expect(missing.payload).toMatchObject({
-      status: 400,
-      error: null,
-      body: {
-        data: {
-          type: "rpc.method_not_found",
-          message: "Unknown RPC method: opencode-improved.work.not_there",
-        },
+  const folder = join(scoped.root, "acme");
+  await createFixtureRepo(folder, "api", { origin: "https://github.com/acme/api.git" });
+  const created = await hashBridge.call(OWNER, {
+    type: "opencode.call.request",
+    requestId: randomUUID(),
+    method: "POST",
+    path: "/api/session",
+    body: { location: { directory: folder } },
+  });
+  const sessionID = json<{ data: { id: string } }>(created).data.id;
+  const found = json<{ output: { gh: string; items: { number: number; url: string }[] } }>(
+    await rpc(["session.read"], "work.search", { sessionID, query: "67" }),
+  ).output;
+  expect(found.gh).toBe("ok");
+  expect(found.items.map((item) => item.number)).toEqual([672, 671]);
+  expect(found.items[0].url).toBe("https://github.com/acme/api/pull/672");
+  const resolved = json<{ output: { refs: Record<string, unknown[]> } }>(
+    await rpc(["session.read"], "work.resolve", { sessionID, numbers: [671, 5] }),
+  ).output;
+  expect(Object.keys(resolved.refs)).toEqual(["671"]);
+  expect(
+    (await rpc(["session.write"], "work.search", { sessionID, query: "" })).payload.error?.code,
+  ).toBe("permission_denied");
+  // The app tells an older plugin by this body (packages/app/src/core/api.ts, isUnsupportedMethod).
+  const missing = await rpc(["session.read"], "work.not_there", {});
+  expect(missing.payload).toMatchObject({
+    status: 400,
+    error: null,
+    body: {
+      data: {
+        type: "rpc.method_not_found",
+        message: "Unknown RPC method: opencode-improved.work.not_there",
       },
-    });
-  } finally {
-    await hashBridge.close();
-    await scoped.close();
-    await rm(root, { recursive: true, force: true });
-  }
+    },
+  });
 }, 60_000);
 
 test("OpenCode 2.4.4 input to an archived session is refused before OpenCode admits it", async () => {

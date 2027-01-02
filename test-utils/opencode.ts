@@ -3,6 +3,7 @@ import {
   startOpenCode as startService,
   type OpenCodeOptions,
 } from "hoorse-oc-plugin/test-utils/opencode";
+import { stopping } from "./closing.js";
 import { installTestOpenCode } from "./opencode-binary.js";
 
 export type {
@@ -40,10 +41,13 @@ export function openCodeClient(baseUrl: string, headers: Record<string, string>)
   });
 }
 
-export function startOpenCode(options: OpenCodeOptions = {}) {
-  return startService({
-    ...options,
-    createClient: openCodeClient,
-    installBinary: installTestOpenCode,
-  });
+/** The harness's service, which `await using` stops. */
+export async function startOpenCode(options: OpenCodeOptions = {}) {
+  return stopping(
+    await startService({
+      ...options,
+      createClient: openCodeClient,
+      installBinary: installTestOpenCode,
+    }),
+  );
 }

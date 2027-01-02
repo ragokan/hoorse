@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,14 +7,9 @@ import { nobleE2eePrimitives } from "@hoorse/client/e2ee/noble";
 import { E2EE_KEY_FILENAME, E2eeKeyFileError, loadOrCreateE2eeKey } from "./e2ee-key.js";
 import { createPrivateFileExclusive } from "./private-files.js";
 
-const homes: string[] = [];
-afterEach(() => {
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
-});
-
 function freshHome(): string {
   const directory = mkdtempSync(path.join(tmpdir(), "hoorse-e2ee-key-"));
-  homes.push(directory);
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   return path.join(directory, ".hoorse");
 }
 

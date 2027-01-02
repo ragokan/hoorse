@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test, onTestFinished } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,16 +11,11 @@ import { openCodeProjects, type ProjectBackend, type ProjectIcon } from "./openc
 import { People } from "./people";
 import { rpc, startExtension } from "./test-support";
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
-
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 async function household(trash?: AgentTrashBackend) {
   const root = await mkdtemp(join(tmpdir(), "trustme-settings-"));
-  roots.push(root);
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "daemon"), { recursive: true });
   await writeFile(
     join(root, "daemon", "people.json"),

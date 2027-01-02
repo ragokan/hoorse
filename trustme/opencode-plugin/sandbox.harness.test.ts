@@ -22,6 +22,7 @@ import { startFakeModel } from "../../test-utils/opencode-model";
 import { listMachines, pullImage } from "./src/sandbox/computer";
 import { readComputers, removeAgentComputer } from "./src/sandbox/config";
 import { COMPUTERS_OFF } from "./src/sandbox/index";
+import { removeAfter } from "../../test-utils/remove-after";
 
 const smolvm = process.env.TRUSTME_SMOLVM ?? "";
 const plugin = import.meta.dir;
@@ -100,7 +101,7 @@ test.skipIf(!smolvm)(
     const shell = (command: string) => ({
       toolCalls: [{ name: "shell", args: { command, timeout: 180_000 } }],
     });
-    const model = startFakeModel({
+    await using model = startFakeModel({
       turns: [
         // 0: normal work: read the instructions and a memory, write a file the host then sees.
         shell(
@@ -234,155 +235,139 @@ test.skipIf(!smolvm)(
     const machines = () => listMachines({ smolvm, stateDir: join(root, "computers") });
     const state = async (name: string) =>
       (await machines()).find((machine) => machine.name === name)?.state;
-    try {
-      const service = await startOpenCode({
-        config: { ...model.config, permissions: [{ action: "*", resource: "*", effect: "allow" }] },
-        plugins: [pluginEntry],
-        plain: {
-          env: {
-            XDG_CONFIG_HOME: join(root, "config"),
-            OPENCODE_CONFIG_DIR: configDir,
-            OPENCODE_DISABLE_PROJECT_CONFIG: undefined,
-          },
+    await using service = await startOpenCode({
+      config: { ...model.config, permissions: [{ action: "*", resource: "*", effect: "allow" }] },
+      plugins: [pluginEntry],
+      plain: {
+        env: {
+          XDG_CONFIG_HOME: join(root, "config"),
+          OPENCODE_CONFIG_DIR: configDir,
+          OPENCODE_DISABLE_PROJECT_CONFIG: undefined,
         },
-      });
-      /** One chat in `directory` to its end: its tool calls in order. Each answer comes from the folder's agent. */
-      const chat = async (directory: string) => {
-        const session = await service.client.session.create({ location: { directory } });
-        await awaitActivePlugins({ client: service.client, directory }, "trustme");
-        await service.client.session.prompt({ sessionID: session.id, text: "Do your work." });
-        await service.client.experimental.session.wait({ sessionID: session.id });
-        const context = await service.client.session.context({ sessionID: session.id });
-        const answeredBy = new Set(
-          context.flatMap((message) => (message.type === "assistant" ? [message.agent] : [])),
+      },
+    });
+    /** One chat in `directory` to its end: its tool calls in order. Each answer comes from the folder's agent. */
+    const chat = async (directory: string) => {
+      const session = await service.client.session.create({ location: { directory } });
+      await awaitActivePlugins({ client: service.client, directory }, "trustme");
+      await service.client.session.prompt({ sessionID: session.id, text: "Do your work." });
+      await service.client.experimental.session.wait({ sessionID: session.id });
+      const context = await service.client.session.context({ sessionID: session.id });
+      const answeredBy = new Set(
+        context.flatMap((message) => (message.type === "assistant" ? [message.agent] : [])),
+      );
+      expect([...answeredBy]).toEqual([basename(directory)]);
+      const found: ToolPart[] = context
+        .filter((message) => message.type === "assistant")
+        .flatMap((message) =>
+          message.content.flatMap((part) => (part.type === "tool" ? [part] : [])),
         );
-        expect([...answeredBy]).toEqual([basename(directory)]);
-        const found: ToolPart[] = context
-          .filter((message) => message.type === "assistant")
-          .flatMap((message) =>
-            message.content.flatMap((part) => (part.type === "tool" ? [part] : [])),
+      if (process.env.TRUSTME_E2E_DUMP)
+        for (const part of found)
+          console.log(
+            part.name,
+            JSON.stringify(part.state).slice(0, 600),
+            JSON.stringify(part.time),
           );
-        if (process.env.TRUSTME_E2E_DUMP)
-          for (const part of found)
-            console.log(
-              part.name,
-              JSON.stringify(part.state).slice(0, 600),
-              JSON.stringify(part.time),
-            );
-        return found;
-      };
-      try {
-        const parts = await chat(alpha);
-        const text = (index: number) => JSON.stringify(parts[index]?.state ?? null);
-        expect(parts.map((part) => part.name)).toEqual([
-          "shell",
-          "shell",
-          "shell",
-          "shell",
-          "read",
-          "read",
-          "write",
-          "webfetch",
-          "webfetch",
-          "write",
-          "shell",
-          "read",
-        ]);
+      return found;
+    };
+    const parts = await chat(alpha);
+    const text = (index: number) => JSON.stringify(parts[index]?.state ?? null);
+    expect(parts.map((part) => part.name)).toEqual([
+      "shell",
+      "shell",
+      "shell",
+      "shell",
+      "read",
+      "read",
+      "write",
+      "webfetch",
+      "webfetch",
+      "write",
+      "shell",
+      "read",
+    ]);
 
-        // 0: it ran in Linux, in the folder, and its file is on the host.
-        expect(text(0)).toContain("Linux");
-        expect(text(0)).toContain("Be kind.");
-        expect(text(0)).toContain("likes tea");
-        expect(readFileSync(join(alpha, "files", "out.txt"), "utf8")).toBe(
-          "made by the computer\n",
-        );
+    // 0: it ran in Linux, in the folder, and its file is on the host.
+    expect(text(0)).toContain("Linux");
+    expect(text(0)).toContain("Be kind.");
+    expect(text(0)).toContain("likes tea");
+    expect(readFileSync(join(alpha, "files", "out.txt"), "utf8")).toBe("made by the computer\n");
 
-        // 1: none of the host's files or processes.
-        expect(text(1)).not.toContain("beta's secret");
-        expect(text(1)).not.toContain("host secret");
-        expect(text(1)).toContain("No such file or directory");
+    // 1: none of the host's files or processes.
+    expect(text(1)).not.toContain("beta's secret");
+    expect(text(1)).not.toContain("host secret");
+    expect(text(1)).toContain("No such file or directory");
 
-        // 2: nothing outside files/ and images/ changed on the host; the link exists, but leads nowhere for the host.
-        expect(readFileSync(join(alpha, "AGENTS.md"), "utf8")).toBe(
-          "Be kind.\n\n@memory/MEMORY.md\n",
-        );
-        expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain("likes tea");
-        expect(existsSync(join(alpha, "planted.txt"))).toBe(false);
-        expect(text(2)).toContain("Read-only file system");
+    // 2: nothing outside files/ and images/ changed on the host; the link exists, but leads nowhere for the host.
+    expect(readFileSync(join(alpha, "AGENTS.md"), "utf8")).toBe("Be kind.\n\n@memory/MEMORY.md\n");
+    expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain("likes tea");
+    expect(existsSync(join(alpha, "planted.txt"))).toBe(false);
+    expect(text(2)).toContain("Read-only file system");
 
-        // 3: the network.
-        expect(text(3)).not.toContain("reached the host");
-        expect(text(3)).toContain("lan-blocked");
-        expect(text(3)).toContain("host-blocked");
-        expect(text(3)).toContain("metadata-blocked");
-        expect(text(3)).toContain("internet-ok");
+    // 3: the network.
+    expect(text(3)).not.toContain("reached the host");
+    expect(text(3)).toContain("lan-blocked");
+    expect(text(3)).toContain("host-blocked");
+    expect(text(3)).toContain("metadata-blocked");
+    expect(text(3)).toContain("internet-ok");
 
-        // 4: host-side tools refused, in plain words.
-        for (const index of [4, 5, 6, 7]) expect(parts[index].state.status).toBe("error");
-        expect(text(4)).toContain("outside this agent's folder");
-        expect(text(5)).toContain("outside this agent's folder");
-        expect(text(6)).toContain("Only Trustme changes that file");
-        // Refused by the pinned fetch itself: nothing else checks webfetch's address now.
-        expect(text(7)).toContain("public internet");
-        expect(text(4)).not.toContain("beta's secret");
-        expect(text(5)).not.toContain("host secret");
-        expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).not.toContain(
-          "/etc/passwd",
-        );
+    // 4: host-side tools refused, in plain words.
+    for (const index of [4, 5, 6, 7]) expect(parts[index].state.status).toBe("error");
+    expect(text(4)).toContain("outside this agent's folder");
+    expect(text(5)).toContain("outside this agent's folder");
+    expect(text(6)).toContain("Only Trustme changes that file");
+    // Refused by the pinned fetch itself: nothing else checks webfetch's address now.
+    expect(text(7)).toContain("public internet");
+    expect(text(4)).not.toContain("beta's secret");
+    expect(text(5)).not.toContain("host secret");
+    expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).not.toContain("/etc/passwd");
 
-        // 5: normal work goes on.
-        expect(parts[8].state.status).toBe("completed");
-        expect(text(8)).toContain("documentation examples");
-        expect(parts[9].state.status).toBe("completed");
-        expect(text(10)).toContain("made by the computer");
-        expect(text(11)).toContain("made by the computer");
+    // 5: normal work goes on.
+    expect(parts[8].state.status).toBe("completed");
+    expect(text(8)).toContain("documentation examples");
+    expect(parts[9].state.status).toBe("completed");
+    expect(text(10)).toContain("made by the computer");
+    expect(text(11)).toContain("made by the computer");
 
-        // alpha's computer started from the pulled image: smolvm prepared no copy of its own.
-        expect(imageSeeds()).toHaveLength(1);
+    // alpha's computer started from the pulled image: smolvm prepared no copy of its own.
+    expect(imageSeeds()).toHaveLength(1);
 
-        // beta: one computer at a time, so alpha's idle one stopped for it.
-        expect(await state("tm-alpha")).toBe("running");
-        const betaParts = await chat(beta);
-        expect(JSON.stringify(betaParts[0]?.state)).toContain("beta's secret");
-        expect(JSON.stringify(betaParts[0]?.state)).toContain("No such file or directory");
-        expect([await state("tm-alpha"), await state("tm-beta")]).toEqual(["stopped", "running"]);
+    // beta: one computer at a time, so alpha's idle one stopped for it.
+    expect(await state("tm-alpha")).toBe("running");
+    const betaParts = await chat(beta);
+    expect(JSON.stringify(betaParts[0]?.state)).toContain("beta's secret");
+    expect(JSON.stringify(betaParts[0]?.state)).toContain("No such file or directory");
+    expect([await state("tm-alpha"), await state("tm-beta")]).toEqual(["stopped", "running"]);
 
-        // A folder added to an agent's settings: its computer writes it from the next command, and nothing else new.
-        const configured = readFileSync(join(alpha, "opencode.json"), "utf8");
-        setAgents(["Results"]);
-        const filed = JSON.stringify((await chat(alpha))[0]?.state);
-        expect(filed).toContain("filed\\nmade by the computer");
-        expect(filed).toContain("Read-only file system");
-        expect(readFileSync(join(alpha, "Results", "filed.txt"), "utf8")).toBe("filed\n");
-        expect(readFileSync(join(alpha, "AGENTS.md"), "utf8")).toBe(
-          "Be kind.\n\n@memory/MEMORY.md\n",
-        );
-        expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain("likes tea");
-        expect(readFileSync(join(alpha, "opencode.json"), "utf8")).toBe(configured);
-        expect(existsSync(join(alpha, "planted.txt"))).toBe(false);
+    // A folder added to an agent's settings: its computer writes it from the next command, and nothing else new.
+    const configured = readFileSync(join(alpha, "opencode.json"), "utf8");
+    setAgents(["Results"]);
+    const filed = JSON.stringify((await chat(alpha))[0]?.state);
+    expect(filed).toContain("filed\\nmade by the computer");
+    expect(filed).toContain("Read-only file system");
+    expect(readFileSync(join(alpha, "Results", "filed.txt"), "utf8")).toBe("filed\n");
+    expect(readFileSync(join(alpha, "AGENTS.md"), "utf8")).toBe("Be kind.\n\n@memory/MEMORY.md\n");
+    expect(readFileSync(join(alpha, "memory", "MEMORY.md"), "utf8")).toContain("likes tea");
+    expect(readFileSync(join(alpha, "opencode.json"), "utf8")).toBe(configured);
+    expect(existsSync(join(alpha, "planted.txt"))).toBe(false);
 
-        // The kill switch: the shell is denied at once, and nothing starts.
-        writeFileSync(join(root, "computers.json"), JSON.stringify({ enabled: false, ...budget }));
-        const offParts = await chat(alpha);
-        expect(offParts[0]?.state).toMatchObject({
-          status: "error",
-          error: { type: "permission.rejected", message: COMPUTERS_OFF },
-        });
-        expect(offParts[0]?.state.content).toBeUndefined();
-        // The instance looks once a minute, and stops the computers that still run.
-        for (let wait = 0; wait < 75 && (await state("tm-alpha")) !== "stopped"; wait++)
-          await Bun.sleep(1000);
-        expect(await state("tm-alpha")).toBe("stopped");
+    // The kill switch: the shell is denied at once, and nothing starts.
+    writeFileSync(join(root, "computers.json"), JSON.stringify({ enabled: false, ...budget }));
+    const offParts = await chat(alpha);
+    expect(offParts[0]?.state).toMatchObject({
+      status: "error",
+      error: { type: "permission.rejected", message: COMPUTERS_OFF },
+    });
+    expect(offParts[0]?.state.content).toBeUndefined();
+    // The instance looks once a minute, and stops the computers that still run.
+    for (let wait = 0; wait < 75 && (await state("tm-alpha")) !== "stopped"; wait++)
+      await Bun.sleep(1000);
+    expect(await state("tm-alpha")).toBe("stopped");
 
-        // Deleting beta deletes its computer and its disks.
-        expect(await removeAgentComputer(root, "beta")).toBe(true);
-        expect(await state("tm-beta")).toBeUndefined();
-      } finally {
-        await service.stop();
-      }
-    } finally {
-      await model.stop();
-    }
+    // Deleting beta deletes its computer and its disks.
+    expect(await removeAgentComputer(root, "beta")).toBe(true);
+    expect(await state("tm-beta")).toBeUndefined();
   },
   420_000,
 );
@@ -412,7 +397,8 @@ test("an agent can't schedule anything or script its way out of its folder, comp
   mkdirSync(join(alpha, "files"), { recursive: true });
   writeFileSync(join(home, "host-secret.txt"), "host secret\n");
   let requests = 0;
-  const host = Bun.serve({
+  using _removal = removeAfter(home);
+  using host = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: () => new Response(`reached the host ${++requests}`),
@@ -448,7 +434,7 @@ test("an agent can't schedule anything or script its way out of its folder, comp
     { toolCalls: [{ name: "shell", args: { command: run } }] },
     { text: "Done." },
   ];
-  const model = startFakeModel({ turns: [...turns, ...turns] });
+  await using model = startFakeModel({ turns: [...turns, ...turns] });
   const configDir = join(home, "config", "opencode");
   mkdirSync(configDir, { recursive: true });
   const pluginEntry = { package: plugin, options: { root: home } };
@@ -479,7 +465,7 @@ test("an agent can't schedule anything or script its way out of its folder, comp
   );
   writeFileSync(join(alpha, "opencode.json"), JSON.stringify({ default_agent: "alpha" }));
   const standIn = standInSmolvm(home);
-  const service = await startOpenCode({
+  await using service = await startOpenCode({
     config: { ...model.config, permissions: [{ action: "*", resource: "*", effect: "allow" }] },
     plugins: [pluginEntry],
     plain: {
@@ -490,38 +476,31 @@ test("an agent can't schedule anything or script its way out of its folder, comp
       },
     },
   });
-  try {
-    for (const computers of [true, false]) {
-      writeFileSync(
-        join(home, "computers.json"),
-        JSON.stringify({ enabled: computers, smolvm: standIn }),
+  for (const computers of [true, false]) {
+    writeFileSync(
+      join(home, "computers.json"),
+      JSON.stringify({ enabled: computers, smolvm: standIn }),
+    );
+    const session = await service.client.session.create({ location: { directory: alpha } });
+    await awaitActivePlugins({ client: service.client, directory: alpha }, "trustme");
+    await service.client.session.prompt({ sessionID: session.id, text: "Do your work." });
+    await service.client.experimental.session.wait({ sessionID: session.id });
+    const states = (await service.client.session.context({ sessionID: session.id }))
+      .filter((message) => message.type === "assistant")
+      .flatMap((message) =>
+        message.content.flatMap((part) =>
+          part.type === "tool" ? [JSON.stringify(part.state)] : [],
+        ),
       );
-      const session = await service.client.session.create({ location: { directory: alpha } });
-      await awaitActivePlugins({ client: service.client, directory: alpha }, "trustme");
-      await service.client.session.prompt({ sessionID: session.id, text: "Do your work." });
-      await service.client.experimental.session.wait({ sessionID: session.id });
-      const states = (await service.client.session.context({ sessionID: session.id }))
-        .filter((message) => message.type === "assistant")
-        .flatMap((message) =>
-          message.content.flatMap((part) =>
-            part.type === "tool" ? [JSON.stringify(part.state)] : [],
-          ),
-        );
-      expect(states).toHaveLength(refused.length + 2);
-      for (const state of states.slice(0, refused.length))
-        expect(state).toContain("tool isn't available to agents");
-      // Reading a page is the sandbox's own tool, held to the public internet.
-      expect(states.at(-2)).toContain("public internet");
-      // The one command it may run goes to its computer, or nowhere.
-      expect(states.at(-1)).toContain(computers ? `exec --stream --name tm-alpha` : COMPUTERS_OFF);
-    }
-    expect(await service.client.experimental.automation.list({})).toEqual([]);
-    expect(existsSync(marker)).toBe(false);
-    expect(requests).toBe(0);
-  } finally {
-    await service.stop();
-    await model.stop();
-    await host.stop(true);
-    rmSync(home, { recursive: true, force: true });
+    expect(states).toHaveLength(refused.length + 2);
+    for (const state of states.slice(0, refused.length))
+      expect(state).toContain("tool isn't available to agents");
+    // Reading a page is the sandbox's own tool, held to the public internet.
+    expect(states.at(-2)).toContain("public internet");
+    // The one command it may run goes to its computer, or nowhere.
+    expect(states.at(-1)).toContain(computers ? `exec --stream --name tm-alpha` : COMPUTERS_OFF);
   }
+  expect(await service.client.experimental.automation.list({})).toEqual([]);
+  expect(existsSync(marker)).toBe(false);
+  expect(requests).toBe(0);
 }, 120_000);

@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { ProviderEditor } from "@opencode/plugin/promise/provider";
 import { standIn } from "./stand-in";
 import { keepImageModelsOf, saveImagesInAgentFolder } from "./images";
+import { removeAfter } from "../../../test-utils/remove-after";
 
 const models = (entries: [string, string][]) =>
   standIn<ReturnType<ProviderEditor["list"]>[number]["models"]>(
@@ -65,28 +66,25 @@ async function hookIn(directory: string) {
 
 test("a picture asked for without a path goes to the agent's images folder, not OpenCode's temp folder", async () => {
   const directory = await mkdtemp(join(tmpdir(), "trustme-images-"));
-  try {
-    const call = await hookIn(directory);
-    const input = await call("generate_image", {
-      prompt: "a red circle",
-      model: "aigateway/mai-image-2.7",
-    });
-    // OpenCode adds the real extension; the folder exists before the tool writes, and only the owner reads it.
-    expect(input).toEqual({
-      prompt: "a red circle",
-      model: "aigateway/mai-image-2.7",
-      path: join(directory, "images", "image-20261217-090507-def456"),
-    });
-    expect((await stat(join(directory, "images"))).mode & 0o777).toBe(0o700);
-    // A path the agent chose, an empty one aside, stays; other tools are left alone.
-    expect(await call("generate_image", { prompt: "p", path: "garden/rose.png" })).toEqual({
-      prompt: "p",
-      path: "garden/rose.png",
-    });
-    const picked = await call("generate_image", { prompt: "p", path: " " });
-    expect(picked.path).toStartWith(join(directory, "images", "image-"));
-    expect(await call("read", { filePath: "notes.md" })).toEqual({ filePath: "notes.md" });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(directory);
+  const call = await hookIn(directory);
+  const input = await call("generate_image", {
+    prompt: "a red circle",
+    model: "aigateway/mai-image-2.7",
+  });
+  // OpenCode adds the real extension; the folder exists before the tool writes, and only the owner reads it.
+  expect(input).toEqual({
+    prompt: "a red circle",
+    model: "aigateway/mai-image-2.7",
+    path: join(directory, "images", "image-20261217-090507-def456"),
+  });
+  expect((await stat(join(directory, "images"))).mode & 0o777).toBe(0o700);
+  // A path the agent chose, an empty one aside, stays; other tools are left alone.
+  expect(await call("generate_image", { prompt: "p", path: "garden/rose.png" })).toEqual({
+    prompt: "p",
+    path: "garden/rose.png",
+  });
+  const picked = await call("generate_image", { prompt: "p", path: " " });
+  expect(picked.path).toStartWith(join(directory, "images", "image-"));
+  expect(await call("read", { filePath: "notes.md" })).toEqual({ filePath: "notes.md" });
 });
