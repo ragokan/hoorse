@@ -120,6 +120,74 @@ export async function ghStatus(signal?: AbortSignal): Promise<GhStatus> {
   return status;
 }
 
+/** One error of a GraphQL answer; `path` names the alias it is about. */
+export interface GraphError {
+  type?: string;
+  message: string;
+  path?: unknown[];
+}
+export interface GraphAnswer {
+  data: Record<string, unknown> | null;
+  errors: GraphError[];
+}
+export type GraphResult = GhOk<GraphAnswer> | GhFailure;
+export type GraphVars = Record<string, string | number | undefined>;
+
+/** Strings go through `-f` (never coerced: an owner named like a number stays text), numbers through `-F`. */
+function flags(vars: GraphVars): string[] {
+  const args: string[] = [];
+  for (const [name, value] of Object.entries(vars)) {
+    if (value === undefined) continue;
+    args.push(typeof value === "number" ? "-F" : "-f", `${name}=${value}`);
+  }
+  return args;
+}
+
+/** A printed GraphQL answer; undefined when the text is not one. */
+export function answerOf(printed: string): GraphAnswer | undefined {
+  let body: unknown;
+  try {
+    body = JSON.parse(printed);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(body)) return undefined;
+  const data = isRecord(body.data) ? body.data : null;
+  const errors = Array.isArray(body.errors)
+    ? body.errors.flatMap((entry): GraphError[] => {
+        if (!isRecord(entry) || typeof entry.message !== "string") return [];
+        const error: GraphError = { message: entry.message };
+        if (typeof entry.type === "string") error.type = entry.type;
+        if (Array.isArray(entry.path)) error.path = entry.path;
+        return [error];
+      })
+    : [];
+  return data === null && errors.length === 0 ? undefined : { data, errors };
+}
+
+/** What an answer's errors say, one line. */
+export function errorText(errors: readonly GraphError[]): string {
+  return [...new Set(errors.map((error) => error.message.trim()).filter(Boolean))].join("; ");
+}
+
+/**
+ * `query` with `vars` through `gh api graphql`, with gh's own auth unless `env` gives a token. gh exits 1
+ * for a GraphQL error and still prints the answer: that comes back as an answer with `errors`, which each
+ * reader decides about.
+ */
+export async function graphqlByGh(
+  query: string,
+  vars: GraphVars = {},
+  opts: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string> } = {},
+): Promise<GraphResult> {
+  const result = await runGh(["api", "graphql", "-f", `query=${query}`, ...flags(vars)], opts);
+  const printed = result.ok ? result.value : result.stdout;
+  const answer = printed === undefined ? undefined : answerOf(printed);
+  if (answer) return { ok: true, value: answer };
+  if (result.ok) return failure("failed", "gh returned an unreadable GitHub response");
+  return result;
+}
+
 const REF_QUERY = [
   "query WorkRef($owner: String!, $name: String!, $number: Int!) {",
   "  repository(owner: $owner, name: $name) {",
@@ -150,10 +218,9 @@ function pullState(node: { state?: unknown; isDraft?: unknown; merged?: unknown 
 
 function mapResolved(
   ref: { repo: string; number: number },
-  parsed: unknown,
+  data: Record<string, unknown> | null,
 ): GhOk<ResolvedRef> | GhFailure {
-  const data = isRecord(parsed) ? parsed.data : undefined;
-  const repository = isRecord(data) ? data.repository : undefined;
+  const repository = data?.repository;
   if (!isRecord(repository) || !isRecord(repository.issueOrPullRequest))
     return failure("not-found", "That GitHub issue or pull request was not found");
   const node = repository.issueOrPullRequest;
@@ -183,36 +250,14 @@ export async function resolveRef(
   if (slash <= 0) return failure("failed", "That ref is not a GitHub repository");
   const owner = ref.repo.slice(0, slash);
   const name = ref.repo.slice(slash + 1);
-  const result = await runGh(
-    [
-      "api",
-      "graphql",
-      "-f",
-      `query=${REF_QUERY}`,
-      // Raw strings for owner and name: a repository named like a number must not be coerced.
-      "-f",
-      `owner=${owner}`,
-      "-f",
-      `name=${name}`,
-      "-F",
-      `number=${ref.number}`,
-    ],
-    { signal },
-  );
+  const result = await graphqlByGh(REF_QUERY, { owner, name, number: ref.number }, { signal });
   if (!result.ok) return result;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(result.value);
-  } catch {
-    return failure("failed", "gh returned an unreadable GitHub response");
-  }
-  if (isRecord(parsed) && Array.isArray(parsed.errors) && parsed.errors.length) {
-    const message = parsed.errors
-      .map((entry) => (isRecord(entry) && typeof entry.message === "string" ? entry.message : ""))
-      .join("; ");
+  const { data, errors } = result.value;
+  if (errors.length) {
+    const message = errorText(errors);
     if (/could not resolve to|not found/i.test(message))
       return failure("not-found", "That GitHub issue or pull request was not found");
     return failure("failed", message || "GitHub returned an error");
   }
-  return mapResolved(ref, parsed);
+  return mapResolved(ref, data);
 }

@@ -13,6 +13,7 @@ import {
   parseRepoResponse,
   PROJECT_DENIED_MS,
   PROJECT_FIELDS,
+  queryRepository,
   readLiveState,
   resetProjectScope,
   summarizeChecks,
@@ -408,6 +409,23 @@ test("readLiveState makes one gh query per repository and reuses the cache for 6
   const query = fake.calls()[1].find((arg) => arg.startsWith("query=")) ?? "";
   expect(query).toContain("issueOrPullRequest(number: 680)");
   expect(query).toContain("issueOrPullRequest(number: 675)");
+});
+
+test("a repository answer with errors fails the whole read, partial data and all", async () => {
+  const message = "Could not resolve to an issue or pull request with the number of 999.";
+  const errors = [{ type: "NOT_FOUND", path: ["repository", "r1"], message }];
+  const fake = installFakeGh(join(dir, "bin"), {
+    "api graphql": {
+      stdout: JSON.stringify({ ...recorded(), errors }),
+      stderr: `gh: ${message}\n`,
+      code: 1,
+    },
+  });
+  process.env.PATH = fake.env.PATH;
+  expect(await queryRepository({ repo: "acme/widget", numbers: [680, 999] })).toMatchObject({
+    ok: false,
+    reason: "not-found",
+  });
 });
 
 test("a failed refresh keeps the last good link value as stale", async () => {

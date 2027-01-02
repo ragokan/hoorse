@@ -2,16 +2,18 @@
 // reads (graphql.ts) plus the comment count, the newest comment's author and the viewer's login.
 // Mapping is separate from the process so recorded fixtures can test it.
 import { isRecord } from "../shared/record";
-import { runGh, type GhFailure, type GhOk } from "./gh";
+import { graphqlByGh, runGh, type GhFailure, type GhOk } from "./gh";
 import {
+  byRepo,
   completeChecks,
-  isProjectScopeError,
   parseRepoResponse,
+  projectsRefused,
   queryByGh,
-  quote,
   refFields,
-  repoPart,
+  repoQuery,
+  repositoryFailure,
   withProjectFallback,
+  type QueryTarget,
 } from "./graphql";
 import type { LinkKind } from "./shared";
 import {
@@ -20,13 +22,6 @@ import {
   type WatchNote,
   type WatchSnapshot,
 } from "./watch-diff";
-
-export interface WatchTarget {
-  /** owner/repo, any case. */
-  repo: string;
-  /** Issue or pull request numbers to read in that repository. */
-  numbers: number[];
-}
 
 /** One watched ref as GitHub describes it now. */
 export interface WatchReading {
@@ -61,15 +56,8 @@ const watchFields = (projects: boolean) =>
   `${refFields(projects)} ... on Issue { ${COMMENTS} } ... on PullRequest { ${HEAD} ${COMMENTS} ${REVIEWS} }`;
 
 /** The query text for one repository: `viewer` and one alias per number. Numbers are positive integers. */
-export function buildWatchQuery(target: WatchTarget, opts: { projects?: boolean } = {}): string {
-  const slash = target.repo.indexOf("/");
-  const owner = slash > 0 ? target.repo.slice(0, slash) : target.repo;
-  const name = slash > 0 ? target.repo.slice(slash + 1) : "";
-  const fields = target.numbers.map(
-    (number, index) =>
-      `r${index}: issueOrPullRequest(number: ${number}) { ${watchFields(opts.projects ?? true)} }`,
-  );
-  return `query { viewer { login } repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${fields.join(" ")} } }`;
+export function buildWatchQuery(target: QueryTarget, opts: { projects?: boolean } = {}): string {
+  return repoQuery(target, watchFields(opts.projects ?? true), "viewer { login } ");
 }
 
 function text(value: unknown): string | null {
@@ -164,7 +152,7 @@ function isMiss(body: Record<string, unknown>, alias: string): boolean {
  */
 export function parseWatchResponse(
   body: unknown,
-  target: WatchTarget,
+  target: QueryTarget,
   unread?: ReadonlySet<Record<string, unknown>>,
 ): RepoWatchReading | null {
   if (!isRecord(body) || !isRecord(body.data)) return null;
@@ -226,37 +214,20 @@ function parseJson(value: string): unknown {
  * does not exist) is a single failure; nothing fans out into more reads.
  */
 export async function queryWatchRepository(
-  target: WatchTarget,
+  target: QueryTarget,
   opts: { signal?: AbortSignal } = {},
 ): Promise<GhOk<RepoWatchReading> | GhFailure> {
   const numbers = [...new Set(target.numbers.filter((n) => Number.isInteger(n) && n > 0))];
   if (numbers.length === 0) return { ok: true, value: { viewer: null, readings: [], missing: [] } };
   const clean = { repo: target.repo, numbers };
   const result = await withProjectFallback(
-    (projects) =>
-      runGh(["api", "graphql", "-f", `query=${buildWatchQuery(clean, { projects })}`], {
-        signal: opts.signal,
-      }),
-    (answer) => {
-      const printed = answer.ok ? answer.value : answer.stdout;
-      return printed !== undefined && isProjectScopeError(parseJson(printed));
-    },
+    (projects) => graphqlByGh(buildWatchQuery(clean, { projects }), {}, { signal: opts.signal }),
+    projectsRefused,
   );
-  const printed = result.ok ? result.value : result.stdout;
-  const body = printed === undefined ? undefined : parseJson(printed);
-  const unread = await completeChecks(body, (query) => queryByGh(query, opts.signal));
-  const reading = parseWatchResponse(body, clean, unread);
-  if (reading) return { ok: true, value: reading };
   if (!result.ok) return result;
-  if (body === undefined) return failure("failed", "gh returned an unreadable GitHub response");
-  const errors = isRecord(body) && Array.isArray(body.errors) ? body.errors : [];
-  const message = errors
-    .map((entry) => (isRecord(entry) ? (text(entry.message) ?? "") : ""))
-    .filter(Boolean)
-    .join("; ");
-  if (/could not resolve to|not found/i.test(message))
-    return failure("not-found", "That GitHub repository was not found");
-  return failure("failed", message || "GitHub returned an error");
+  const unread = await completeChecks(result.value, (query) => queryByGh(query, opts.signal));
+  const reading = parseWatchResponse(result.value, clean, unread);
+  return reading ? { ok: true, value: reading } : repositoryFailure(result.value.errors);
 }
 
 /**
@@ -301,29 +272,21 @@ export async function readWatched(
   opts: {
     signal?: AbortSignal;
     query?: (
-      target: WatchTarget,
+      target: QueryTarget,
       signal?: AbortSignal,
     ) => Promise<GhOk<RepoWatchReading> | GhFailure>;
   } = {},
 ): Promise<WatchedRead> {
   const query = opts.query ?? ((target, signal) => queryWatchRepository(target, { signal }));
-  const byRepo = new Map<string, WatchTarget>();
-  for (const ref of refs) {
-    const parsed = repoPart(ref);
-    if (!parsed) continue;
-    const key = parsed.repo.toLowerCase();
-    const target = byRepo.get(key) ?? { repo: parsed.repo, numbers: [] };
-    if (!target.numbers.includes(parsed.number)) target.numbers.push(parsed.number);
-    byRepo.set(key, target);
-  }
+  const targets = byRepo(refs);
   const read: WatchedRead = {
     readings: new Map(),
     missing: new Set(),
     viewer: null,
-    attempted: byRepo.size,
+    attempted: targets.length,
     failures: [],
   };
-  const queue = [...byRepo.values()];
+  const queue = [...targets];
   const worker = async () => {
     for (let target = queue.shift(); target; target = queue.shift()) {
       const result = await query(target, opts.signal).catch((error: unknown) =>
