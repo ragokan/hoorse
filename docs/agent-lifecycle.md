@@ -50,18 +50,12 @@ Selecting an unregistered tab does not enable the reminder. Start a new Side cha
 sessions that finish without reporting back. There is no daemon continuation or title engine.
 Claude placement and process handoff follow the [cc-proxy launch contract](accounts.md#claude-launch).
 
-### Peer messages
+### Messages between sessions
 
-Agents can send or check a peer session in another project on the same OpenCode service. The
-[plugin](../packages/oc-plugin/README.md#same-host-peer-messages) owns authorization,
-inbox admission, and reply limits; Hoorse only displays the native result. Select **Message from**
-to open the sender or **Sent to** to open the receiver. The details button beside **Sent to**
-opens the tool call. Peer input has no user
-bubble, History preview, unread entry, or notification of its own. A receiver's later turn follows
-the normal completion rules.
-See the [plugin's peer messaging contract](../packages/oc-plugin/README.md#same-host-peer-messages)
-for receipt retention and the native cancellation race: a cancel after the final inbox check can
-be undone by the wake request. If the note is then delivered, it can be replied to.
+An agent messages another session with OpenCode's own cross-session tools, and OpenCode owns
+delivery and permissions. The message is a user message with `metadata.sessionOrigin`, not a
+subagent report: the parent and child rules on this page do not apply to it. See the
+[plugin's note](../packages/oc-plugin/README.md#messages-between-sessions).
 
 ## Background shells
 
@@ -127,7 +121,7 @@ eligible question. `subagent_list` and `subagent_status` inspect descendants; `s
 waits for a group or an authorized child. `subagent_cancel` interrupts the descendant tree
 without deleting its history. `models` (OpenCode's `tools.opencode.models`) lists the models a child can use.
 Only `subagent_wait` and `subagent_status` are listed in the Code Mode catalog; an agent finds
-`subagent_list`, `subagent_cancel`, `subagent_archive` and `peer_status` with
+`subagent_list`, `subagent_cancel` and `subagent_archive` with
 `search({ namespace: "delegation" })` ([why](../packages/oc-plugin/README.md#delegation-tools)).
 
 Permissions and human-only forms stay with the human; see [permissions](permissions.md).
@@ -141,7 +135,7 @@ the top-level description stays unchanged and asks the human. A child has no Wor
 (`needs_user`, `edit_work_items`): the [Work card](work-card.md#agent-guidance) belongs to the root, so a
 child that needs the user asks through the question tool, and its parent links the pull requests it
 opens. A child without the `subagent` tool (one at the depth limit) has no `subagent_send` either; it
-keeps `peer_send` for replying to a peer and the question tool for asking its parent. Use `BLOCKED: <what>` for non-form blockers; that report ends the turn. See
+keeps the question tool for asking its parent. Use `BLOCKED: <what>` for non-form blockers; that report ends the turn. See
 [archive and automatic archive](#archive-and-automatic-archive) when planning to reuse a finished child.
 
 Every delegated child surfaces pending questions and permissions as deduplicated attention notices

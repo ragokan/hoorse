@@ -23,13 +23,11 @@ import { createConfigRpc } from "./config/register";
 import { createInfoRpc } from "./info/register";
 import { createDelegation } from "./delegation/tools";
 import { registerSendWithSubagent } from "./delegation/send-hide";
-import { createPeerTools } from "./peers/tools";
 import { registerWorkGuidance } from "./work/guidance";
 import { registerWorkRootOnly } from "./work/root-only";
 import { createWorkTools } from "./work/tools";
 import { startBoardRefresh } from "./board/refresh";
 import { startWatchPoller } from "./work/watch-poller";
-import { startPeerCleanup } from "./peers/cleanup";
 import { createCleanup } from "./runtime/cleanup";
 import { fiberFailureProblems, setFiberFailureReporter } from "./runtime/fiber-failures";
 import { pluginService } from "./runtime/service";
@@ -59,7 +57,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     reportOwnServiceHealth(ctx);
     const delegation: DelegationCatalog = contributions.delegation ?? (await createDelegation(ctx));
     cleanup.add(() => delegation.close?.());
-    const tools = [...delegation.tools, ...createPeerTools(ctx), ...createWorkTools(ctx)];
+    const tools = [...delegation.tools, ...createWorkTools(ctx)];
     // First: the guidance reads the tools this leaves.
     cleanup.add(await registerWorkRootOnly(ctx));
     cleanup.add(await registerWorkGuidance(ctx));
@@ -109,7 +107,6 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     await registerBundledSkills(ctx);
     await registerImageBudget(ctx);
     await registerModelFallback(ctx);
-    startPeerCleanup(ctx);
     cleanup.add(startWatchPoller(ctx));
     startBoardRefresh(ctx);
     // Native registration replaces an ID's entire map, so every domain shares this registration.

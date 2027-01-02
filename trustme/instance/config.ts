@@ -25,18 +25,10 @@ export const HOST_POOL_URL = "http://127.0.0.1:7476";
 export const OFF_PLUGINS = ["-opencode.tool.cross-session", "-opencode.tools"];
 /**
  * More tools the sandbox always refuses (opencode-plugin/src/sandbox/tools.ts), by their permission: Code Mode and the
- * tools reached through it, and opencode-improved's that message any session or link a chat to GitHub. A denied tool is
+ * tools reached through it, and opencode-improved's that link a chat to GitHub. A denied tool is
  * left out of every model request.
  */
-const REFUSED_TOOLS = [
-  "execute",
-  "classify",
-  "automation_*",
-  "opencode_*",
-  "peer_send",
-  "peer_status",
-  "edit_work_items",
-];
+const REFUSED_TOOLS = ["execute", "classify", "automation_*", "opencode_*", "edit_work_items"];
 
 /**
  * Image models come from the host's AI Gateway: an OpenAI-compatible API (its address in providers.json) that picks the

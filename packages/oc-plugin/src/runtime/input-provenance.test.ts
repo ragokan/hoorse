@@ -39,6 +39,10 @@ test("native automation and legacy schedule provenance win over explicit parent 
     }
 });
 
+test("a message another session sent is not new human work", () => {
+  expect(isNewWorkInput({ sessionOrigin: { sessionID: "ses_other" } })).toBe(false);
+});
+
 test("unknown or malformed reserved provenance fails closed", () => {
   for (const provenance of [
     undefined,

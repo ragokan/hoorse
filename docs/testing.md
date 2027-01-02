@@ -83,11 +83,6 @@ evidence/platform bar.
   ([docs/testing.md](testing.md#tested-binary-cache)).
 - When checking foreground launcher shutdown, close a controlling PTY as well as sending signals
   directly. Closing it sends SIGHUP; a detached workspace group needs the launcher to forward it.
-- In peer-access fixtures, give tool-call arguments to the fake model, not through a user prompt.
-  A target ID in a fixture's user prompt JSON grants the access the test is meant to check.
-  Use a synthetic wake when testing receipt recovery so the fixture does not reset the user quota.
-  For a test that exercises an archived caller, stage its prompt before archive and wake it
-  synthetically.
 - Native fixtures load backend source live; do not edit it or replace the tested artifact during
   a run. Measure cold startup with an isolated, admitted fixture, not the installed app. Report
   loaded JS, heap and process RSS separately; reserved buffer space is not resident memory.
@@ -165,7 +160,7 @@ evidence/platform bar.
   count of numbered radii (`card-8`) in `scripts/radius.test.mjs` may only fall, so new code takes a part's plain token (`button`,
   `card`, `row`, `chip`). Run them before handing a branch over; a branch's own gate can pass without them.
 - The test OpenCode runs `serve --stdio`, so the plugin is not the service owner there and its owner-only timers
-  (the archive and peer sweeps) never run. Measure them with the role forced for the run.
+  (the archive sweep) never run. Measure them with the role forced for the run.
 - `Bun.JSONL.parse` skips a malformed or partial line where `JSON.parse` throws. Keep `JSON.parse` where a corrupt
   line must fail the test, such as a call log behind a "never called" assertion.
 - Bun 1.5: `expect(p).rejects`, `.resolves` and `toThrow` on an async function return a promise. `await` each one: an

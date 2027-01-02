@@ -5,8 +5,8 @@ import type { Registration } from "@opencode/plugin/promise/registration";
  * `subagent_send` steers or answers a descendant. A request that has no `subagent` tool belongs to
  * a session that cannot have one (OpenCode hides the tool at its depth limit), so the tool could
  * only refuse there and its 1.2k characters are dead weight in every request of every such child.
- * A child still replies to its parent through its final answer, the question tool and
- * `peer_send`, none of which this touches.
+ * A child still replies to its parent through its final answer and the question tool, neither of
+ * which this touches.
  *
  * Same mechanism as `registerWorkRootOnly`: OpenCode builds each request's tool list from this
  * hook's `tools` after every plugin ran, and refuses a call to a tool the request left out. Compaction

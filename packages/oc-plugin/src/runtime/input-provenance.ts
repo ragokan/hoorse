@@ -11,6 +11,8 @@ export function isNewWorkInput(metadata: unknown): boolean {
   if (typeof metadata !== "object" || metadata === null) return true;
   // Older transcripts retain their schedule metadata. Neither kind is a parent assignment.
   if ("automation" in metadata || "schedule" in metadata) return false;
+  // OpenCode's `opencode.session.prompt` writes a user message naming the session that sent it.
+  if ("sessionOrigin" in metadata) return false;
   if (!("opencodeImprovedInput" in metadata)) return true;
   const provenance = metadata.opencodeImprovedInput;
   return (

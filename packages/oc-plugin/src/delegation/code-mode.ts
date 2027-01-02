@@ -8,7 +8,7 @@ import type { Options } from "@opencode/plugin/promise/tool";
 export const delegationNamespace = {
   name: "delegation",
   description:
-    "Inspect, wait for, cancel and archive delegated subagents; check same-host peer status. Launching and sending stay direct tools.",
+    "Inspect, wait for, cancel and archive delegated subagents. Launching and sending stay direct tools.",
 } as const;
 
 /**

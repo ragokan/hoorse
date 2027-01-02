@@ -28,7 +28,7 @@ See [delegation](references/delegation.md) for answering, placement, waiting and
 
 The read, wait, cancel and archive tools are not direct tools. Call them inside `execute`, as
 `await tools.delegation.<name>(input)`: `subagent_status`, `subagent_wait`, `subagent_list`,
-`subagent_cancel`, `subagent_archive` and `peer_status`. The catalog lists only `subagent_status` and `subagent_wait`; find the others with
+`subagent_cancel` and `subagent_archive`. The catalog lists only `subagent_status` and `subagent_wait`; find the others with
 `search({ namespace: "delegation" })` and call the path it returns. Each returns JSON text, so `JSON.parse` it when you need a field, and a script can read
 several at once with `Promise.all`:
 
@@ -54,3 +54,7 @@ the parent answers an eligible form or escalates to the human. A final child rep
 `DONE`, `BLOCKED: <what>` for a non-form blocker, or `FAILED: <why>`, then its evidence. When another
 session started your task, report in the same form. Read the evidence before accepting a result;
 distinguish tests the child ran from checks it only inspected.
+
+To message another session, which is not your child, call OpenCode's
+`tools.opencode.session.prompt({ sessionID, text })` inside `execute`, and only when the user asks for it.
+`tools.opencode.session.create` starts a new one.

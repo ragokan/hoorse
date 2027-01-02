@@ -17,8 +17,8 @@ absolute path of `packages/oc-plugin`. Hoorse hosts load it from their live chec
 
 **Runtime identities.** oc-plugin keeps the identities of its earlier name, opencode-improved, so
 installed hosts, stored data and clients keep working: the plugin and RPC ID `opencode-improved`,
-`rpc.opencode-improved.*` events, session `metadata["opencode-improved"]`, the
-`opencode-improved.peer` message marker, `${XDG_DATA_HOME:-~/.local/share}/opencode-improved/`
+`rpc.opencode-improved.*` events, session `metadata["opencode-improved"]`,
+`${XDG_DATA_HOME:-~/.local/share}/opencode-improved/`
 (`control`, `marks`, `btop`), the `OPENCODE_IMPROVED_*` environment variables, the
 `Symbol.for("opencode-improved.…")` process-wide state and the plugin option keys. Renaming one
 needs a migration.
@@ -381,58 +381,16 @@ archive's final guard does the same, and holds the archive. The rules:
   pass (`JobsUnreadableError`), holds an automatic archive and leaves a manual inspection `unknown`,
   including when the route answers 404. A manual archive cancels the jobs of the sessions it archives, so confirm it only when they may be abandoned, and fails if it cannot list them.
 
-## Same-host peer messages
+## Messages between sessions
 
-Use `peer_send({ sessionID, message })` to message an existing session on the same OpenCode
-service, even in a different project. It returns after native inbox admission. Steer joins the
-next step of a running turn; use `delivery: "queue"` to wait for the next turn. Either wakes an
-idle session unless it has a staged rewind. A staged rewind stays intact and the send reports
-`pending`. The receiver sees agent-authored synthetic input, can reply with `peer_send`, and
-gets no user approval, form answer, or permission from it.
-
-Read a peer without waking it using `tools.delegation.peer_status({ sessionID })` inside
-`execute`, or `delegation_peer_status` when `execute` is unavailable. Both tools need a complete
-target ID in eligible text in the caller's chat, or a prior peer message from that target.
-Reply rights require a matching live synthetic row in the original receiving chat. Admission
-alone grants nothing. A cancellation that removes the item without delivery grants nothing.
-If the final wake re-admits the item after a racing cancellation and it reaches the chat, that
-actual delivery grants reply rights. IDs in a peer message don't grant access to anyone else.
-
-Only live root-session user turns grant access from text. Native children can reply but cannot
-grant themselves access from their turns. The plugin reads former quiet helpers' saved ancestry
-for this rule only. Copied fork history, removed or rewound text, automations, separate input
-injected by this plugin, synthetic input, attachments, tool output, and assistant text do not count.
-Text a slash command you run produces **does** count, including IDs in the template or its
-`!` shell expansion. Text that an installed plugin's prompt hook adds to the user turn also
-counts: installed plugins are code you chose to run. This is a guard against mistakes and injected
-text, not a security boundary. Session IDs are not guessable, and a shell-capable agent with
-local OpenCode access can already address another session with `opencode run -s`.
-
-You cannot send to yourself, a missing session, or an archived session. A message can use up to
-16 KiB of UTF-8. Each sender has eight sends per rolling minute across targets. Each pair has
-six sends total in both directions until either chat gets new eligible user text. An uncertain
-admission reserves quota once. On `uncertain`, pass the returned `operationID` to
-`peer_status` to check the original receipt without waking the target. `not-observed` means
-neither the inbox nor live history proved delivery for a retained operation; a late write can
-still land. A new send is a new operation, even when the text is identical.
-
-The plugin indexes the last 64 send attempts per pair. Older operations still resolve while the
-native inbox or live history holds their matching receipt; otherwise status reports `not-retained`.
-The native receipt carries a plugin signature, so rotating the index does not revoke reply rights.
-A promoted receipt counts even if the original post-admission lookup failed, provided the
-receiving chat is live and not archived or in a staged rewind. The plugin keeps archive refusals
-until either endpoint is deleted. If a pair accumulates 64 archive refusals, it stops accepting new
-sends rather than forget a refusal. Cleanup removes expired sender quotas and deleted pairs in
-bounded passes. Live pairs don't expire due to inactivity.
-
-The plugin admits and wakes in one write. OpenCode rings the receiving session's doorbell in the
-admission's own commit, keeps it muted while a rewind is staged, and rings once per ID, so a lost
-reply is reconciled by reading the receipt, never by writing again. The plugin reads the target
-again just before the write, and after it cancels a still-pending item if it finds the target
-archived. Native archive does not share the plugin's locks, and OpenCode runs an archived session
-like any other: an archive between that last read and the write can still deliver the message and
-run one turn in the archived session. A detected archive race returns `archived` and never grants
-reply rights for that operation.
+The plugin has no tool for this. Agents use OpenCode's `tools.opencode.session.prompt` and
+`tools.opencode.session.create` (the native plugin `opencode.tool.cross-session`, local sessions
+only), so a host that has `-opencode.tool.cross-session` in `plugins` has no way to message
+another session. OpenCode's permissions `opencode_session_prompt` and `opencode_session_create`
+are the only control: there is no rate or loop limit, and a session at the subagent depth limit is
+refused. The receiver gets a user message whose `metadata.sessionOrigin.sessionID` names the
+sender. It is not new human work, so it cannot refill a spent usage-limit retry budget
+(`src/runtime/input-provenance.ts`).
 
 ## Work
 
@@ -627,7 +585,7 @@ search keep `gh`'s own auth.
 ## Delegation tools
 
 These read, wait, cancel and archive tools are Code Mode tools, not direct ones. `subagent_status`,
-`subagent_wait`, `subagent_list`, `subagent_cancel`, `subagent_archive` and `peer_status` form the
+`subagent_wait`, `subagent_list`, `subagent_cancel` and `subagent_archive` form the
 `delegation` namespace (`src/delegation/code-mode.ts`, declared once in
 `src/delegation-catalog/register.ts`). An agent calls them inside `execute`, for example
 `await tools.delegation.subagent_wait({ group })`; the plugin's tools return JSON text to parse.
@@ -657,7 +615,7 @@ and runs as a new turn, and an idle child starts a turn either way.
 request without the `subagent` tool (a child at the depth limit) has no `subagent_send` either: it
 could only refuse there, so `src/delegation/send-hide.ts` drops it in context, compaction and
 generate requests, as `work/root-only.ts` does for the Work tools. Such a child still reaches its
-parent through its final answer, the question tool and `peer_send`.
+parent through its final answer and the question tool.
 OpenCode assigns each nested Code Mode call a distinct `id` and preserves the outer
 `messageID`. Hoorse's working pill reads the native
 session tree and recorded edges, and completion rows use native `metadata.source: "subagent"`

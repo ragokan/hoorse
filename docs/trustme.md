@@ -177,7 +177,7 @@ out of its model requests.
 - The rules in `opencode.json` may only deny. OpenCode puts its rules after every Agent's own and the last match wins,
   so an allow or an ask there gives back what a setting turned off.
 - It denies what the sandbox refuses on every call: Code Mode (`execute`), the tools reached through it, OpenCode's
-  session and worktree tools, and opencode-improved's `peer_send`, `peer_status` and `edit_work_items`. Its
+  session and worktree tools, and opencode-improved's `edit_work_items`. Its
   `delegation_subagent_*` tools stay: each takes only a session under the chat that calls it. `agent-reach.harness.test.ts` fails when an OpenCode upgrade offers an agent another one.
   Skills stay, an agent's own and OpenCode's.
 
