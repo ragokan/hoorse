@@ -46,151 +46,139 @@ async function archiveThroughTool(service: Fixture, parentID: string, sessionID:
 }
 
 test("follow-ups queue behind idle work, steer into running work and refuse what they must", async () => {
-  const service = await shared({ subagentDepth: 1 });
-  try {
-    const parent = await rootSession(service);
-    const child = await launchChild(service, parent.id, "Follow-up child");
-    await settled(service, child.id);
-    expect(modelRequests(service, "worker")).toBe(1);
+  await using service = await shared({ subagentDepth: 1 });
+  const parent = await rootSession(service);
+  const child = await launchChild(service, parent.id, "Follow-up child");
+  await settled(service, child.id);
+  expect(modelRequests(service, "worker")).toBe(1);
 
-    // Queue to an idle child: it runs the task as a new turn.
-    scriptNext(service, "worker", { text: "Queued answer" });
-    const queued = toolValue(
-      await callTool(service.client, parent.id, "subagent_send", {
-        sessionID: child.id,
-        prompt: "Queued task",
-        delivery: "queue",
-      }),
-    );
-    expect(queued).toMatchObject({ sessionID: child.id, delivery: "queue", status: "admitted" });
-    await settled(service, child.id);
-    expect(modelRequests(service, "worker")).toBe(2);
-
-    // Steer into a running child: the task joins the execution that is already underway.
-    scriptNext(service, "worker", { text: "Slow answer", delayMs: 1500 });
+  // Queue to an idle child: it runs the task as a new turn.
+  scriptNext(service, "worker", { text: "Queued answer" });
+  const queued = toolValue(
     await callTool(service.client, parent.id, "subagent_send", {
       sessionID: child.id,
-      prompt: "Slow task",
+      prompt: "Queued task",
       delivery: "queue",
-    });
-    await eventually(async () => expect(await activeIDs(service)).toContain(child.id));
-    const steered = toolValue(
-      await callTool(service.client, parent.id, "subagent_send", {
-        sessionID: child.id,
-        prompt: "Steer note",
-        delivery: "steer",
-      }),
-    );
-    expect(steered).toMatchObject({ sessionID: child.id, delivery: "steer", status: "admitted" });
-    await settled(service, child.id);
-    const history = JSON.stringify(await service.client.session.context({ sessionID: child.id }));
-    for (const text of ["Queued task", "Slow task", "Steer note"]) expect(history).toContain(text);
-    expect((await service.client.session.get({ sessionID: child.id })).outcome).toBe("succeeded");
+    }),
+  );
+  expect(queued).toMatchObject({ sessionID: child.id, delivery: "queue", status: "admitted" });
+  await settled(service, child.id);
+  expect(modelRequests(service, "worker")).toBe(2);
 
-    // No delivery means steer; either way a send needs a prompt or a form answer.
-    const empty = await callTool(service.client, parent.id, "subagent_send", {
+  // Steer into a running child: the task joins the execution that is already underway.
+  scriptNext(service, "worker", { text: "Slow answer", delayMs: 1500 });
+  await callTool(service.client, parent.id, "subagent_send", {
+    sessionID: child.id,
+    prompt: "Slow task",
+    delivery: "queue",
+  });
+  await eventually(async () => expect(await activeIDs(service)).toContain(child.id));
+  const steered = toolValue(
+    await callTool(service.client, parent.id, "subagent_send", {
       sessionID: child.id,
-    });
-    expect(empty.status).toBe("error");
-    expect(JSON.stringify(empty)).toContain("Provide a prompt");
+      prompt: "Steer note",
+      delivery: "steer",
+    }),
+  );
+  expect(steered).toMatchObject({ sessionID: child.id, delivery: "steer", status: "admitted" });
+  await settled(service, child.id);
+  const history = JSON.stringify(await service.client.session.context({ sessionID: child.id }));
+  for (const text of ["Queued task", "Slow task", "Steer note"]) expect(history).toContain(text);
+  expect((await service.client.session.get({ sessionID: child.id })).outcome).toBe("succeeded");
 
-    // Only a descendant of the caller is a valid target.
-    const sibling = await rootSession(service);
-    const refused = await callTool(service.client, parent.id, "subagent_send", {
-      sessionID: sibling.id,
-      prompt: "Not yours",
-    });
-    expect(refused.status).toBe("error");
-    expect(JSON.stringify(refused)).toContain("not a descendant");
-    expect(
-      JSON.stringify(await service.client.session.context({ sessionID: sibling.id })),
-    ).not.toContain("Not yours");
-  } finally {
-    await shared.release(service);
-  }
+  // No delivery means steer; either way a send needs a prompt or a form answer.
+  const empty = await callTool(service.client, parent.id, "subagent_send", {
+    sessionID: child.id,
+  });
+  expect(empty.status).toBe("error");
+  expect(JSON.stringify(empty)).toContain("Provide a prompt");
+
+  // Only a descendant of the caller is a valid target.
+  const sibling = await rootSession(service);
+  const refused = await callTool(service.client, parent.id, "subagent_send", {
+    sessionID: sibling.id,
+    prompt: "Not yours",
+  });
+  expect(refused.status).toBe("error");
+  expect(JSON.stringify(refused)).toContain("not a descendant");
+  expect(
+    JSON.stringify(await service.client.session.context({ sessionID: sibling.id })),
+  ).not.toContain("Not yours");
 }, 90_000);
 
 test("an archived parent cannot send to its children", async () => {
-  const service = await shared({ subagentDepth: 1 });
-  try {
-    const parent = await rootSession(service);
-    const child = await launchChild(service, parent.id, "Orphaned child");
-    await settled(service, child.id);
-    const before = modelRequests(service, "worker");
-    const refused = await callTool(
-      service.client,
-      parent.id,
-      "subagent_send",
-      { sessionID: child.id, prompt: "Too late", delivery: "queue" },
-      { archivedCaller: true },
-    );
-    expect(refused).toMatchObject({
-      status: "error",
-      error: { message: expect.stringContaining("An archived session cannot send to children") },
-    });
-    expect((await service.client.session.get({ sessionID: parent.id })).time.archived).toBeNumber();
-    await Bun.sleep(300);
-    expect(modelRequests(service, "worker")).toBe(before);
-    expect(
-      JSON.stringify(await service.client.session.context({ sessionID: child.id })),
-    ).not.toContain("Too late");
-  } finally {
-    await shared.release(service);
-  }
+  await using service = await shared({ subagentDepth: 1 });
+  const parent = await rootSession(service);
+  const child = await launchChild(service, parent.id, "Orphaned child");
+  await settled(service, child.id);
+  const before = modelRequests(service, "worker");
+  const refused = await callTool(
+    service.client,
+    parent.id,
+    "subagent_send",
+    { sessionID: child.id, prompt: "Too late", delivery: "queue" },
+    { archivedCaller: true },
+  );
+  expect(refused).toMatchObject({
+    status: "error",
+    error: { message: expect.stringContaining("An archived session cannot send to children") },
+  });
+  expect((await service.client.session.get({ sessionID: parent.id })).time.archived).toBeNumber();
+  await Bun.sleep(300);
+  expect(modelRequests(service, "worker")).toBe(before);
+  expect(
+    JSON.stringify(await service.client.session.context({ sessionID: child.id })),
+  ).not.toContain("Too late");
 }, 60_000);
 
 test("failed and cancelled children report their own state and remain readable", async () => {
-  const service = await shared({ subagentDepth: 1 });
-  try {
-    const parent = await rootSession(service);
-    const notifying = (description: string, extra: Record<string, unknown> = {}) =>
-      callTool(service.client, parent.id, "subagent", {
-        agent: "worker",
-        description,
-        prompt: `${description}: task`,
-        ...extra,
-      });
-
-    // Failed: the notice says "error" (native's word for a failed child) and carries its message.
-    scriptNext(service, "worker", { error: { message: "Scripted child failure", status: 400 } });
-    expect((await notifying("Failing")).status).toBe("completed");
-    const failing = await childTitled(service, parent.id, "Failing");
-    await eventually(async () => {
-      const found = await completionNotices(service, parent.id, failing.id);
-      expect(found).toHaveLength(1);
-      expect(found[0]).toMatchObject({ state: "error" });
-      expect(found[0].text).toContain("Scripted child failure");
+  await using service = await shared({ subagentDepth: 1 });
+  const parent = await rootSession(service);
+  const notifying = (description: string, extra: Record<string, unknown> = {}) =>
+    callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description,
+      prompt: `${description}: task`,
+      ...extra,
     });
-    expect((await service.client.session.get({ sessionID: failing.id })).outcome).toBe("failed");
-    await settled(service, parent.id);
 
-    // Cancelled while running: subagent_cancel interrupts it and the parent hears of it once.
-    scriptNext(service, "worker", { text: "Never delivered", delayMs: 8000 });
-    expect((await notifying("Cancelled")).status).toBe("completed");
-    const cancelled = await childTitled(service, parent.id, "Cancelled");
-    await eventually(async () => expect(await activeIDs(service)).toContain(cancelled.id));
-    const cancel = toolValue(
-      await callTool(service.client, parent.id, "subagent_cancel", { sessionID: cancelled.id }),
-    );
-    expect(cancel).toMatchObject({ status: "interrupted", sessionIDs: [cancelled.id] });
-    await eventually(async () => {
-      const found = await completionNotices(service, parent.id, cancelled.id);
-      expect(found).toHaveLength(1);
-      expect(found[0]).toMatchObject({ state: "cancelled" });
-    });
-    expect((await service.client.session.get({ sessionID: cancelled.id })).outcome).toBe(
-      "interrupted",
-    );
-    await settled(service, parent.id);
-    expect(await activeIDs(service)).toEqual([]);
+  // Failed: the notice says "error" (native's word for a failed child) and carries its message.
+  scriptNext(service, "worker", { error: { message: "Scripted child failure", status: 400 } });
+  expect((await notifying("Failing")).status).toBe("completed");
+  const failing = await childTitled(service, parent.id, "Failing");
+  await eventually(async () => {
+    const found = await completionNotices(service, parent.id, failing.id);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ state: "error" });
+    expect(found[0].text).toContain("Scripted child failure");
+  });
+  expect((await service.client.session.get({ sessionID: failing.id })).outcome).toBe("failed");
+  await settled(service, parent.id);
 
-    const status = toolValue(
-      await callTool(service.client, parent.id, "subagent_status", { sessionID: failing.id }),
-    );
-    expect(status).toMatchObject({ running: false, session: { outcome: "failed" } });
-  } finally {
-    await shared.release(service);
-  }
+  // Cancelled while running: subagent_cancel interrupts it and the parent hears of it once.
+  scriptNext(service, "worker", { text: "Never delivered", delayMs: 8000 });
+  expect((await notifying("Cancelled")).status).toBe("completed");
+  const cancelled = await childTitled(service, parent.id, "Cancelled");
+  await eventually(async () => expect(await activeIDs(service)).toContain(cancelled.id));
+  const cancel = toolValue(
+    await callTool(service.client, parent.id, "subagent_cancel", { sessionID: cancelled.id }),
+  );
+  expect(cancel).toMatchObject({ status: "interrupted", sessionIDs: [cancelled.id] });
+  await eventually(async () => {
+    const found = await completionNotices(service, parent.id, cancelled.id);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ state: "cancelled" });
+  });
+  expect((await service.client.session.get({ sessionID: cancelled.id })).outcome).toBe(
+    "interrupted",
+  );
+  await settled(service, parent.id);
+  expect(await activeIDs(service)).toEqual([]);
+
+  const status = toolValue(
+    await callTool(service.client, parent.id, "subagent_status", { sessionID: failing.id }),
+  );
+  expect(status).toMatchObject({ running: false, session: { outcome: "failed" } });
 }, 120_000);
 
 test("a continuation's edge supersedes its launch's and announces the change", async () => {
@@ -333,58 +321,50 @@ test("no archive or stop path leaves an archived or finished session marked runn
 test("a parent woken by its cancelled child during an archive is stopped again once archived", async () => {
   // Native tells the parent when its running child is interrupted, even an already-archived
   // parent, and the wake can start after the archive's own interrupt of that parent.
-  const service = await shared({ subagentDepth: 1, skipSecondInterrupt: true });
-  try {
-    const parent = await rootSession(service);
-    scriptNext(service, "worker", { text: "Slow", delayMs: 5000 });
-    const child = await launchChild(service, parent.id, "Woken parent child");
-    await eventually(async () => expect(await activeIDs(service)).toEqual([child.id]));
-    await settled(service, parent.id);
-    // The wake's turn is long enough to still be running when the archive returns.
-    service.turns[modelRequests(service, "scripted")] = { text: "Late wake", delayMs: 5000 };
-    await archiveTree(service, parent.id);
-    for (const id of [parent.id, child.id])
-      expect((await service.client.session.get({ sessionID: id })).time.archived).toBeNumber();
-    expect(await activeIDs(service)).toEqual([]);
-    await Bun.sleep(1000);
-    expect(await activeIDs(service)).toEqual([]);
-  } finally {
-    await shared.release(service);
-  }
+  await using service = await shared({ subagentDepth: 1, skipSecondInterrupt: true });
+  const parent = await rootSession(service);
+  scriptNext(service, "worker", { text: "Slow", delayMs: 5000 });
+  const child = await launchChild(service, parent.id, "Woken parent child");
+  await eventually(async () => expect(await activeIDs(service)).toEqual([child.id]));
+  await settled(service, parent.id);
+  // The wake's turn is long enough to still be running when the archive returns.
+  service.turns[modelRequests(service, "scripted")] = { text: "Late wake", delayMs: 5000 };
+  await archiveTree(service, parent.id);
+  for (const id of [parent.id, child.id])
+    expect((await service.client.session.get({ sessionID: id })).time.archived).toBeNumber();
+  expect(await activeIDs(service)).toEqual([]);
+  await Bun.sleep(1000);
+  expect(await activeIDs(service)).toEqual([]);
 }, 60_000);
 
 test("a notifying continuation through the subagent tool reports every turn", async () => {
   // Native reports both tool continuations and direct parent sends on every idle.
-  const service = await shared({ subagentDepth: 1 });
-  try {
-    const parent = await rootSession(service);
-    scriptNext(service, "worker", { text: "First answer" });
+  await using service = await shared({ subagentDepth: 1 });
+  const parent = await rootSession(service);
+  scriptNext(service, "worker", { text: "First answer" });
+  await callTool(service.client, parent.id, "subagent", {
+    agent: "worker",
+    description: "Continued by tool",
+    prompt: "First task",
+  });
+  const child = await childTitled(service, parent.id, "Continued by tool");
+  await eventually(async () =>
+    expect(await completionNotices(service, parent.id, child.id)).toHaveLength(1),
+  );
+  await settled(service, parent.id);
+  for (const [index, answer] of ["Second answer", "Third answer"].entries()) {
+    scriptNext(service, "worker", { text: answer });
     await callTool(service.client, parent.id, "subagent", {
       agent: "worker",
+      sessionID: child.id,
       description: "Continued by tool",
-      prompt: "First task",
+      prompt: `Task ${index + 2}`,
     });
-    const child = await childTitled(service, parent.id, "Continued by tool");
-    await eventually(async () =>
-      expect(await completionNotices(service, parent.id, child.id)).toHaveLength(1),
-    );
+    await eventually(async () => {
+      const found = await completionNotices(service, parent.id, child.id);
+      expect(found).toHaveLength(index + 2);
+      expect(found.at(-1)!.text).toContain(answer);
+    });
     await settled(service, parent.id);
-    for (const [index, answer] of ["Second answer", "Third answer"].entries()) {
-      scriptNext(service, "worker", { text: answer });
-      await callTool(service.client, parent.id, "subagent", {
-        agent: "worker",
-        sessionID: child.id,
-        description: "Continued by tool",
-        prompt: `Task ${index + 2}`,
-      });
-      await eventually(async () => {
-        const found = await completionNotices(service, parent.id, child.id);
-        expect(found).toHaveLength(index + 2);
-        expect(found.at(-1)!.text).toContain(answer);
-      });
-      await settled(service, parent.id);
-    }
-  } finally {
-    await shared.release(service);
   }
 }, 60_000);

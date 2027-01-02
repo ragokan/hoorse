@@ -39,38 +39,34 @@ async function launchChild(service: Service, parentID: string) {
 }
 
 test("an unknown session ID or a title in place of an ID is refused clearly, reaching no session", async () => {
-  const service = await startService({ subagentDepth: 1 });
-  try {
-    const parent = await service.client.session.create({
-      location: { directory: service.directory },
-    });
-    const child = await launchChild(service, parent.id);
-    const requests = modelRequests(service, "worker");
-    const history = JSON.stringify(await service.client.session.context({ sessionID: child.id }));
+  await using service = await startService({ subagentDepth: 1 });
+  const parent = await service.client.session.create({
+    location: { directory: service.directory },
+  });
+  const child = await launchChild(service, parent.id);
+  const requests = modelRequests(service, "worker");
+  const history = JSON.stringify(await service.client.session.context({ sessionID: child.id }));
 
-    for (const [sessionID, expected] of [
-      [UNKNOWN_ID, `Session ${UNKNOWN_ID} was not found`],
-      [TITLE, `"${TITLE}" is not a session ID`],
-    ] as const)
-      for (const [name, extra] of targets) {
-        const started = Date.now();
-        const state = await callTool(service.client, parent.id, name, { sessionID, ...extra });
-        const label = `${name} with ${sessionID}`;
-        expect({ label, status: state.status }).toEqual({ label, status: "error" });
-        const message = state.status === "error" ? state.error.message : "";
-        expect({ label, message }).toEqual({ label, message: expect.stringContaining(expected) });
-        // The message tells the caller what to pass, not only what failed.
-        expect(message).toContain("returned by a subagent call");
-        expect(Date.now() - started).toBeLessThan(10_000);
-      }
+  for (const [sessionID, expected] of [
+    [UNKNOWN_ID, `Session ${UNKNOWN_ID} was not found`],
+    [TITLE, `"${TITLE}" is not a session ID`],
+  ] as const)
+    for (const [name, extra] of targets) {
+      const started = Date.now();
+      const state = await callTool(service.client, parent.id, name, { sessionID, ...extra });
+      const label = `${name} with ${sessionID}`;
+      expect({ label, status: state.status }).toEqual({ label, status: "error" });
+      const message = state.status === "error" ? state.error.message : "";
+      expect({ label, message }).toEqual({ label, message: expect.stringContaining(expected) });
+      // The message tells the caller what to pass, not only what failed.
+      expect(message).toContain("returned by a subagent call");
+      expect(Date.now() - started).toBeLessThan(10_000);
+    }
 
-    expect((await childrenOf(service, parent.id)).map((entry) => entry.id)).toEqual([child.id]);
-    expect(modelRequests(service, "worker")).toBe(requests);
-    expect(JSON.stringify(await service.client.session.context({ sessionID: child.id }))).toBe(
-      history,
-    );
-    expect(history).not.toContain("Never delivered");
-  } finally {
-    await service.close();
-  }
+  expect((await childrenOf(service, parent.id)).map((entry) => entry.id)).toEqual([child.id]);
+  expect(modelRequests(service, "worker")).toBe(requests);
+  expect(JSON.stringify(await service.client.session.context({ sessionID: child.id }))).toBe(
+    history,
+  );
+  expect(history).not.toContain("Never delivered");
 }, 90_000);

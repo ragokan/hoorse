@@ -19,50 +19,46 @@ async function answersWithin(ms: number, call: Promise<unknown>) {
 
 test("watched local children share one own-service event stream and leave fetch capacity for RPCs", async () => {
   const children = 10;
-  const service = await startService({
+  await using service = await startService({
     problems: true,
     workerPermissions: [{ action: "shell", resource: "*", effect: "ask" }],
     countEventSubscriptions: true,
     env: { BUN_CONFIG_MAX_HTTP_REQUESTS: "10" },
   });
-  try {
-    const parent = await rootSession(service);
-    // Every child stops at a permission request: running, watched, and with no model call open.
-    for (let index = 0; index < children; index++)
-      service.worker[index] = {
-        toolCalls: [{ name: "shell", args: { command: `printf child-${index}` } }],
-      };
-    expect(
-      await answersWithin(5_000, callRPC(service, "sessions.pending.list", { sessions: [] })),
-    ).toBe(true);
-    const baseline = (await service.eventSubscriptions()).open;
-    for (let index = 0; index < children; index++) {
-      const launch = callTool(service.client, parent.id, "subagent", {
-        agent: "worker",
-        description: `Waiting child ${index}`,
-        prompt: "Ask for the shell tool",
-      });
-      // Before the fix the launch that takes the last slot never returns.
-      if (!(await answersWithin(20_000, launch)))
-        throw new Error(
-          `Launch ${index} stalled with ${JSON.stringify(await service.eventSubscriptions())} own-service event streams open`,
-        );
-    }
-    await eventually(async () => {
-      const launched = (await service.client.session.list({ parentID: parent.id })).data;
-      expect(launched).toHaveLength(children);
-      for (const child of launched)
-        expect(await service.client.permission.list({ sessionID: child.id })).toHaveLength(1);
-    }, 20_000);
-    const counts = await service.eventSubscriptions();
-    expect(counts.open).toBeLessThanOrEqual(baseline + 1);
-    expect(
-      await answersWithin(5_000, callRPC(service, "sessions.pending.list", { sessions: [] })),
-    ).toBe(true);
-    expect(await problems(service, "own_service.stalled")).toHaveLength(0);
-  } finally {
-    await service.close();
+  const parent = await rootSession(service);
+  // Every child stops at a permission request: running, watched, and with no model call open.
+  for (let index = 0; index < children; index++)
+    service.worker[index] = {
+      toolCalls: [{ name: "shell", args: { command: `printf child-${index}` } }],
+    };
+  expect(
+    await answersWithin(5_000, callRPC(service, "sessions.pending.list", { sessions: [] })),
+  ).toBe(true);
+  const baseline = (await service.eventSubscriptions()).open;
+  for (let index = 0; index < children; index++) {
+    const launch = callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: `Waiting child ${index}`,
+      prompt: "Ask for the shell tool",
+    });
+    // Before the fix the launch that takes the last slot never returns.
+    if (!(await answersWithin(20_000, launch)))
+      throw new Error(
+        `Launch ${index} stalled with ${JSON.stringify(await service.eventSubscriptions())} own-service event streams open`,
+      );
   }
+  await eventually(async () => {
+    const launched = (await service.client.session.list({ parentID: parent.id })).data;
+    expect(launched).toHaveLength(children);
+    for (const child of launched)
+      expect(await service.client.permission.list({ sessionID: child.id })).toHaveLength(1);
+  }, 20_000);
+  const counts = await service.eventSubscriptions();
+  expect(counts.open).toBeLessThanOrEqual(baseline + 1);
+  expect(
+    await answersWithin(5_000, callRPC(service, "sessions.pending.list", { sessions: [] })),
+  ).toBe(true);
+  expect(await problems(service, "own_service.stalled")).toHaveLength(0);
 }, 90_000);
 
 test("watched children in different folders share the one own-service event stream", async () => {

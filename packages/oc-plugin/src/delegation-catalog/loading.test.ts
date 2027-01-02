@@ -47,27 +47,23 @@ os.execv(${JSON.stringify(selected)},[${JSON.stringify(selected)},*sys.argv[1:]]
   try {
     Object.assign(process.env, ambient);
     expect(await Bun.file(credential).text()).toBe("sentinel-client-credential");
-    const server = await startOpenCode({ binary });
-    try {
-      expect(server.binary).toBe(binary);
-      for (const terminal of [false, true]) {
-        const client = server.startCli(["--version"], terminal);
-        expect((await client.completed)[0]).toBe(0);
-        expect(Bun.stripANSI(client.output())).toContain(`opencode v${testOpenCodeVersion()}`);
-      }
-      const captures = (await Bun.file(snapshot).text())
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line));
-      const expected = {
-        home: server.root,
-        tmpdir: path.join(server.root, "tmp"),
-        credential: null,
-      };
-      expect(captures).toEqual([expected, expected]);
-    } finally {
-      await server.stop();
+    await using server = await startOpenCode({ binary });
+    expect(server.binary).toBe(binary);
+    for (const terminal of [false, true]) {
+      const client = server.startCli(["--version"], terminal);
+      expect((await client.completed)[0]).toBe(0);
+      expect(Bun.stripANSI(client.output())).toContain(`opencode v${testOpenCodeVersion()}`);
     }
+    const captures = (await Bun.file(snapshot).text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const expected = {
+      home: server.root,
+      tmpdir: path.join(server.root, "tmp"),
+      credential: null,
+    };
+    expect(captures).toEqual([expected, expected]);
   } finally {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];
@@ -78,57 +74,52 @@ os.execv(${JSON.stringify(selected)},[${JSON.stringify(selected)},*sys.argv[1:]]
 }, 60_000);
 
 test("a plugin copy with only its runtime dependencies installed loads host SDK imports and packaged skills", async () => {
-  const plugin = await copyPlugin();
-  const server = await startOpenCode({
+  await using plugin = await copyPlugin();
+  await using server = await startOpenCode({
     config: {
       plugins: [plugin.directory, problemsPlugin],
       agents: { general: { disabled: true }, explore: { disabled: true } },
     },
   });
-  try {
-    expect((await readdir(plugin.directory)).sort()).toEqual([
-      "aot",
-      "node_modules",
-      "package.json",
-      "src",
-    ]);
-    // The validators' compiler runs from prepare, so it and its types ship with the plugin.
-    expect((await readdir(path.join(plugin.directory, "node_modules"))).sort()).toEqual([
-      "@ark",
-      "@opencode",
-      "@types",
-      "arktype",
-      "cc-proxy",
-      "eventsource-parser",
-      "jsonc-parser",
-      "typescript",
-      "typescript-6",
-    ]);
-    await waitFor(
-      async () =>
-        expect((await server.request("/api/plugin")).data).toContainEqual(
-          expect.objectContaining({ id: "opencode-improved", state: { status: "active" } }),
-        ),
-      { timeout: 15_000, interval: 40 },
-    );
-    const skills = await server.request("/api/skill");
-    const skill = skills.data.find((entry: { id: string }) => entry.id === "hoorse");
-    expect(skill.path).toBe(path.join(plugin.directory, "src/skills/assets/hoorse/SKILL.md"));
-    expect(skill.content).toContain("subagent");
-    expect(
-      await Bun.file(path.join(path.dirname(skill.path), "references/delegation.md")).text(),
-    ).toContain("OpenCode");
-    const status = await server.request("/api/rpc/test-problems/list", {
-      method: "POST",
-      body: '{"input":null}',
-    });
-    expect(
-      status.output.problems.filter((problem: { code: string }) =>
-        problem.code.startsWith("delegation."),
+  expect((await readdir(plugin.directory)).sort()).toEqual([
+    "aot",
+    "node_modules",
+    "package.json",
+    "src",
+  ]);
+  // The validators' compiler runs from prepare, so it and its types ship with the plugin.
+  expect((await readdir(path.join(plugin.directory, "node_modules"))).sort()).toEqual([
+    "@ark",
+    "@opencode",
+    "@types",
+    "arktype",
+    "cc-proxy",
+    "eventsource-parser",
+    "jsonc-parser",
+    "typescript",
+    "typescript-6",
+  ]);
+  await waitFor(
+    async () =>
+      expect((await server.request("/api/plugin")).data).toContainEqual(
+        expect.objectContaining({ id: "opencode-improved", state: { status: "active" } }),
       ),
-    ).toEqual([]);
-  } finally {
-    await server.stop();
-    await plugin.stop();
-  }
+    { timeout: 15_000, interval: 40 },
+  );
+  const skills = await server.request("/api/skill");
+  const skill = skills.data.find((entry: { id: string }) => entry.id === "hoorse");
+  expect(skill.path).toBe(path.join(plugin.directory, "src/skills/assets/hoorse/SKILL.md"));
+  expect(skill.content).toContain("subagent");
+  expect(
+    await Bun.file(path.join(path.dirname(skill.path), "references/delegation.md")).text(),
+  ).toContain("OpenCode");
+  const status = await server.request("/api/rpc/test-problems/list", {
+    method: "POST",
+    body: '{"input":null}',
+  });
+  expect(
+    status.output.problems.filter((problem: { code: string }) =>
+      problem.code.startsWith("delegation."),
+    ),
+  ).toEqual([]);
 }, 60_000);

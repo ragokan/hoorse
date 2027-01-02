@@ -46,7 +46,7 @@ export function faultProxy(destination: Pick<Fixture, "url">, options: FaultOpti
     get eventConnections() {
       return eventConnections;
     },
-    async close() {
+    async [Symbol.asyncDispose]() {
       await server.stop(true);
     },
   };

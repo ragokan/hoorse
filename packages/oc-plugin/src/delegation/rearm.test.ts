@@ -7,6 +7,7 @@ import { OpenCode } from "@opencode/client";
 import { Brand, Schema } from "effect";
 import { testEdge } from "./fixture-state.js";
 import type { Edge } from "./state.js";
+import { closing } from "../../test-utils/closing";
 
 const data = new Map<string, unknown>([["delegation/host-id", "local"]]);
 const watched: string[] = [];
@@ -73,14 +74,10 @@ test("idle rearming skips local children whose completion is already persisted",
   data.set("delegation/current/parent/local/open-child", "open");
   data.set("delegation/result/done", { status: "completed", observedAt: 1 });
   data.set("delegation/result/open", { status: "pending", observedAt: 1 });
-  const delegation = await createDelegation(ctx);
-  try {
-    await hooks.get("experimental.idle")!();
-    // A follow-up resets its result to pending, which makes the completed child watchable again.
-    expect(watched).toEqual(["open"]);
-  } finally {
-    await delegation.close();
-  }
+  await using _delegation = closing(await createDelegation(ctx));
+  await hooks.get("experimental.idle")!();
+  // A follow-up resets its result to pending, which makes the completed child watchable again.
+  expect(watched).toEqual(["open"]);
 });
 
 test("edges and currentEdges return native edges and silently ignore retired quiet and peer records", async () => {

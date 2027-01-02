@@ -160,7 +160,7 @@ test("a client without a job list reads as unknown, never as idle", async () => 
 });
 
 test("an empty 404 from the real client reads as unknown, every time, never as an old server", async () => {
-  const server = Bun.serve({
+  using server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
@@ -169,16 +169,12 @@ test("an empty 404 from the real client reads as unknown, every time, never as a
       return new Response(null, { status: 404 });
     },
   });
-  try {
-    const real = makeClient({ url: `http://127.0.0.1:${server.port}` });
-    for (let pass = 0; pass < 3; pass++) {
-      const work = await activeWork(real);
-      expect(work.unreadable).toBe(true);
-      expect(working(work, "executing")).toBe(true);
-      expect(working(work, "someone")).toBe(false);
-    }
-  } finally {
-    await server.stop(true);
+  const real = makeClient({ url: `http://127.0.0.1:${server.port}` });
+  for (let pass = 0; pass < 3; pass++) {
+    const work = await activeWork(real);
+    expect(work.unreadable).toBe(true);
+    expect(working(work, "executing")).toBe(true);
+    expect(working(work, "someone")).toBe(false);
   }
 });
 

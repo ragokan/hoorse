@@ -180,21 +180,17 @@ function fixture(kind: Edge["kind"] = "native", clock?: Clock.Clock) {
 
 test("local settlement uses its certified session when completion lands during the active read", async () => {
   const { ctx, edge } = fixture();
-  const active = spyOn(client.session, "active").mockImplementation(async () => {
+  using _active = spyOn(client.session, "active").mockImplementation(async () => {
     nativeActive = false;
     nativeSessions.get("child")!.outcome = "succeeded";
     return {};
   });
-  try {
-    expect(await localInputSnapshot(ctx, edge, new AbortController().signal)).toMatchObject({
-      status: "completed",
-      terminal: true,
-      running: false,
-      session: { outcome: "succeeded" },
-    });
-  } finally {
-    active.mockRestore();
-  }
+  expect(await localInputSnapshot(ctx, edge, new AbortController().signal)).toMatchObject({
+    status: "completed",
+    terminal: true,
+    running: false,
+    session: { outcome: "succeeded" },
+  });
 });
 
 function manualClock() {

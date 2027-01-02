@@ -7,6 +7,7 @@ import { Brand, Schema } from "effect";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import type { SessionInfo, SessionPromptInput, SessionSyntheticInput } from "@opencode/client";
 import { testEdge } from "./fixture-state.js";
+import { closing } from "../../test-utils/closing";
 
 const prompts: SessionPromptInput[] = [];
 const notices: SessionSyntheticInput[] = [];
@@ -142,21 +143,17 @@ test.each(["queue", "steer"])(
   "local %s sends retain explicit parent provenance",
   async (delivery) => {
     const { ctx, context } = fixture();
-    const delegation = await createDelegation(ctx);
-    try {
-      await delegation.tools
-        .find((tool) => tool.name === "subagent_send")!
-        .execute({ sessionID: "child", prompt: "New child work", delivery }, context);
-      expect(prompts).toHaveLength(1);
-      expect(prompts[0]).toMatchObject({
-        sessionID: "child",
-        text: "New child work",
-        delivery,
-        metadata: { opencodeImprovedInput: { type: "parent-work", kind: "parent-send" } },
-      });
-    } finally {
-      await delegation.close();
-    }
+    await using delegation = closing(await createDelegation(ctx));
+    await delegation.tools
+      .find((tool) => tool.name === "subagent_send")!
+      .execute({ sessionID: "child", prompt: "New child work", delivery }, context);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatchObject({
+      sessionID: "child",
+      text: "New child work",
+      delivery,
+      metadata: { opencodeImprovedInput: { type: "parent-work", kind: "parent-send" } },
+    });
   },
 );
 
