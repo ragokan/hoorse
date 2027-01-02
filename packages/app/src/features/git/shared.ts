@@ -1,7 +1,7 @@
-// Track C's shared helpers: repository display name and label, host-online gate, a revision counter
+// The Git tab's shared helpers: repository display name and label, host-online gate, a revision counter
 // and host-event subscription so every read refreshes after a mutation or a daemon event, and the
-// small layout helpers every Track C surface uses. Every host.git.* call takes its directory from
-// the contract's selectedRepoRoot, never the session folder.
+// small layout helpers its parts use. Every host.git.* call takes its directory from the context's
+// selectedRepoRoot, never the session folder.
 
 import { context, effect, signal, untracked } from "nsh";
 import type { GitFileChangeKind } from "@hoorse/protocol/git";
@@ -12,10 +12,10 @@ import type { Edges } from "nsh";
 import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
 
 /**
- * The Changes toolbar's measured width, provided by the tab (changes-body.tsx). Track C's sync
+ * The Changes toolbar's measured width, provided by the tab (changes-body.tsx). The sync
  * actions read it to switch Push/Pull to icon buttons in a narrow column (a phone sheet or a
  * narrow desktop side panel) so the repository and branch names keep their room on the same row.
- * Without a provider (Track C's standalone dev page) it reports a wide toolbar.
+ * Without a provider (the standalone dev page) it reports a wide toolbar.
  */
 export const GitToolbarWidth = context<() => number>(() => 9999);
 
@@ -82,19 +82,18 @@ export function toolbarRowMinHeight(): string {
 export const SHEET_ROW_SLOP: Partial<Edges> = { top: 6, bottom: 6 };
 
 // ── Refresh bus ─────────────────────────────────────────────────────────────────────────────────
-// The contract has no shared "changed" signal besides onRepoChanged (which only the tab hears for
-// its own mutations). Track C mutations bump this counter and every Track C read's resource source
-// includes it; host events (filesystem.changed, branch updates) bump a local tick too, so commits
-// made elsewhere, stages from Track B and syncs update every surface in the tab.
+// There is no shared "changed" signal besides onRepoChanged (which only the tab hears for its own
+// mutations). A mutation bumps this counter and every read's resource source includes it; host events (filesystem.changed, branch updates) bump a local tick too, so commits
+// made elsewhere, stages from the file list and syncs update every surface in the tab.
 
 const revision = signal(0);
 
-/** Monotonic revision of git mutations seen by Track C. */
+/** Monotonic revision of git mutations seen in the tab. */
 export function gitRevision(): number {
   return revision();
 }
 
-/** Bump after a Track C mutation so every read in the tab re-runs. */
+/** Bump after a mutation so every read in the tab re-runs. */
 export function bumpGitRevision(): void {
   revision.set(revision() + 1);
 }
@@ -114,7 +113,7 @@ export interface GitSource {
 }
 
 /**
- * A resource source for Track C reads: present only while the tab is active, the app is visible
+ * A resource source for the parts' reads: present only while the tab is active, the app is visible
  * (nothing is read while it is hidden; the source returns, and the read with it, on return), a
  * repository is selected and the host is online. The key changes on every mutation (revision) and host event,
  * so a resource keyed on it re-reads automatically. Reactive.

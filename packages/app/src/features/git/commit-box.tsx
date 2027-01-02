@@ -7,7 +7,7 @@
 
 import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
-import type { CommitBoxProps } from "./contracts";
+import type { GitChangesContext } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
 import { isConflict } from "./logic/files";
 import { errorMessage, folderName } from "../../core";
@@ -26,7 +26,7 @@ import {
 /** The two secondary commit buttons share a row at the compact control height (32 pt, press area 44) in the sheet. */
 const secondarySize = (): "md" | "sm" => (inSheet() ? "sm" : buttonSize());
 
-export function CommitBox(props: CommitBoxProps) {
+export function CommitBox(props: GitChangesContext) {
   const tick = useGitEvents(props, { writes: WORKTREE_REFRESH });
   const source = computed(() => gitSource(props, tick));
   const status = resource(source, async (src) => ({

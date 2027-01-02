@@ -8,7 +8,7 @@
 
 import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Button, controlSizing, IconButton, Menu, MenuItem, toast, TOOLTIP_DELAY, UiText } from "../../ui";
-import type { SyncActionsProps } from "./contracts";
+import type { GitChangesContext } from "./contracts";
 import { canPush, NO_COMMITS, syncCounts } from "./branch-logic";
 import { errorMessage, folderName } from "../../core";
 import {
@@ -30,7 +30,7 @@ const VERB: Record<SyncKind, string> = { fetch: "Fetched", pull: "Pulled", push:
 /** Below this toolbar width Push and Pull become icon buttons, so the repo and branch names fit. */
 const COMPACT_TOOLBAR_WIDTH = 560;
 
-export function SyncActions(props: SyncActionsProps) {
+export function SyncActions(props: GitChangesContext) {
   const toolbarWidth = GitToolbarWidth();
   const tick = useGitEvents(props, { writes: WORKTREE_REFRESH });
   const source = computed(() => gitSource(props, tick));

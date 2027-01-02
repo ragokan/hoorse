@@ -80,9 +80,6 @@ export function exitCreateMode(state: BranchSheetState): BranchSheetState {
   return { ...state, mode: "list", error: null };
 }
 
-/** The branch-choice dialog's three answers. */
-export type DirtyBranchChoice = "commit" | "stash" | "cancel";
-
 /** The text the commit box uses for a commit's pending state. */
 export type CommitPending = "none" | "commit" | "stage-all" | "push" | "restore";
 

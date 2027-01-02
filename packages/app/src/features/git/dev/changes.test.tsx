@@ -2,7 +2,7 @@
 // List) shows Staged / Changes / Untracked, the diff viewer renders a file's patch (unified / split,
 // wrap, hide whitespace, collapse), stage/unstage/discard (with confirmation) work through the
 // daemon RPCs, a folder holding several repositories gets the repository switcher and the pill sums
-// their totals, and the tab has its states (offline, not a repository, no Track C fallback).
+// their totals, and the tab has its states (offline, not a repository).
 //   nsh test src/features/git/dev/changes.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
@@ -214,7 +214,7 @@ test("a folder of nested repositories: the pill sums them, the switcher lists th
   app.dispose();
 });
 
-test("opening a repository explicitly selects it; not a repository and offline states; no Track C fallback", async () => {
+test("opening a repository explicitly selects it; the offline state; the tab's commit, branch, sync and history parts", async () => {
   const app = await openMac();
   await app.host.send("git.nested");
   await app.waitFor("id:composer-diff-stat-pill");
@@ -230,28 +230,10 @@ test("opening a repository explicitly selects it; not a repository and offline s
   await app.host.send("git.link", { status: "online" });
   await app.waitFor("id:git-diff-list");
   await app.waitFor("id:git-file-list");
-  // Track C's real components are mounted through the contract slots (no fallback list is shown).
   await app.waitFor("id:git-commit-box");
   expect(has(app, "id:git-branch-button")).toBe(true);
   expect(has(app, "id:git-sync-actions")).toBe(true);
   expect(has(app, "id:git-history-section")).toBe(true);
-  expect(has(app, "id:git-commits-fallback")).toBe(false);
-  app.dispose();
-});
-
-test("without Track C's components the tab falls back to its own commits-ahead list", async () => {
-  const app = await openMac();
-  await app.host.send("git.nested");
-  await app.waitFor("id:composer-diff-stat-pill");
-  await app.host.send("git.no-track-c");
-  await app.host.send("git.open-changes");
-  await app.waitFor("id:changes-tab");
-  await app.waitFor("id:git-file-list");
-  // The fallback lists alpha's commit (from the same git.commits read the summary uses).
-  await app.waitFor("id:git-commits-fallback");
-  await app.waitFor("id:git-commit-row-a1b2c3d");
-  expect(has(app, "id:git-history-section")).toBe(false);
-  expect(has(app, "id:git-commit-box")).toBe(false);
   app.dispose();
 });
 

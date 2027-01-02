@@ -1,13 +1,10 @@
-// Throwaway entry: the fixture app with the Changes tab and Track C's commit box, branch button,
-// sync actions, history and commit diff registered through the contract slots, for the Git
-// feature's tests and screenshots. The fixture host's repositories are seeded below and can be
+// Throwaway entry: the fixture app with the Git feature registered, for its tests and screenshots. The fixture host's repositories are seeded below and can be
 // changed from a test through host messages: git.nested (parent folder with two nested repos + a
 // submodule), git.link (connection status), git.open-changes (open the tab, optionally for one
 // repo root), git.open-repository (openRepository), git.edit (mutate a repository's working files
 // and emit filesystem.changed), git.repo (merge fields into one repository and emit), git.fail (a
-// daemon error field on repos/status/diff, or a stage refusal), git.truncated (git.repos truncated flag), git.no-track-c
-// (remove Track C's slots and dialogs to see the fallback), git.stats (write the fake's read logs to
-// Storage).
+// daemon error field on repos/status/diff, or a stage refusal), git.truncated (git.repos truncated flag),
+// git.stats (write the fake's read logs to Storage).
 import { host, mount, platform, Storage } from "nsh";
 import { createFixtureCore, fixtureLink, fixtureTransport, FOLDERS, fakeVcsFile } from "../../../core/fixtures";
 import { HoorseApp } from "../../../app";
@@ -16,7 +13,6 @@ import { registerPanelFeature } from "../../panel";
 import { registerSessionFeature } from "../../session";
 import { registerGitFeature } from "../register";
 import { openChangesTab, openRepository } from "../contracts";
-import { uninstallGitComponents } from "../register-c";
 
 const core = createFixtureCore();
 const transport = fixtureTransport(core);
@@ -280,10 +276,6 @@ host.on<{ value: boolean }>("git.truncated", (data) => {
 
 host.on("git.stats", () => {
   void Storage.setItem("@hoorse:git-dev/stats", JSON.stringify({ repos: transport.git.reposCalls, diff: transport.git.diffCalls })).catch(() => {});
-});
-
-host.on("git.no-track-c", () => {
-  uninstallGitComponents();
 });
 
 // The screens test names its output folder after the running platform ("web", "android", "ios", "macos").

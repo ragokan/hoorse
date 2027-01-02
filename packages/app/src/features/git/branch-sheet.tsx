@@ -3,7 +3,7 @@
 // wide windows). The sheet lists the selected repository's local branches in NSH's Command (its search
 // field, a virtualized list and the keys: Up and Down move the highlight, Return switches), the current
 // branch first and checked, and a Create branch flow with validation. Picking another branch switches to it; a dirty-tree refusal asks Commit & switch /
-// Stash & switch / Cancel through Track C's dirty-branch dialog and carries out the answer.
+// Stash & switch / Cancel through the dirty-branch dialog and carries out the answer.
 // Every host.git.* call passes `props.selectedRepoRoot()` as its directory, never the session
 // folder, and the sheet's title names the repository.
 
@@ -11,7 +11,7 @@ import { computed, effect, resource, signal, untracked, View } from "nsh";
 import { Command, type CommandItem } from "nsh/base";
 import { SWITCH_STASH_PREFIX } from "@hoorse/protocol/git";
 import { Alert, bareInputClass, Button, controlSizing, cx, Dialog, Icon, lineHeight, Pressable, Spinner, TextField, toast, UiText } from "../../ui";
-import type { BranchButtonProps } from "./contracts";
+import type { GitChangesContext } from "./contracts";
 import {
   branchNameProblem,
   enterCreateMode,
@@ -42,7 +42,7 @@ import {
 const NO_MATCH_ID = "\u0000no-match";
 
 /** The branch trigger: a quiet toolbar control showing the branch glyph and the current branch name. */
-export function BranchButton(props: BranchButtonProps) {
+export function BranchButton(props: GitChangesContext) {
   const tick = useGitEvents(props);
   const source = computed(() => gitSource(props, tick));
   const branches = resource(source, async (src) => ({
@@ -106,8 +106,8 @@ export function BranchButton(props: BranchButtonProps) {
 }
 
 export interface BranchSheetProps {
-  scope: BranchButtonProps["scope"];
-  host: BranchButtonProps["host"];
+  scope: GitChangesContext["scope"];
+  host: GitChangesContext["host"];
   selectedRepoRoot: () => string;
   active: () => boolean;
   onRepoChanged: () => void;
@@ -182,7 +182,7 @@ export function BranchSheet(props: BranchSheetProps) {
   };
 
   /** One checkout attempt: done, dirty (switch refused for uncommitted changes), or a plain refusal. */
-  const attemptCheckout = async (host: NonNullable<ReturnType<BranchButtonProps["host"]>>, root: string, branch: string, create: boolean) => {
+  const attemptCheckout = async (host: NonNullable<ReturnType<GitChangesContext["host"]>>, root: string, branch: string, create: boolean) => {
     const answer = await host.git.checkoutBranch(root, create ? { branch, create: true } : { branch });
     if (!answer.error) return { done: true as const, branch: answer.branch ?? branch };
     if (!create && isDirtyRefusal(answer.reason)) return { dirty: true as const, reason: answer.error };
@@ -190,7 +190,7 @@ export function BranchSheet(props: BranchSheetProps) {
   };
 
   const runSwitch = async (
-    host: NonNullable<ReturnType<BranchButtonProps["host"]>>,
+    host: NonNullable<ReturnType<GitChangesContext["host"]>>,
     root: string,
     branch: string,
     create: boolean,
@@ -213,7 +213,7 @@ export function BranchSheet(props: BranchSheetProps) {
         : (await host.git.stash(root, { action: "push", message: `${SWITCH_STASH_PREFIX}${branch}` })).error;
     if (failure) return setError(failure);
     const via = answer.choice === "commit" ? "Committed and switched to" : "Stashed changes and switched to";
-    // The repository changed: refresh every Track C read before the retry so the branch list and
+    // The repository changed: refresh every read before the retry so the branch list and
     // status are current even if the retry refuses.
     bumpGitRevision();
     props.onRepoChanged();

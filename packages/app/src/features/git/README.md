@@ -8,9 +8,8 @@ closable tab; a saved panel holding the old closable `changes` tab migrates to t
 load. It shows the repositories in or around the session folder (or "Not a Git repository"), the
 selected repository's uncommitted files grouped Staged / Changes / Untracked, and the selected
 file's diff. The history and the commit viewer show a rename as one file (`old → new`) and a merge
-against its first parent, whatever the user's git settings say. Commit box, branch button, sync actions, history and commit diff are
-**Track C's** components, mounted through the slots in `contracts.ts`; when they are not
-registered the tab shows a compact commits-ahead list and leaves the toolbar to the repo switcher.
+against its first parent, whatever the user's git settings say. The commit box, branch button, sync actions, history and commit diff act
+on the repository the tab has selected (`contracts.ts` `GitChangesContext`).
 
 ```ts
 registerGitFeature(); // src/features/index.ts, after the fixed tabs
@@ -35,8 +34,8 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   rail (wide columns ≥ 720 pt) and the diff pane (wide: side by side; narrow: tap a file to drill
   in, Back returns to the list), file actions (Stage / Unstage / Discard changes / Delete file /
   Open file; discard under Changes keeps staged edits, under Staged it goes back to HEAD; a rename is
-  two paths, so its diff, Stage and Unstage name both and its header reads `old → new`), Track C
-  slots.
+  two paths, so its diff, Stage and Unstage name both and its header reads `old → new`), the commit
+  box and the history section.
 - `file-list.tsx` — NSH `List` over a plain array of grouped rows or tree rows (stable keys),
   section headers with Stage all / Unstage all (Stage all leaves conflicted files), tree toggle on
   wide rails.
@@ -51,10 +50,10 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   (the composer pill's multi-repo sum).
 - `state.ts` — per scopes selection (repo root, file, section) kept outside the component so a
   retained tab keeps it.
-- `contracts.ts` — the interface with Track C: tab kind constants, `changesTarget`,
-  `openChangesTab`, `openRepository`, `GitChangesContext`, the five component slots and
-  `gitDialogs()` (`confirmDiscard` falls back to the UI confirm dialog; a discard never runs
-  without an explicit confirmation).
+- `contracts.ts` — tab kind constants, `GitChangesTarget`, `openChangesTab`, `openRepository`,
+  `GitChangesContext` and the props of the history section, commit diff and discard confirmation.
+- `dialogs.tsx` — the discard confirmation (a discard never runs without an explicit confirmation) and
+  the dirty-branch dialog.
 - `dev/` — the fixture entry and tests: `changes.test.tsx` (headless app tests), the two `*.screens.test.tsx` frame tests and
   `logic.test.ts` (pure helpers).
 
@@ -93,7 +92,7 @@ is live in every visible folder:
 - File writes (`filesystem.changed`) are coalesced: one `git.status` sweep 2 s after the last write
   and at most 10 s into an unbroken stream. A sweep reads the repositories known to be dirty, then a
   rotating slice of at most six clean ones (16 reads a sweep, four at a time, 32 repositories a folder).
-- The Git tab and Track C's components (`shared.ts` `useGitEvents`/`gitSource`) read only while the
+- The Git tab and its parts (`shared.ts` `useGitEvents`/`gitSource`) read only while the
   tab is shown and the app is visible. File writes re-read the working tree's status after a burst
   (1 s / 5 s: the tab, the commit box, the sync actions) and the commits on a slower beat (5 s / 30 s:
   the tab's ahead summary and the history section; a commit made outside the app shows no event of its
@@ -124,7 +123,7 @@ Run from `packages/app` with `nsh test`:
   repo root, offline, not-a-repository, phone drill-in, stage/unstage all by section, tree
   presentation, binary / too-large / empty / error diff states, repository and status errors with
   Retry, truncated discovery, hide-whitespace refetch, the pill landing on the one changed repo and
-  Track C's history opening a commit diff.
+  the history opening a commit diff.
 - `src/features/git/dev/changes.screens.test.tsx` — Mac frames (sidebar open and
   hidden; frames in `artifacts/git-changes/`).
 - `src/features/git/dev/changes-phone.screens.test.tsx` — phone frames (`scripts/device-test.sh android …`;

@@ -1,18 +1,17 @@
-// Track C's dialogs: the discard confirmation (asked before any discard, from Track B through
-// `gitDialogs()`) and the dirty-branch choice (Commit & switch / Stash & switch / Cancel).
+// The Git tab's dialogs: the discard confirmation (asked before any discard) and the dirty-branch choice
+// (Commit & switch / Stash & switch / Cancel).
 //
 // The discard confirmation is ui's confirmDialog: it names the paths, says it cannot be undone
 // and warns for untracked files (removed from disk). The dirty-branch dialog is a controlled ui
 // Dialog (a bottom sheet on phones, a card on wide windows) fed by a small imperative store: the
-// branch sheet asks it through `askDirtySwitch` and the registered `gitDialogs().confirmDirtySwitch`
-// uses the same store. `register-c.tsx` registers `DirtySwitchHost` as an app-wide overlay so the
-// dialog shows above the Changes tab (and above the branch sheet) wherever it was asked from.
+// branch sheet asks it through `askDirtySwitch`. `register.tsx` registers `DirtySwitchHost` as an app-wide
+// overlay so the dialog shows above the Changes tab (and above the branch sheet) wherever it was asked from.
 
 import { linkedSignal, signal, View } from "nsh";
 import type { SidePanelScope } from "../../app";
 import { Button, confirmDialog, Dialog, TextField, UiText } from "../../ui";
-import type { DiscardConfirmation, GitDialogs } from "./contracts";
-import { commitMessageProblem, type DirtyBranchChoice } from "./branch-logic";
+import type { DiscardConfirmation } from "./contracts";
+import { commitMessageProblem } from "./branch-logic";
 import { folderName } from "../../core";
 import { buttonSize } from "./shared";
 
@@ -101,8 +100,8 @@ export function cancelDirtySwitch(): void {
 }
 
 /**
- * The dirty-branch dialog host, mounted once as an app-wide overlay by `register-c.tsx` (and by
- * the dev entry). Renders nothing while no request is pending.
+ * The dirty-branch dialog host, mounted once as an app-wide overlay by `register.tsx`. Renders nothing
+ * while no request is pending.
  */
 export function DirtySwitchHost() {
   // A new request always starts on the three-way choice with an empty message; an answer takes the dialog
@@ -227,13 +226,3 @@ export function DirtySwitchHost() {
     </Dialog>
   );
 }
-
-/** The Track C dialog implementation the contract asks Track B to call. */
-export const gitDialogs: GitDialogs = {
-  confirmDiscard,
-  async confirmDirtySwitch(input) {
-    const answer = await askDirtySwitch({ scope: input.scope, repoRoot: input.repoRoot, branch: input.branch });
-    const choice: DirtyBranchChoice = answer.choice;
-    return choice;
-  },
-};
