@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, onTestFinished, test } from "bun:test";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,14 +6,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { literalModuleSpecifiers, parsing } from "../../../test-utils/typescript-ast";
 import { chooseLauncher, LAUNCHER_SOURCES, launcherStamp, STAMP_ARGUMENT } from "./launcher-binary";
 
-const directories: string[] = [];
-afterEach(async () => {
-  for (const dir of directories.splice(0)) await rm(dir, { recursive: true, force: true });
-});
-
 async function scratch() {
   const dir = await mkdtemp(join(tmpdir(), "launcher-binary-test-"));
-  directories.push(dir);
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }
 

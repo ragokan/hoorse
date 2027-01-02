@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { onTestFinished, expect, test } from "bun:test";
 import { object } from "../delegation/values.js";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -124,15 +124,10 @@ const shared = sharedPool<Awaited<ReturnType<typeof startShared>>, never>({
   },
   quiesce: (fixture) => removeSessions(fixture.service.client),
 });
-const handedOut: Awaited<ReturnType<typeof startShared>>[] = [];
-
-afterEach(async () => {
-  for (const fixture of handedOut.splice(0)) await shared.release(fixture);
-});
 
 async function start(options: Case) {
   const fixture = await shared();
-  handedOut.push(fixture);
+  onTestFinished(() => shared.release(fixture));
   const directory = await fixture.script(options);
   const service: OpenCodeService = { ...fixture.service, directory };
   const { api } = fixture;
