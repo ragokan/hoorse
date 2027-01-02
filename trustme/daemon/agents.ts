@@ -1,6 +1,6 @@
 // Agents, ownership and visibility. An agent is a folder under <root>/agents with one main session;
 // its name and picture are its OpenCode project's. Its owner, who it is shared with and its main session live in
-// <root>/daemon/agents.json, which only this daemon writes after migration.
+// <root>/daemon/agents.json, which only this daemon writes.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
@@ -18,12 +18,6 @@ export interface AgentRule {
   /** Archived by its owner: nobody sees it until they restore it (Settings → Archived). */
   archived?: true;
 }
-
-/** Always sent: apps built before owners read it as "not everyone's". */
-type ListedAgent = AgentView & { private: true };
-
-/** `seesAll` is always false, since nobody sees every agent: 0.1.10 and older require the field. */
-export type SignedInPerson = PersonView & { seesAll: false };
 
 /**
  * The one visibility rule: an agent is seen by its owner and the people it is shared with. Nobody sees them all, and
@@ -201,7 +195,7 @@ export class Agents {
     return names;
   }
 
-  private async views(person: Person, directories: string[]): Promise<ListedAgent[]> {
+  private async views(person: Person, directories: string[]): Promise<AgentView[]> {
     const conversations: ActivityAgent[] = [];
     for (const directory of directories) {
       const mainSessionId = this.rule(directory)?.mainSessionId;
@@ -231,16 +225,15 @@ export class Agents {
         sharedWith: [...rule.sharedWith],
         ...(rule.mainSessionId ? { mainSessionId: rule.mainSessionId } : {}),
         activity: activity?.get(directory) ?? NO_ACTIVITY,
-        private: true as const,
       };
     });
   }
 
   /**
    * Apps read this again on every change, and the pictures are nearly all of it. An app that sends `pictures`, the names
-   * of those it has, gets each picture's name and only the pictures it lacks; one that doesn't (0.1.10) gets them all.
+   * of those it has, gets each picture's name and only the pictures it lacks; one that names none gets them all.
    */
-  async list(person: Person, input?: unknown): Promise<ListedAgent[]> {
+  async list(person: Person, input?: unknown): Promise<AgentView[]> {
     const { rules } = this.state();
     const visible = [...rules]
       .filter(([, rule]) => canSee(person, rule))
@@ -267,8 +260,6 @@ export class Agents {
   private write(directory: string, next: AgentRule) {
     changeAgents(this.file, (agents) => {
       const row: Record<string, unknown> = { ...record(agents[directory]), ...next };
-      // Before owners, a row said whether everyone saw the agent; nothing reads that now.
-      delete row.private;
       if (!next.mainSessionId) delete row.mainSessionId;
       agents[directory] = row;
     });
@@ -276,7 +267,7 @@ export class Agents {
   }
 
   /** Who else sees the agent: its owner's call alone. The owner is never in the list. */
-  async share(person: Person, input: unknown): Promise<ListedAgent> {
+  async share(person: Person, input: unknown): Promise<AgentView> {
     const value = record(input) ?? {};
     const { directory, rule } = this.visibleRule(person, value.directory);
     if (rule.owner !== person.id) throw new AgentError("Only the owner can share this agent");
@@ -322,11 +313,10 @@ export class Agents {
     return sessionId;
   }
 
-  personView(person: Person): SignedInPerson {
+  personView(person: Person): PersonView {
     return {
       id: person.id,
       name: person.name,
-      seesAll: false,
       ...(person.avatar ? withAvatar(this.avatarUri(person)) : {}),
     };
   }

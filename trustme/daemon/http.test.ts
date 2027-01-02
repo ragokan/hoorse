@@ -97,7 +97,7 @@ test("the tunnel host serves the web shell, its bootstrap and avatars to a house
       e2eePublicKey: "key",
       daemonVersion: "1",
       // Who is signed in, without their picture: the page shows it from trustme.people.list, and it would be most of this read.
-      me: { id: "sam", name: "Sam", seesAll: false },
+      me: { id: "sam", name: "Sam" },
     });
     expect((await s.serve("/trustme/avatars/sam"))!.headers.get("content-type")).toBe("image/png");
     expect((await s.serve("/trustme/avatars/nobody"))!.status).toBe(404);

@@ -667,7 +667,7 @@ describe("a household member's tunnel", () => {
     for (const reply of await Promise.all(calls)) expect(reply.status).toBeLessThan(300);
   }, 60_000);
 
-  // The app saves an edited schedule in place; an 0.1.10 phone on the same server still makes a copy and deletes the old one.
+  // The app saves an edited schedule in place, while another device can still copy one and delete the old one.
   test("edits a schedule in place, beside a phone that replaces it", async () => {
     const { member, phone, own, other, service } = home;
     const base = "/api/experimental/automation";
@@ -753,7 +753,7 @@ describe("a household member's tunnel", () => {
     const redirected = { ...prompts, to: { session: theirs.id } };
     expect(await outcome(edit(running, { action: redirected }))).toBe("permission_denied");
 
-    // The 0.1.10 phone's edit: a paused copy, then the old one goes. The web app's edit of the old one then fails.
+    // The phone makes a paused copy, then the old one goes. The web app's edit of the old one then fails.
     const copy = await make(phone, "copied by the phone", zone);
     await tunnel(phone, "POST", `${base}/${copy}/pause`);
     expect((await tunnel(phone, "DELETE", `${base}/${paused}`)).status).toBe(204);

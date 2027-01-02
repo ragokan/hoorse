@@ -4,9 +4,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { brotliCompressSync } from "node:zlib";
-import type { WebBootstrap } from "@hoorse/protocol/trustme/views";
+import type { PersonView, WebBootstrap } from "@hoorse/protocol/trustme/views";
 import type { AccessResult } from "./access";
-import type { Agents, SignedInPerson } from "./agents";
+import type { Agents } from "./agents";
 import { GENUI_FRAME_PATH, genuiFrameResponse } from "./genui/frame";
 import type { Person } from "./people";
 
@@ -74,11 +74,8 @@ export interface TunnelHttp {
  * /trustme/bootstrap.json: the daemon's key and who is signed in. The page needs the person before its
  * first frame and shows their picture from `trustme.people.list`; inline, the picture would be nearly all of this read.
  */
-export function webBootstrap(
-  host: Omit<WebBootstrap, "me">,
-  me: SignedInPerson,
-): WebBootstrap & { me: SignedInPerson } {
-  return { ...host, me: { id: me.id, name: me.name, seesAll: me.seesAll } };
+export function webBootstrap(host: Omit<WebBootstrap, "me">, me: PersonView): WebBootstrap {
+  return { ...host, me: { id: me.id, name: me.name } };
 }
 
 function file(path: string, request: Request, headers: Record<string, string>): Response {

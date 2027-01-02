@@ -116,13 +116,7 @@ export function parseCandidates(reply: string, people: ReadonlySet<string>): Can
  * process, so a write reads it again and nothing runs in between.
  */
 class Checkpoints {
-  constructor(private readonly path: string) {
-    // Before 0.1.11 the file lost chats. Checking those again would bring back memories people deleted, so what it
-    // doesn't name counts as checked until the first start with it.
-    const saved = this.all();
-    if (Object.keys(saved).length > 0 && saved[OTHERS] === undefined)
-      this.write({ [OTHERS]: Date.now(), ...saved });
-  }
+  constructor(private readonly path: string) {}
 
   get(sessionID: string): number {
     const saved = this.all();

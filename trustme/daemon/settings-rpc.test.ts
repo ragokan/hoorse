@@ -492,7 +492,7 @@ test("the Settings RPCs answer each person about themselves; Archived agents car
   expect((await rpc("alex", "trustme.agents.archived")).body.output).toEqual({ agents: [] });
   const renamed = await rpc("sam", "trustme.people.update", { name: "Sam Rivera" });
   expect(renamed.body.output).toEqual({
-    person: { id: "sam", name: "Sam Rivera", seesAll: false },
+    person: { id: "sam", name: "Sam Rivera" },
   });
   expect((await rpc("sam", "trustme.people.update", { name: "" })).body).toEqual({
     error: "Write a name",

@@ -112,9 +112,8 @@ test("visibility: an agent is its owner's and the people it is shared with; nobo
       owner: "sam",
       sharedWith: ["alex"],
       activity: { running: false, needsYou: 0, unread: 0 },
-      private: true,
     });
-    expect(h.agents.personView(alex)).toEqual({ id: "alex", name: "Alex", seesAll: false });
+    expect(h.agents.personView(alex)).toEqual({ id: "alex", name: "Alex" });
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
@@ -127,7 +126,7 @@ test("the agents list leaves out the pictures an app says it has, and only for a
     const full = await h.agents.list(sam);
     const picture = { override: "data:image/png;base64,AA", color: "#9575db" };
     expect(full[0].icon).toEqual(picture);
-    // 0.1.10 and older send no `pictures`: they get no new field either.
+    // Without a `pictures` list there is no new field either.
     for (const input of [undefined, null, {}, { pictures: "all" }])
       expect(await h.agents.list(sam, input)).toEqual(full);
 
@@ -201,8 +200,6 @@ test("only the owner shares an agent; the list is checked, saved privately and a
     );
     const view = await h.agents.share(sam, {
       directory,
-      // An app from before owners still sends this; it changes nothing.
-      private: false,
       sharedWith: ["sam", "robin", "robin", "alex"],
     });
     expect(view.sharedWith).toEqual(["robin", "alex"]);
@@ -218,9 +215,10 @@ test("only the owner shares an agent; the list is checked, saved privately and a
     await h.agents.share(sam, { directory, sharedWith: [] });
     expect((await h.agents.list(robin)).map((agent) => agent.name)).toEqual(["garden"]);
     expect((await h.agents.list(alex)).map((agent) => agent.name)).not.toContain("Health - Sam");
-    // Saving a row from before owners writes its owner and drops the old flag.
+    // Saving a row from before owners writes its owner and keeps its other keys.
     await h.agents.share(alex, { directory: h.agent("garden"), sharedWith: ["robin", "sam"] });
     expect(JSON.parse(await readFile(file, "utf8")).agents[h.agent("garden")]).toEqual({
+      private: false,
       owner: "alex",
       sharedWith: ["robin", "sam"],
     });
@@ -332,7 +330,6 @@ test("the extension answers the agents RPCs as the connection's person and stamp
               owner: "alex",
               sharedWith: ["robin"],
               activity: { running: false, needsYou: 0, unread: 0 },
-              private: true,
             },
           ],
         },

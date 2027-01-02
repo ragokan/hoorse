@@ -52,7 +52,7 @@ find . -type f ! -name SHA256SUMS -print0 | xargs -0 shasum -a 256 >SHA256SUMS
   running" and exit 3.
 
 **The config and the plugin move together, in both directions.** Never write one release's config beside another's
-plugin: before 0.1.11 the config's rules ask before an agent sends mail, and from 0.1.11 its policies and the plugin do.
+plugin: which of the two asks before an agent sends mail can differ between releases.
 By hand, that is `launchctl bootout gui/$(id -u)/com.ragokan.trustme-opencode`, then the checkout, then `bootstrap.ts`. To go back, stop
 it, put back `opencode.json`, `service.json`, `cc-proxy/config.json` and both copies of the launchd plist, move the
 checkout, and `launchctl bootstrap` the plist.
