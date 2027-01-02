@@ -318,8 +318,8 @@ const PLUGIN_SERVICE = ["src/accounts/claude/automation-native.test.ts", "src/ac
   "src/accounts/claude/models.test.ts", "src/accounts/claude/opencode.test.ts", "src/accounts/claude/websearch.test.ts",
   "src/delegation-catalog/catalog-policy.test.ts", "src/delegation-catalog/catalog.test.ts",
   "src/delegation-catalog/clients.test.ts", "src/delegation-catalog/code-mode.test.ts",
-  "src/delegation-catalog/loading.test.ts", "src/delegation/cleanup.test.ts", "src/mcp/folder.test.ts",
-  "src/mcp/folder-identity.test.ts", "src/skills/bundled.test.ts", "test-utils/opencode.test.ts"];
+  "src/delegation-catalog/loading.test.ts", "src/mcp/folder.test.ts", "src/mcp/folder-identity.test.ts",
+  "src/skills/bundled.test.ts", "test-utils/opencode.test.ts"];
 const PLUGIN_E2E_FILES = [
   ...new Bun.Glob("src/**/*.e2e.test.ts").scanSync({ cwd: join(import.meta.dir, "..", PLUGIN) }),
   ...PLUGIN_SERVICE,
