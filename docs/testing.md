@@ -35,9 +35,11 @@ Create temporary roots with `mkdtemp`. Cleanup may remove only that run's exact 
 never `/`, `/tmp`, `$TMPDIR`, `$HOME` or a symlink. A shared temp-root value is not an owned fixture.
 
 Tie cleanup to the scope with a `using` declaration: `using _removal = removeAfter(dir)`
-(`test-utils/remove-after.ts`), `await using x = closing(x)` for anything with `close()`, and
-`await using server = stopping(server)` for a `Bun.serve` server (`test-utils/closing.ts`). Spies
-are `using` too. Disposal runs in reverse declaration order, also when an assertion throws, so
+(`test-utils/remove-after.ts`), `await using x = closing(x)` for anything with `close()`,
+`using server = Bun.serve(...)` for a server, or `await using server = stopping(server)` when the
+stop must finish first (`test-utils/closing.ts`). The OpenCode harness, the fake model and shared
+fixtures dispose themselves. The plugin's helpers are in `packages/oc-plugin/test-utils`, which the
+root files re-export. Spies are `using` too. Disposal runs in reverse declaration order, also when an assertion throws, so
 declare what must close last first. Keep a `try/finally` only for cleanup that is more than a close
 or a removal.
 
