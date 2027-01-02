@@ -60,7 +60,6 @@ function Demo() {
       open={inDialog ? true : open()}
       onOpenChange={open.set}
       searchPlaceholder="Search models"
-      searchTestID="combo-list-search"
       optionTestID={(value) => `combo-option-${value}`}
       testID={inDialog ? "combo-list-dialog" : "combo-list-popup"}
       footer={mode().startsWith("footer") ? <Text class="px-3 py-2" testID="combo-footer">Footer text</Text> : undefined}

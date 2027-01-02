@@ -60,7 +60,6 @@ function BranchSwitcherDemo() {
         open={open()}
         onOpenChange={open.set}
         searchPlaceholder="Filter branches..."
-        searchTestID="branch-search"
         emptyText={failed() ? "" : "No branches found."}
         footer={
           failed() ? (

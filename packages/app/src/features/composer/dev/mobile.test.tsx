@@ -93,9 +93,9 @@ test("Android New session opens the Host and Project sheets; title Next moves to
   await app.press("id:new-workspace-host-picker-option-local");
   await app.waitFor("id:new-workspace-host-picker-add-host", { state: "gone" });
   await app.press("id:new-workspace-project-picker-trigger");
-  await app.type("id:new-workspace-project-picker-search", "harb");
+  await app.type("label:Search projects", "harb");
   await app.press("text:harbor-api");
-  await app.waitFor("id:new-workspace-project-picker-search", { state: "gone" });
+  await app.waitFor("label:Search projects", { state: "gone" });
   await app.type("id:new-session-title-input", "Mobile setup");
   await app.submit("id:new-session-title-input");
   await app.keyboard.press("x");

@@ -1,13 +1,13 @@
 // The compact combobox picker sheet on Android: its footer sits at the visible bottom with an opaque surface, and
-// the 60 % rest still scrolls to its last row (the panel is as tall as the 90 % detent; the hidden bottom is padded).
+// a drag up from the 60 % rest reaches its last row above the footer.
 //   scripts/device-test.sh android src/ui/controls/dev/combobox-sheet.device.test.tsx
 import { expect, open, test } from "nsh/test";
 import { readPng } from "../../../features/timeline/dev/png";
 
 const ENTRY = "./ComboboxSheetEntry.tsx";
 const DIR = "artifacts/mobile/android";
-/** The sheet surface0 colour (RGB 30 30 30) and the last row's marker (#ff00ff). */
-const isSurface0 = (r: number, g: number, b: number) => Math.abs(r - 30) <= 3 && Math.abs(g - 30) <= 3 && Math.abs(b - 30) <= 3;
+/** The sheet surface0 colour (the default theme's, RGB 23 23 23) and the last row's marker (#ff00ff). */
+const isSurface0 = (r: number, g: number, b: number) => Math.abs(r - 23) <= 3 && Math.abs(g - 23) <= 3 && Math.abs(b - 23) <= 3;
 const isMagenta = (r: number, g: number, b: number) => r > 200 && g < 90 && b > 200;
 /** Counts magenta marker pixels in the visible content region (below the sheet top, above the footer); every
  * third pixel in a row and every third row, so the scan stays well inside the device host's 2 s JS call budget. */
@@ -22,7 +22,7 @@ function magenta(pixels: ReturnType<typeof readPng>, footerBandTopDp: number, px
   return count;
 }
 
-test("the compact combobox picker's footer is opaque at the visible bottom and its last row is reachable at 60 %", async () => {
+test("the compact combobox picker's footer is opaque at the visible bottom and a drag up reaches its last row", async () => {
   using app = await open(ENTRY, { platform: "android" });
   await app.waitFor("id:probe-option-0", { timeout: 15_000 });
   await app.waitFor("id:probe-footer");
@@ -82,21 +82,13 @@ test("the compact combobox picker's footer is opaque at the visible bottom and i
   expect(opaque).toBe(true);
   expect(ink).toBeGreaterThan(50);
 
-  // Scroll the rows to their end: the last row (its magenta marker) comes into view above the footer, and the sheet
-  // stays at its 60 % rest.
+  // Drag the rows up (the sheet grows to 90 % first, then the list scrolls): the last row (its magenta marker) comes
+  // into view above the footer.
   expect(magenta(pixels, heightDp - safeBottom - 44, pxPerDp)).toBe(0);
-  await app.host.send("probe:scroll-end", {});
+  await app.scroll("id:probe-option-0", 2000);
   await app.wait(400);
   const afterBytes = await app.screenshot(`${DIR}/combobox-sheet-last.png`);
   const after = readPng(afterBytes);
-  const topAfter = (() => {
-    for (let y = Math.floor(heightDp * 0.2 * pxPerDp); y < after.height; y++) {
-      const at = (y * after.width + Math.floor(after.width / 2)) * after.channels;
-      if ((after.data[at]! + after.data[at + 1]! + after.data[at + 2]!) / 3 >= 24) return y;
-    }
-    return -1;
-  })();
-  expect(Math.abs(topAfter / pxPerDp - heightDp * 0.4) < 3).toBe(true);
   const marker = magenta(after, heightDp - safeBottom - 44, pxPerDp);
   console.log(`combobox picker magenta marker pixels above footer after scroll-end: ${marker}`);
   expect(marker > 50).toBe(true);

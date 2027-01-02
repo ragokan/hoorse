@@ -1,6 +1,6 @@
 // The host chooser: "Which host?" before an action that needs one (the Command Center's host actions). It is the ui ComboboxPopover's anchorless dialog, a sheet on
 // phones, with each host's status dot as its leading mark. On native its rows take the touch height (44 pt, with 4 pt
-// margins: `touchRows`), and on native compact nothing starts highlighted (`highlightFirst`): Return still chooses the
+// margins: `touchRows`), and on native compact no highlight is drawn (`highlightFirst`): Return still chooses the
 // first host.
 //
 // `chooseHost(input)` lists the saved hosts (local first, `input.filter` applied): none opens Add host
@@ -105,7 +105,6 @@ export function HostChooserHost() {
         void current.onChooseHost(hostId);
       }}
       searchPlaceholder="Search hosts..."
-      searchTestID="host-chooser-search"
       emptyText="No matching hosts"
       emptyTestID="host-chooser-empty"
       optionTestID={(value) => `host-chooser-row-${value}`}

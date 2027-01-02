@@ -152,7 +152,6 @@ export function NewSessionFields(props: {
           offset={5}
           searchable
           searchPlaceholder="Search projects"
-          searchTestID="new-workspace-project-picker-search"
           emptyText="No projects available."
           testID="new-workspace-project-picker"
           optionTestID={(value) => `new-workspace-project-picker-option-${serverId()}:${f.projects().find((project) => project.canonical === value)?.id ?? value}`}

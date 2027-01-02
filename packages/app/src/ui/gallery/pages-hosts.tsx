@@ -137,7 +137,6 @@ function FormAndChooserDemo() {
         value={chosen() === "none" ? null : chosen()}
         onSelect={chosen.set}
         searchPlaceholder="Search hosts..."
-        searchTestID="demo-chooser-search"
         optionTestID={(value) => `demo-chooser-row-${value}`}
         testID="demo-chooser"
       />

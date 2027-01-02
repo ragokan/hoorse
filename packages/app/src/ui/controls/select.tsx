@@ -309,7 +309,6 @@ function TitledSelect(props: SelectProps) {
       onOpenChange={setOpen}
       searchable={props.searchable === true}
       searchPlaceholder={props.searchPlaceholder}
-      searchTestID={props.searchTestID}
       emptyText={props.loading && props.options.length === 0 ? "Loading..." : props.emptyText}
       optionTestID={props.optionTestID}
       placement={props.placement}

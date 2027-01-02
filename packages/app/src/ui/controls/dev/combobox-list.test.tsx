@@ -9,7 +9,7 @@ const ENTRY = "./ComboboxListEntry.tsx";
 const WINDOW = { clock: {}, platform: "macos" as const, width: 800, height: 600 };
 const MODE_KEY = "@hoorse:dev/combobox-list-mode";
 const optId = (n: number) => `id:combo-option-m${n}`;
-// The popup's search is Command's (found by its label); the dialog's keeps its test id.
+// Command's search field takes no test id: found by its label.
 const POPUP_SEARCH = "label:Search models";
 
 async function openPicker(app: App) {
@@ -64,17 +64,17 @@ test("popup and dialog heights stay as measured", async () => {
     using app = await open(ENTRY, { ...WINDOW, width: 1200, height: 800, storage: { [MODE_KEY]: mode } });
     await app.waitFor(optId(1));
     const dialog = app.layout("id:combo-list-dialog")!;
-    const s = app.layout("id:combo-list-search");
+    const s = app.layout(POPUP_SEARCH);
     const f = app.layout(optId(1));
     const last = app.layout(optId(mode === "dialog300" ? 300 : 3));
     console.log(`COMBO_SIZE mode=${mode} dialogH=${dialog.height} searchY=${s?.y} firstY=${f?.y} lastRowY=${last?.y}`);
     if (mode === "dialog3") {
-      expect(s?.y).toBe(335);
-      expect(f?.y).toBe(389);
-      expect(last?.y).toBe(461);
+      expect(s?.y).toBe(346);
+      expect(f?.y).toBe(387);
+      expect(last?.y).toBe(459);
     } else {
-      expect(s?.y).toBe(125);
-      expect(f?.y).toBe(179);
+      expect(s?.y).toBe(134);
+      expect(f?.y).toBe(175);
     }
   }
 });
@@ -159,6 +159,19 @@ test("a row's trailing action: its press reaches the button and does not choose 
   using app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: "action3" } });
   await app.press("id:combo-trigger");
   await app.waitFor("id:combo-action-m2");
+  await app.press("id:combo-action-m2");
+  await app.waitUntil(() => app.texts().includes("acted m2"));
+  expect(app.texts()).toContain("chosen m1");
+  expect(app.shows("id:combo-action-m2")).toBe(true);
+  await app.press(optId(2));
+  await app.waitUntil(() => app.texts().includes("chosen m2"));
+});
+
+test("a phone's sheet: a row's trailing action does not choose the row", async () => {
+  using app = await open(ENTRY, { clock: {}, platform: "android", width: 412, height: 915, storage: { [MODE_KEY]: "action3" } });
+  await app.press("id:combo-trigger");
+  await app.waitFor("id:combo-action-m2");
+  await app.wait(600);
   await app.press("id:combo-action-m2");
   await app.waitUntil(() => app.texts().includes("acted m2"));
   expect(app.texts()).toContain("chosen m1");

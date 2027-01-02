@@ -20,15 +20,15 @@ test("project picker search: one tap on a result picks it (keyboard up)", async 
     await app.waitUntil(() => (app.viewStyle(drawer)?.effectiveOpacity ?? 0) === 0);
   }
   await app.press("id:new-workspace-project-picker-trigger");
-  await app.waitFor("id:new-workspace-project-picker-search", { timeout: 10000 });
-  await app.type("id:new-workspace-project-picker-search", "harb");
+  await app.waitFor("label:Search projects", { timeout: 10000 });
+  await app.type("label:Search projects", "harb");
   await app.waitFor("id:new-workspace-project-picker-option-srv_fixture:prj_harbor");
   await app.wait(450);
   await app.screenshot("artifacts/mobile/android/project-picker-search-before.png");
   // One tap while the keyboard is up must pick the project and close the picker.
   // Regression: the combobox results Scroll (keyboardShouldPersistTaps default) ate the tap to dismiss the keyboard instead.
   await app.press("id:new-workspace-project-picker-option-srv_fixture:prj_harbor");
-  await app.waitUntil(() => !app.shows("id:new-workspace-project-picker-search"), { timeout: 10000 });
+  await app.waitUntil(() => !app.shows("label:Search projects"), { timeout: 10000 });
   await app.wait(450);
   await app.screenshot("artifacts/mobile/android/project-picker-search-after.png");
 }, 120000);
