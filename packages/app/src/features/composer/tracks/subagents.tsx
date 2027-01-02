@@ -4,10 +4,10 @@
 // status and that of the subagents below it.
 // TODO: virtualize more than 20 rows (a fixed-width panel without its own scroll, a FlatList up to 400 tall, its
 // keyboard); this panel scrolls them all (README).
-import { computed, type JSX, View } from "nsh";
+import { computed, View } from "nsh";
 import type { HostStore, SessionInfo } from "../../../core";
 import { modelKey, sameElements, sessionActivity } from "../../../core";
-import { Icon, IconButton, iconButtonGlyphSize, Spinner, STATUS_GEOMETRY, StatusRing, TOOLTIP_DELAY, UiText } from "../../../ui";
+import { Icon, IconButton, iconButtonGlyphSize, Spinner, StatusIcon, TOOLTIP_DELAY, UiText } from "../../../ui";
 import { isCompact, isNative } from "../../../app";
 import { modelProviderBrand } from "../logic/agent-controls";
 import { type ArchiveFinishedStatus, isArchivingSubagent } from "../archive";
@@ -321,47 +321,5 @@ function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArch
         </>
       )}
     </ComposerTrackRow>
-  );
-}
-
-const DOT_OFFSET = -2;
-const ALERT_OFFSET = -3;
-const DOT_SIZE = STATUS_GEOMETRY.filledDot + 2;
-const RING_OFFSET = DOT_OFFSET - (STATUS_GEOMETRY.ringFrame - DOT_SIZE) / 2;
-
-function overlayDot(bucket: TrackBucket | null) {
-  if (bucket === "failed") return "status-dot-danger" as const;
-  if (bucket === "usage_limited") return "status-dot-warning" as const;
-  if (bucket === "attention") return "status-dot-success" as const;
-  return null;
-}
-
-/** The agent mark with the running ring, an 8 pt dot or the needs-input alert at its corner. */
-function StatusIcon(props: { bucket: TrackBucket | null; backdrop: "surface1" | "surface2"; children: JSX.Element }) {
-  return (
-    <View class="relative shrink-0 items-center justify-center" style={{ width: 14, height: 14 }}>
-      {props.children}
-      <If when={props.bucket === "running"}>
-        <View class="absolute" style={{ right: RING_OFFSET, bottom: RING_OFFSET }} role="progressbar" accessibilityLabel="Agent running">
-          <StatusRing backdrop={props.backdrop} />
-        </View>
-      </If>
-      <If when={overlayDot(props.bucket)}>
-        {(color) => (
-          <View
-            class={`absolute rounded-(--radius-round) border bg-${color()} border-${props.backdrop}`}
-            style={{ right: DOT_OFFSET, bottom: DOT_OFFSET, width: DOT_SIZE, height: DOT_SIZE }}
-          />
-        )}
-      </If>
-      <If when={props.bucket === "needs_input"}>
-        <View
-          class="absolute items-center justify-center rounded-(--radius-round) bg-status-dot-warning"
-          style={{ right: ALERT_OFFSET, bottom: ALERT_OFFSET, width: STATUS_GEOMETRY.alert, height: STATUS_GEOMETRY.alert }}
-        >
-          <Icon name="circle-alert" size={STATUS_GEOMETRY.alert} color="surface0" />
-        </View>
-      </If>
-    </View>
   );
 }
