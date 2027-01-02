@@ -27,7 +27,6 @@ import {
   TOUCH_TARGET,
   UiText,
 } from "../../../ui";
-import { ComposerMenuSheet } from "../ui/composer-sheet";
 import { COMPOSER_PILL_CLEARANCE } from "../logic/geometry";
 
 /** How far the pill rail's fade runs past the pills' top, dissolving the transcript text behind it. */
@@ -146,14 +145,9 @@ export function ComposerTrackPill(props: {
   testID: string;
   panelTitle: string;
   accessibilityLabel?: string;
-  onOpenChange?: (open: boolean) => void;
   children: JSX.Element;
 }) {
   const open = signal(false);
-  const setOpen = (next: boolean) => {
-    open.set(next);
-    props.onOpenChange?.(next);
-  };
   const panelWidth = () => Math.min(PANEL_MAX_WIDTH, Math.max(0, windowSize().width - 16 * 2));
   const trigger = () => (
     <View
@@ -163,7 +157,6 @@ export function ComposerTrackPill(props: {
       accessibilityState={{ expanded: open() }}
       hitSlop={{ top: PILL_HIT_SLOP(), bottom: PILL_HIT_SLOP() }}
       testID={props.testID}
-      onPress={isCompact() ? () => setOpen(true) : undefined}
     >
       <Each of={[...props.segments]} key={(segment) => `${segment.bucket ?? "none"}:${segment.text}`}>
         {(segment, index) => (
@@ -178,37 +171,33 @@ export function ComposerTrackPill(props: {
       </Each>
     </View>
   );
-  const rows = () => <TrackPanel.Provider value={{ close: () => setOpen(false) }}>{props.children}</TrackPanel.Provider>;
+  const rows = () => <TrackPanel.Provider value={{ close: () => open.set(false) }}>{props.children}</TrackPanel.Provider>;
   return (
-    <If when={isCompact()} else={<Popover
+    <Popover
       open={open()}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => open.set(next)}
       placement="top"
       align="start"
       offset={PANEL_OFFSET}
       class="py-1"
+      compactMode="sheet"
+      sheetTitle={props.panelTitle}
       testID={`${props.testID}-panel`}
       trigger={trigger()}
     >
-      <Scroll
-        class="shrink"
-        style={{ minWidth: Math.min(PANEL_MIN_WIDTH, panelWidth()), maxWidth: panelWidth(), maxHeight: PANEL_MAX_HEIGHT - 10 }}
-        testID={`${props.testID}-panel-scroll`}
-      >
+      {/* The compact layout's sheet scrolls by itself. */}
+      <If when={isCompact()} else={
+        <Scroll
+          class="shrink"
+          style={{ minWidth: Math.min(PANEL_MIN_WIDTH, panelWidth()), maxWidth: panelWidth(), maxHeight: PANEL_MAX_HEIGHT - 10 }}
+          testID={`${props.testID}-panel-scroll`}
+        >
+          {rows()}
+        </Scroll>
+      }>
         {rows()}
-      </Scroll>
-    </Popover>}>
-      {trigger()}
-      <ComposerMenuSheet
-        title={props.panelTitle}
-        open={open()}
-        onClose={() => setOpen(false)}
-        testID={`${props.testID}-panel`}
-        scrollTestID={`${props.testID}-panel-scroll`}
-      >
-        {rows()}
-      </ComposerMenuSheet>
-    </If>
+      </If>
+    </Popover>
   );
 }
 
