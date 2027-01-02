@@ -5,7 +5,7 @@ import type { Context } from "@opencode/plugin/promise/plugin";
 import { Brand } from "effect";
 import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
 import { standIn } from "../../test-utils/stand-in";
-import { currentEdges, hostID, observationKey, recordEdge } from "./state.js";
+import { currentEdges, recordEdge } from "./state.js";
 import { memoryStorage, readOnlySessions } from "./fixture-state.js";
 import { holdAdmission } from "./admission.js";
 import { createDelegation } from "./tools.js";
@@ -35,7 +35,7 @@ test("continuing a grouped child preserves only its own current group", async ()
   const record = (parent: string, call: string, group?: string) =>
     recordEdge(ctx, toolContext(parent, call), "child", group === undefined ? {} : { group });
 
-  const initial = await record("parent", "one", "review");
+  await record("parent", "one", "review");
   const continued = await record("parent", "two");
   expect(continued.group).toBe("review");
   expect(
@@ -45,9 +45,6 @@ test("continuing a grouped child preserves only its own current group", async ()
   await Bun.sleep(2);
   const changed = await record("parent", "five", "followup");
   expect(changed.group).toBe("followup");
-  // Legacy storage had edges and policy but no current-operation pointer.
-  await storage.remove(observationKey(initial, await hostID(ctx)));
-  expect((await record("parent", "six")).group).toBe("followup");
 });
 
 test("a caller that gives up during a launch keeps the parent and child locks until native settles", async () => {

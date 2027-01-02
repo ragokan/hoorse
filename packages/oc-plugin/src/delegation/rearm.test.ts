@@ -69,6 +69,8 @@ test("idle rearming skips local children whose completion is already persisted",
   const open = testEdge({ ...local, operationID: "open", sessionID: "open-child" });
   data.set("delegation/edge/done", done);
   data.set("delegation/edge/open", open);
+  data.set("delegation/current/parent/local/done-child", "done");
+  data.set("delegation/current/parent/local/open-child", "open");
   data.set("delegation/result/done", { status: "completed", observedAt: 1 });
   data.set("delegation/result/open", { status: "pending", observedAt: 1 });
   const delegation = await createDelegation(ctx);

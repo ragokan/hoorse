@@ -792,7 +792,7 @@ not parse cc-proxy's exit-75 stderr countdown and cannot replace the durable rec
 Plugin-internal inputs carry `opencodeImprovedInput: { type: "automatic", kind }`
 provenance and **never** reset a spent budget: scheduled wakes, completion/attention
 and child-input notices, and any other plugin
-injection. Native `metadata.automation` and legacy `metadata.schedule` are always automatic. Unknown reserved provenance is
+injection. Native `metadata.automation` is always automatic. Unknown reserved provenance is
 non-resetting. Explicit parent work carries `type: "parent-work"`; unmarked native
 prompts remain the direct-user path. Synthetic execution alone does not grant a
 fresh budget.

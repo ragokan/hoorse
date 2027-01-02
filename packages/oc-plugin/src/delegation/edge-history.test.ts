@@ -159,7 +159,7 @@ const stores: [string, (data: Map<string, unknown>) => void][] = [
     },
   ],
   [
-    "no pointer: the latest edge by time wins, the later key on a tie",
+    "a key with no pointer has no current edge",
     (data) => {
       put(data, record("a", { createdAt: 3 }), false);
       put(data, record("b", { createdAt: 3 }), false);
@@ -226,6 +226,7 @@ async function referenceCurrentEdges(ctx: Context) {
   }
   for (const [key] of current) {
     const operationID = await ctx.storage.get(key);
+    if (operationID === undefined) current.delete(key);
     if (typeof operationID !== "string") continue;
     const edge = byOperation.get(operationID);
     if (edge && observationKey(edge, "host") === key) current.set(key, edge);

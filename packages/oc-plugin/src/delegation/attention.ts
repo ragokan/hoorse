@@ -203,8 +203,8 @@ export async function deliverAttention(
         }
         if (settledNoticeReceipt(previous)) return;
         const outstandingKey = `${outstandingPrefix(edge, localID)}${id}`;
-        // Never evict admitted work, including legacy indexes already over the limit. Only
-        // new entries need capacity; retries keep their existing slot under these locks.
+        // Never evict admitted work: only new entries need capacity, and retries keep their
+        // existing slot under these locks.
         if (
           (await ctx.storage.get(outstandingKey)) === undefined &&
           (

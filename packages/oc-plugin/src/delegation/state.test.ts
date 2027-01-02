@@ -90,6 +90,7 @@ test("an edge with retired fields loads without interpreting them or rewriting s
   const { ctx, data } = fixture();
   const saved = legacyEdge({ keepAlive: false, hidden: true });
   data.set(`delegation/edge/${saved.operationID}`, saved);
+  data.set(observationKey(saved, "source"), saved.operationID);
   const before = structuredClone([...data]);
   const [edge] = await edges(ctx);
   expect(edge).toMatchObject({ kind: "native", inputDigest: saved.inputDigest, group: null });
@@ -225,7 +226,7 @@ test("a parent's current edges are the full read's, without reading other parent
   add("parent", "child-b", "b1", 2);
   point("parent", "child-a", "a2");
   point("parent", "child-b", "b1");
-  // Recorded before pointers existed, and a pointer whose edge can't be read.
+  // Records with no pointer, and a pointer whose edge can't be read.
   add("older", "child-c", "c1", 4);
   add("older", "child-c", "c2", 5);
   add("stale", "child-d", "d1", 6);

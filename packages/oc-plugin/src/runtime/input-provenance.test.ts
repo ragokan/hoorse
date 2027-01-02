@@ -31,12 +31,11 @@ test.each([
   expect(isNewWorkInput(automaticInput(kind))).toBe(false);
 });
 
-test("native automation and legacy schedule provenance win over explicit parent work", () => {
-  for (const key of ["automation", "schedule"])
-    for (const value of [{ id: "automatic" }, {}, null, false, "automatic", undefined]) {
-      expect(isNewWorkInput({ [key]: value })).toBe(false);
-      expect(isNewWorkInput({ ...parentWorkInput(), [key]: value })).toBe(false);
-    }
+test("native automation provenance wins over explicit parent work", () => {
+  for (const value of [{ id: "automatic" }, {}, null, false, "automatic", undefined]) {
+    expect(isNewWorkInput({ automation: value })).toBe(false);
+    expect(isNewWorkInput({ ...parentWorkInput(), automation: value })).toBe(false);
+  }
 });
 
 test("a message another session sent is not new human work", () => {

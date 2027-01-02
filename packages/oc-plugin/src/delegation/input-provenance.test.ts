@@ -163,6 +163,10 @@ test.each(["queue", "steer"])(
 test("child input and incomplete-attention notices are automatic, with routing metadata retained", async () => {
   const { ctx, data } = fixture();
   data.set(`delegation/edge/${edge.operationID}`, edge);
+  data.set(
+    `delegation/current/${edge.parentSessionID}/destination/${edge.sessionID}`,
+    edge.operationID,
+  );
   await deliverAttention(ctx, edge, {
     terminal: false,
     attentionComplete: false,
