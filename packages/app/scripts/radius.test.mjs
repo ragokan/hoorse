@@ -16,7 +16,7 @@ const APP = new URL("../", import.meta.url);
 const SRC = new URL("src/", APP);
 const MODULE = "ui/design/radius.ts";
 // The count of uses of numbered tokens (`card-8`) today: lower it when sites take the part's plain name, never raise it.
-const NUMBERED_USES_MAX = 149;
+const NUMBERED_USES_MAX = 147;
 
 function sourceFiles(dir) {
   const out = [];

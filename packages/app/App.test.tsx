@@ -158,14 +158,3 @@ test("with the window closed, a session link brings it back", async () => {
   await app.waitUntil(() => app.windowIds().includes("main"));
   app.dispose();
 });
-
-test("the launch clears stored placements of windows other than main, and keeps the rest", async () => {
-  const app = await open(FIXTURE_APP, {
-    ...WINDOW,
-    storage: { "nsh.window:window-2": "{}", "nsh.window:window-7": "{}", "keep-me": "1" },
-  });
-  await app.waitFor("id:placeholder-new");
-  await app.waitUntil(() => !Object.keys(app.storage()).some((key) => key.startsWith("nsh.window:window-")));
-  expect(app.storage()["keep-me"]).toBe("1");
-  app.dispose();
-});

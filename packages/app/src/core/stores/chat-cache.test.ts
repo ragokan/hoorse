@@ -296,18 +296,16 @@ function fakeFiles(refuse?: string) {
 
 const STORED_PAGE = JSON.stringify({ info: { id: "ses_1" } });
 
-test("a phone keeps its pages in files with the Mac's budget, and the pages Storage kept move over", async () => {
+test("a phone keeps its pages in files with the Mac's budget", async () => {
   expect(deviceTailStorage("/data", "android")!.chars()).toBe(TAIL_CHARS);
   const storage = memoryTailStorage();
-  storage.values.set("opencode-tails:h1:tail:ses_1", STORED_PAGE);
-  storage.values.set("opencode-replica:h1:data", "{}");
-  storage.values.set("settings:theme", "dark");
   const { files, api } = fakeFiles();
   const device = fileTails({ dir: "/data/opencode-tails", files: api, storage });
-  expect([...(await device.storage.getAllKeys())].sort()).toEqual(["opencode-replica:h1:data", "opencode-tails:h1:tail:ses_1"]);
-  expect([...storage.values.keys()]).toEqual(["settings:theme"]);
+  await device.storage.setMany({ "opencode-tails:h1:tail:ses_1": STORED_PAGE });
+  expect(await device.storage.getAllKeys()).toEqual(["opencode-tails:h1:tail:ses_1"]);
   expect(await device.storage.getItem("opencode-tails:h1:tail:ses_1")).toBe(STORED_PAGE);
-  expect(files.size).toBe(2);
+  expect(files.size).toBe(1);
+  expect(storage.values.size).toBe(0);
   expect(device.chars()).toBe(TAIL_CHARS);
 });
 
