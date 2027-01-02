@@ -8,7 +8,7 @@ test("each kind of tool call shows what it carries: a subagent's description, ho
   const texts = app.texts();
   const shown = (text: string) => texts.some((candidate) => candidate.includes(text));
   for (const text of [
-    "Description", "Find the retry code", "build-box", "Search src for retry loops", // sub_agent
+    "Description", "Find the retry code", "Search src for retry loops", // sub_agent
     "src/a.ts:12: retry()", // search
     "plain-text-body",
     "const second = 2;",

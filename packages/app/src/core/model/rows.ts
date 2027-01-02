@@ -295,11 +295,7 @@ function attentionTarget(metadata: Record<string, unknown>, childID: string) {
 function subagentMarker(message: SyntheticMessage): ChatRow | undefined {
   const metadata = message.metadata;
   if (!metadata || typeof metadata.childID !== "string" || metadata.source !== "subagent") return;
-  const state =
-    metadata.state ??
-    ({ succeeded: "completed", failed: "error", interrupted: "cancelled" } as Record<string, string>)[
-      String(metadata.outcome)
-    ];
+  const { state } = metadata;
   let event: AgentMessage["event"] = "message";
   if (state === "completed") event = "finished";
   else if (state === "error") event = "errored";

@@ -75,8 +75,6 @@ export type ToolCallDetail = {
       subAgentType?: string;
       description?: string;
       prompt?: string;
-      /** The destination host the model named, as an ID or label; unset for a local child. */
-      host?: string;
       childSessionId?: string;
       log?: string;
     }

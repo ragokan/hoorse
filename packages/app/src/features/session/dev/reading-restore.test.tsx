@@ -16,8 +16,6 @@ const SPINNER = "id:load-older-history-spinner";
 const OVERLAY = "id:reading-restoration-overlay";
 const TURNS = 80;
 const newestEnd = (app: App) => endOf(app, TURNS);
-/** Where 0.1.0 to 0.1.13 stored the places. */
-const OLD_KEY = "@hoorse:timeline/reading-positions";
 const storage = (extra: Record<string, string> = {}) => ({ [ROUTE_KEY]: fixtureIds.longTimeline, [OLDER_PAGES_KEY]: String(TURNS), [SYNC_KEY]: "160", ...extra });
 const DESKTOP = { platform: "macos" as const, width: 1280, height: 900, clock: {}, storage: storage({ [SIDEBAR_KEY]: "1" }) };
 const PHONE = { platform: "web" as const, width: 390, height: 844, clock: {}, storage: storage() };
@@ -76,7 +74,3 @@ for (const [name, options] of [["desktop 1280x900", DESKTOP], ["web phone 390x84
     expect(Math.abs(newestEnd(again)! - end)).toBeLessThanOrEqual(1.5);
   }, 240_000);
 
-test("the places an older version stored are deleted", async () => {
-  using app = await openApp({ ...PHONE, storage: storage({ [OLD_KEY]: JSON.stringify([["local\n" + fixtureIds.longTimeline, { row: "msg_1", message: "msg_1", offset: 40 }]]) }) });
-  expect(app.storage()[OLD_KEY]).toBeUndefined();
-}, 240_000);

@@ -367,14 +367,9 @@ function HoorseDetailSection(props: { section: HoorseToolDetailSection }) {
 }
 
 function SubAgentSections(props: { detail: Extract<ToolCallDetail, { type: "sub_agent" }> }) {
-  const fields = () =>
-    [
-      { label: "Description", value: props.detail.description ?? "" },
-      { label: "Host", value: props.detail.host ?? "" },
-    ].filter((field) => field.value);
   return (
     <>
-      {fields().length > 0 ? <FieldRows fields={fields()} /> : null}
+      {props.detail.description ? <FieldRows fields={[{ label: "Description", value: props.detail.description }]} /> : null}
       {props.detail.prompt ? (
         <View class="gap-2">
           <UiText size="sm" color="foreground-muted" style={{ width: 120, lineHeight: stepLineHeight("base") }}>
@@ -631,7 +626,7 @@ export function hasDetailSections(input: { toolName?: string; detail?: ToolCallD
     case "plain_text":
       return Boolean(d.text);
     case "sub_agent":
-      return Boolean(d.description || d.host || d.prompt);
+      return Boolean(d.description || d.prompt);
     case "unknown":
       if (input.toolName === "thinking" && typeof d.input === "string" && d.output === null) return true;
       if (input.toolName && buildHoorseToolDetailSections(input.toolName, d.input, d.output)) return true;

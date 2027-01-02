@@ -366,7 +366,6 @@ function textToolDetail(tool: AssistantTool, output: string | undefined): ToolCa
         subAgentType: text(input.agent),
         description: text(input.description),
         prompt: text(input.prompt),
-        host: text(input.host),
         childSessionId: text(metadata?.sessionID),
         log: output,
       };
