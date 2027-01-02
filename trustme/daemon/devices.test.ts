@@ -1,16 +1,14 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Devices } from "./devices";
+import { removeAfter } from "../../test-utils/remove-after";
 
 async function withDevices(run: (devices: Devices, root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "trustme-devices-"));
-  try {
-    await run(new Devices(root, () => 1_000_000), root);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  using _removal = removeAfter(root);
+  await run(new Devices(root, () => 1_000_000), root);
 }
 
 test("a device token signs one device in as its person, and only its hash is kept", async () => {
