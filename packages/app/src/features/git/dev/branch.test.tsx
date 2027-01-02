@@ -464,7 +464,7 @@ test("wide window: the branch sheet is a centred card, not a full-width sheet", 
   expect(app.layout("id:git-branch-row-feature/retry")!.height).toBeLessThan(44);
 });
 
-test("Track C's registered gitDialogs(): discard confirmation names the paths, confirms only explicitly, and the dirty switch maps every choice", async () => {
+test("the Git dialogs: discard confirmation names the paths, confirms only explicitly, and the dirty switch maps every choice", async () => {
   using app = await openPage();
   // Discard: untracked file warns that it will be removed from disk; Cancel resolves false.
   cancelAlerts(app);
@@ -486,7 +486,7 @@ test("Track C's registered gitDialogs(): discard confirmation names the paths, c
   await app.host.send("git.discard", { root: AU, paths: ["a.ts"], untracked: false });
   await alertShown(app);
   await app.waitUntil(() => app.storage()[DISCARD_KEY] === "false");
-  // Dirty switch: Cancel, Stash & switch and Commit & switch all resolve from the registered dialog.
+  // Dirty switch: Cancel, Stash & switch and Commit & switch all resolve from the app-wide dialog.
   await app.host.send("git.dirtySwitch", { root: AU, branch: "feature/retry" });
   await app.waitFor("id:git-dirty-dialog");
   expect(text(app, "git-dirty-body")).toContain("in aurora");
@@ -504,7 +504,7 @@ test("Track C's registered gitDialogs(): discard confirmation names the paths, c
   await app.press("id:git-dirty-commit-submit");
   await app.waitUntil(() => app.storage()[SWITCH_KEY] === "commit");
   expect(app.shows("id:git-dirty-dialog")).toBe(false);
-  // The registered dialogs made no git call themselves: Track B decides what to run.
+  // The dialogs made no git call themselves: the caller decides what to run.
   expect(stashChanges(app)).toHaveLength(0);
   expect(callsOf(app, "commit")).toHaveLength(0);
 });

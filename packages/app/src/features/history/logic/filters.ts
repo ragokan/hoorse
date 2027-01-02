@@ -66,10 +66,10 @@ let unknownSaved: Record<string, unknown> = {};
 
 
 /**
- * The saved text read back: zustand's `{ state, version }` or the bare state.
+ * The saved text read back: `{ state, version }`.
  * Each key that can't be read falls back to its default alone; a state that is no record (an array, text, null)
- * reads as nothing saved. The retired `background`, `archive` and `status` keys and the folder (session state) are dropped; `kept` is
- * the rest, keys this build does not know included, for the next save.
+ * reads as nothing saved. The folder (session state) is dropped; `kept` is the rest, keys this build does not know
+ * included, for the next save.
  */
 export function readSavedFilters(text: string | null): { filters: HistoryFilters; kept: Record<string, unknown> } {
   let parsed: unknown = null;
@@ -78,8 +78,8 @@ export function readSavedFilters(text: string | null): { filters: HistoryFilters
   } catch {
     parsed = null;
   }
-  const raw = isRecord(parsed) && "state" in parsed ? parsed.state : parsed;
-  const { background: _retired, archive: _archive, status: _status, folder: _folder, ...kept } = isRecord(raw) ? raw : {};
+  const raw = isRecord(parsed) ? parsed.state : null;
+  const { folder: _folder, ...kept } = isRecord(raw) ? raw : {};
   return { filters: { ...parseSavedFilters(kept), folder: "all" }, kept };
 }
 

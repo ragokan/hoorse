@@ -6,20 +6,15 @@
 //   "robin"        Robin connects: the daemon's list holds only the agents Robin owns or is shared on (none)
 //   "share-error"  the first trustme.agent.share is refused; the next succeeds
 //   "late"         the Trustme runtime registers 80 ms after mount (as index.ts's dynamic import does in a build)
-// Storage "@hoorse:dev/trustme-share-probe": "1" shows a button per agent that opens its sharing sheet (the sidebar rows have
-// no share button any more; agent settings open it in the app).
 // Storage "@hoorse:dev/trustme-route-now": the current route as JSON.
 // Storage "@hoorse:dev/trustme-shares" / "-mains": the share inputs and opened directories (JSON).
-// Alex's agents answer trustme.agent.settings for the sharing dialog; Sam's open read-only.
-import { effect, mount, platform, Storage, View } from "nsh";
+// Alex's agents answer trustme.agent.settings for the settings sheet; Sam's open read-only.
+import { effect, mount, platform, Storage } from "nsh";
 import { HoorseApp, route } from "../../../app";
 import { FOLDERS, FakeCallError, createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerFeatures } from "../../../features";
 import { registerTrustme, registerTrustmeSidebar } from "../runtime";
-import { openShare } from "../share";
-import { agentKey } from "../types";
-import { Pressable, UiText } from "../../../ui";
 import type { AgentView } from "../types";
 import type { PersonView } from "../../people/types";
 import { avatar, installHouseholdApproval, signalIcon } from "../../chat/dev/fixture";
@@ -39,27 +34,7 @@ function RouteRecorder() {
 }
 
 export const MODELS_KEY = "@hoorse:dev/trustme-models";
-export const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
-
-// On the Dashboard only, where the tests press it: in a chat it would sit over the header's Files and Settings, and the web
-// target's presses land on what is on top.
-function ShareProbe(props: { agents: () => AgentView[]; host: Parameters<typeof openShare>[0] }) {
-  return (
-    <If when={route().kind === "dashboard"}>
-      <View class="absolute right-2 top-2 flex-row gap-1" testID="trustme-share-probe">
-        <Each of={props.agents()} key={(agent) => agent.directory}>
-          {(agent) => (
-            <Pressable testID={"trustme-agent-share-" + agentKey(agent())} class="min-h-[44px] min-w-[44px] items-center justify-center rounded-(--radius-row-6) bg-surface2" onPress={() => openShare(props.host, agent())}>
-              <UiText size="xs">{"S"}</UiText>
-            </Pressable>
-          )}
-        </Each>
-      </View>
-    </If>
-  );
-}
-
-function start(scenario: string, probe: boolean): void {
+function start(scenario: string): void {
   // The real target this run uses ("web", "android", "ios", "macos" or "headless"), for frame harnesses.
   void Storage.setItem("harness.platform", platform.os);
   const core = createFixtureCore();
@@ -230,11 +205,10 @@ function start(scenario: string, probe: boolean): void {
   mount(() => (
     <HoorseApp core={core}>
       <RouteRecorder />
-      {probe ? <ShareProbe agents={visible} host={core.host("local")!} /> : null}
     </HoorseApp>
   ));
 }
 
-void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(SHARE_PROBE_KEY)])
-  .catch(() => [null, null] as const)
-  .then(([scenario, probe]) => start(scenario ?? "default", probe === "1"));
+void Storage.getItem(SCENARIO_KEY)
+  .catch(() => null)
+  .then((scenario) => start(scenario ?? "default"));

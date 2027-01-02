@@ -1,11 +1,11 @@
 // Registers the Git feature with the shell: the fixed Git tab kind (the Changes kind, shown after
-// Files by the side-panel store) and Track C's components, dialogs and dirty-branch overlay
-// through the contract slots. Call `registerGitFeature()` once at startup; it returns a function
+// Files by the side-panel store) and the dirty-branch dialog as an app-wide overlay, so it shows above
+// the tab wherever it was asked from. Call `registerGitFeature()` once at startup; it returns a function
 // that removes the registrations.
-import { registerPanelTabKind } from "../../app";
+import { registerOverlay, registerPanelTabKind } from "../../app";
 import { ChangesTab } from "./changes-tab";
 import { CHANGES_RESOURCE_KEY, CHANGES_TAB_KIND, type GitChangesTarget } from "./contracts";
-import { registerGitComponents } from "./register-c";
+import { DirtySwitchHost } from "./dialogs";
 
 export function registerGitFeature(): () => void {
   const removeTab = registerPanelTabKind<GitChangesTarget>({
@@ -17,9 +17,9 @@ export function registerGitFeature(): () => void {
     persist: true,
     render: (props) => <ChangesTab scope={props.scope} active={props.active} />,
   });
-  const removeTrackC = registerGitComponents();
+  const removeDialog = registerOverlay(() => <DirtySwitchHost />);
   return () => {
-    removeTrackC();
+    removeDialog();
     removeTab();
   };
 }

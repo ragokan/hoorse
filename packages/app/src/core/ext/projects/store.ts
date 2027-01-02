@@ -1,11 +1,9 @@
-// Settings → Projects: the projects a host lists (minus the control folder and hidden ones),
-// Remove (hide), restore (unhide), rename and icon changes verified by re-reading. Add project
-// does not clone, so neither does this store.
-import { signal, type Accessor } from "nsh";
+// Settings → Projects' writes: rename and icon changes, verified by re-reading (Remove and restore are
+// HostStore's). Add project does not clone, so neither does this store.
 import { findProjectByID, foldWorktreeProjects, hasProjectID } from "../../client/opencode/project-worktrees";
 import type { OpenCodeApi } from "../../api";
 import type { Core } from "../../core";
-import { chooseProject, projectColorKey, projectName, projectOptions, stampProjectColor } from "../../model/projects";
+import { chooseProject, projectColorKey, projectName, stampProjectColor } from "../../model/projects";
 import type { HostIdentityColorName } from "../../hosts/appearance";
 import type { HostStore } from "../../stores/host-store";
 import type { CatalogProject, Project } from "../../types";
@@ -16,14 +14,6 @@ import type { ProjectEditSubmission, ProjectIconIntent } from "./editor-model";
 export type ProjectClearField = "name" | "override" | "color";
 type PresentationUpdate = { name?: string; icon?: { url?: string; override?: string; color?: string } };
 type ProjectTarget = Pick<Project, "id" | "canonical">;
-interface FolderTarget {
-  projectID: string;
-  directory: string;
-}
-export interface HiddenProjects {
-  projectIDs: string[];
-  rev: number;
-}
 
 const PROJECT_CONFLICT = "Changed elsewhere — review and save again";
 
@@ -89,33 +79,13 @@ export async function readProjectMutationCatalog(api: OpenCodeApi) {
   return { rows, projects };
 }
 
-/** The Projects page of a host: the visible list and its commands. */
+/** The Projects page's commands for one host. */
 export class HostProjects {
-  private readonly hiddenSignal = signal<HiddenProjects | null>(null);
-
   constructor(readonly host: HostStore) {}
 
   private api() {
     if (!this.host.connected()) throw new Error("Host is disconnected.");
     return this.host.api;
-  }
-
-  /** Hidden project ids: this page's last read or reply, else the host's sync (tracked). */
-  readonly hiddenProjectIDs: Accessor<readonly string[]> = () =>
-    this.hiddenSignal()?.projectIDs ?? this.host.hiddenProjectIDs();
-
-  /** The projects the page lists: not the control folder, not hidden (tracked). */
-  readonly visible = () => {
-    const controlFolder = this.host.controlFolder();
-    // Until the control folder is known, nothing can be told apart from it (the app waits too).
-    return controlFolder === null ? [] : projectOptions(this.host.projects(), controlFolder, this.hiddenProjectIDs());
-  };
-
-  /** Re-reads the hidden list (`projects.hidden.list`). */
-  async refreshHidden(): Promise<HiddenProjects> {
-    const hidden = await pluginRpc<HiddenProjects>(this.api(), "projects.hidden.list", null);
-    this.hiddenSignal.set(hidden);
-    return hidden;
   }
 
   private async listedFamily(target: ProjectTarget) {
@@ -125,13 +95,6 @@ export class HostProjects {
         ? findProjectByID(projects, target.id)
         : projectAtFolder(projects, target.canonical);
     return project && { project, rows: rows.filter((row) => hasProjectID(project, row.id)) };
-  }
-
-  private async hiddenInFolder(folder: FolderTarget, hiddenIDs?: string[]) {
-    const { projects } = await readProjectMutationCatalog(this.api());
-    const project = findProjectByID(projects, folder.projectID) ?? projectAtFolder(projects, folder.directory);
-    const hidden = hiddenIDs ?? (await this.refreshHidden()).projectIDs;
-    return project ? hidden.filter((id) => hasProjectID(project, id)) : [];
   }
 
   private updateProject(projectID: string, input: PresentationUpdate) {
@@ -196,30 +159,6 @@ export class HostProjects {
     }
     const { rows: listed } = await readFamily();
     if (listed.some((row) => row.id !== project.id && hasValue(row, "override"))) throw new ProjectClearError(["override"], true);
-  }
-
-  /** Remove from Hoorse (`projects.hide`): files, sessions and worktrees stay. Confirm first. */
-  async hide(projectID: string): Promise<HiddenProjects> {
-    const hidden = await pluginRpc<HiddenProjects>(this.api(), "projects.hide", { projectID, hidden: true });
-    this.hiddenSignal.set(hidden);
-    return hidden;
-  }
-
-  /** Restores a folder's hidden projects (opening it again); verifies none stay hidden. */
-  async unhide(folder: FolderTarget) {
-    // Opening a folder needs no write catalog when there are no flags to restore.
-    const hiddenIDs = (await this.refreshHidden()).projectIDs;
-    if (!hiddenIDs.length) return;
-    const hidden = await this.hiddenInFolder(folder, hiddenIDs);
-    if (!hidden.length) return;
-    for (const projectID of hidden) {
-      try {
-        this.hiddenSignal.set(await pluginRpc<HiddenProjects>(this.api(), "projects.hide", { projectID, hidden: false }));
-      } catch {
-        // A lost reply is not a failure if the flag is already gone. Check below.
-      }
-    }
-    if ((await this.hiddenInFolder(folder)).length) throw new Error("Project is still hidden. Try opening it again to restore it.");
   }
 
   /**

@@ -11,20 +11,6 @@ export interface FoundEntry {
   kind: "file" | "directory";
 }
 
-export interface FileDownload {
-  token: string;
-  fileName: string | null;
-  mimeType: string | null;
-  size: number | null;
-  /** The file, folder-relative, as the daemon resolved it. */
-  path: string;
-  /**
-   * `http(s)://host:port/api/files/download?token=…` (the token authenticates it), or null when
-   * the host has no direct HTTP endpoint: then read the bytes with `files.read`, as the app does.
-   */
-  url: string | null;
-}
-
 export interface FileWatch {
   /** The version when the watch started (`ready`, `missing` or `error`). */
   initial: FileVersion;
@@ -73,8 +59,6 @@ export interface FilesApi {
    * and answers absolute paths, as Add project's search by name does (`host.suggestDirectories`).
    */
   find(cwd: string | null | undefined, query: string, options?: FindOptions): Promise<FoundEntry[]>;
-  /** A one-time download token for a file (throws the daemon's error when it refuses). */
-  downloadToken(cwd: string, path: string): Promise<FileDownload>;
   /**
    * Deletes a file or folder (`fs.entry.delete`), throwing the daemon's refusal (the project root,
    * paths outside it, symlink escapes).
@@ -130,19 +114,6 @@ export function createFilesApi(transport: HostTransport): FilesApi {
     async delete(cwd, path) {
       const response = await transport.deleteEntry({ cwd, path: escapeExplorerPath(path) });
       if (!response.success) throw new Error(response.error ?? "Failed to delete.");
-    },
-    async downloadToken(cwd, path) {
-      const response = await transport.requestDownloadToken(cwd, escapeExplorerPath(path));
-      if (response.error || !response.token) throw new Error(response.error ?? "Failed to request download token.");
-      const base = transport.downloadBaseUrl?.() ?? null;
-      return {
-        token: response.token,
-        fileName: response.fileName,
-        mimeType: response.mimeType,
-        size: response.size,
-        path: response.path,
-        url: base ? `${base}/api/files/download?token=${encodeURIComponent(response.token)}` : null,
-      };
     },
     async watch(cwd, path, onVersion) {
       let last: FileVersion | null = null;

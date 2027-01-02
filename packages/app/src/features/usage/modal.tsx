@@ -102,7 +102,7 @@ function HostUsageBody(props: { host: HostStore }) {
   const settled = () => noSources() || readStates().every((state) => state.phase === "ready" || state.phase === "error");
   // A not-configured cc-proxy is a host without a Claude source, not a failed read: showsClaudePool
   // already hides it, and the other sources decide the body. OpenKodo's failures only hide it: the plugin
-  // answers null for a failed upstream read, and a 0.1.4 plugin or daemon refuses the method.
+  // answers null for a failed upstream read.
   const anyFailed = () =>
     [openCode.state(), openDesign.state()].some((state) => state.phase === "error") ||
     (pool.state().phase === "error" && showsClaudePool(pool.state()));

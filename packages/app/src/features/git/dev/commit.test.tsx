@@ -388,7 +388,7 @@ test("Stash & switch's stash is offered on the branch it came from, and Restore 
   expect(changed(app)).toBe(1);
 });
 
-test("a host that refuses the stash read (an older daemon) leaves the commit box as it was", async () => {
+test("a host that refuses the stash read leaves the commit box as it was", async () => {
   using app = await openBox();
   await app.host.send("git.throw", { action: "stash", message: "Version mismatch" });
   await app.host.send("git.select", { root: HARBOR });

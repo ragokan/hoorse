@@ -4,8 +4,6 @@ import { describe, expect, test } from "nsh/test";
 import { BETA_PROFILE, DESKTOP_PROFILE, STABLE_PROFILE } from "./desktop-profile";
 import { localDaemonCliEnv, resolveLocalDaemonIdentity } from "./daemon-identity";
 import { readDaemonLock, readLiveDaemonLock, type LockReader } from "./daemon-lock";
-import { DEFAULT_DESKTOP_SETTINGS, type DesktopSettingsStore } from "./desktop-settings";
-import { createDesktopSettingsCommandHandlers } from "./desktop-settings-commands";
 import type { ExecOptions, ExecResult, HoorseLocalDaemonModule } from "hoorse-local-daemon";
 import { configureDesktopEditors, openDesktopTarget } from "../../../app/desktop/editors";
 import { configureLocalDaemonSystem } from "./local-daemon-native";
@@ -17,7 +15,8 @@ import { resolveUserBinary } from "./user-binary";
 import type { Core } from "../../../core";
 import { retryLocalDaemonHost } from "./local-daemon-listener";
 import { describeReachability } from "./local-daemon-reachability";
-import { isStrayDaemon, parseLocalDaemonStatus } from "./local-daemon-status";
+import type { LocalDaemonStatus } from "./local-daemon";
+import { isStrayDaemon } from "./local-daemon-status";
 
 describe("daemon-identity.test", () => {
   const homedir = "/Users/owner";
@@ -147,62 +146,6 @@ describe("daemon-lock.test", () => {
         alive: false,
       });
       expect(await readDaemonLock(HOME, system(lock()))).toMatchObject({ pid: RUNNING, alive: true });
-    });
-  });
-});
-
-describe("desktop-settings-commands.test", () => {
-  function createStoreMock(): DesktopSettingsStore & { patchCalls: unknown[] } {
-    const patchCalls: unknown[] = [];
-    return {
-      patchCalls,
-      get: async () => DEFAULT_DESKTOP_SETTINGS,
-      patch: async (patch: unknown) => {
-        patchCalls.push(patch);
-        return { ...DEFAULT_DESKTOP_SETTINGS, notifications: { playSound: false } };
-      },
-    };
-  }
-
-  describe("desktop-settings-commands", () => {
-    test("exposes get and patch handlers through the desktop command bus shape", async () => {
-      const store = createStoreMock();
-      const handlers = createDesktopSettingsCommandHandlers({ settingsStore: store });
-
-      await expect(Promise.resolve(handlers.get_desktop_settings!())).resolves.toEqual(DEFAULT_DESKTOP_SETTINGS);
-      await expect(
-        Promise.resolve(
-          handlers.patch_desktop_settings!({
-            notifications: { playSound: false },
-          }),
-        ),
-      ).resolves.toEqual({
-        ...DEFAULT_DESKTOP_SETTINGS,
-        notifications: { playSound: false },
-      });
-
-      expect(store.patchCalls).toEqual([{ notifications: { playSound: false } }]);
-    });
-
-    test("applies the local daemon setting only after saving a change to it", async () => {
-      const applied: Array<{ enabled: boolean; saved: boolean }> = [];
-      let saved = DEFAULT_DESKTOP_SETTINGS;
-      const store: DesktopSettingsStore = {
-        get: async () => saved,
-        patch: async () => {
-          saved = { ...saved, daemon: { runWhileOpen: true } };
-          return saved;
-        },
-      };
-      const handlers = createDesktopSettingsCommandHandlers({
-        settingsStore: store,
-        onRunWhileOpenChange: (enabled) => applied.push({ enabled, saved: saved.daemon.runWhileOpen === enabled }),
-      });
-
-      await handlers.patch_desktop_settings!({ daemon: { runWhileOpen: true } });
-      await handlers.patch_desktop_settings!({ daemon: { runWhileOpen: true } });
-
-      expect(applied).toEqual([{ enabled: true, saved: true }]);
     });
   });
 });
@@ -612,72 +555,14 @@ describe("user-binary.test", () => {
 });
 
 describe("local-daemon-status.test", () => {
-  describe("local daemon status from the desktop main process", () => {
-    test("keeps who started a running daemon and drops malformed payloads", () => {
-      expect(
-        parseLocalDaemonStatus({
-          state: "running",
-          startedBy: "app",
-          pid: 12,
-          listen: "0.0.0.0:3737",
-          serverId: "srv_1",
-        }),
-      ).toEqual({
-        state: "running",
-        startedBy: "app",
-        pid: 12,
-        listen: "0.0.0.0:3737",
-        serverId: "srv_1",
-      });
-      expect(parseLocalDaemonStatus({ state: "starting", startedBy: "launchd" })).toEqual({
-        state: "starting",
-        startedBy: "other",
-      });
-      expect(parseLocalDaemonStatus({ state: "running", startedBy: "app" })).toBeNull();
-      expect(parseLocalDaemonStatus(null)).toBeNull();
-    });
-
-    test("keeps the installed OS service apart from a stray daemon", () => {
-      const running = (startedBy: string) =>
-        parseLocalDaemonStatus({
-          state: "running",
-          startedBy,
-          pid: 12,
-          listen: "0.0.0.0:3737",
-          serverId: null,
-        });
-
-      expect(running("service")).toMatchObject({ startedBy: "service" });
-      expect(parseLocalDaemonStatus({ state: "starting", startedBy: "service" })).toEqual({
-        state: "starting",
-        startedBy: "service",
-      });
-      // Only a stray daemon earns the "A daemon is already running" notice.
-      expect(isStrayDaemon(running("other"))).toBe(true);
-      expect(isStrayDaemon(parseLocalDaemonStatus({ state: "starting", startedBy: "other" }))).toBe(true);
-      expect(isStrayDaemon(running("service"))).toBe(false);
-      expect(isStrayDaemon(running("app"))).toBe(false);
-      expect(isStrayDaemon({ state: "stopped" })).toBe(false);
-      expect(isStrayDaemon(null)).toBe(false);
-    });
-
-    test("keeps the beta's own stop command for a stray daemon in its home", () => {
-      const command = 'hoorse-beta daemon stop --home "/Users/owner/.hoorse-beta"';
-      expect(
-        parseLocalDaemonStatus({
-          state: "running",
-          startedBy: "other",
-          pid: 12,
-          listen: "127.0.0.1:3738",
-          serverId: null,
-          stopCommands: [command],
-        }),
-      ).toMatchObject({ startedBy: "other", stopCommands: [command] });
-      expect(parseLocalDaemonStatus({ state: "starting", startedBy: "other", stopCommands: [command, 7] })).toEqual({
-        state: "starting",
-        startedBy: "other",
-      });
-    });
+  test("only a stray daemon earns the \"A daemon is already running\" notice", () => {
+    const running = (startedBy: "app" | "service" | "other"): LocalDaemonStatus => ({ state: "running", startedBy, pid: 12, listen: "0.0.0.0:3737", serverId: null });
+    expect(isStrayDaemon(running("other"))).toBe(true);
+    expect(isStrayDaemon({ state: "starting", startedBy: "other" })).toBe(true);
+    expect(isStrayDaemon(running("service"))).toBe(false);
+    expect(isStrayDaemon(running("app"))).toBe(false);
+    expect(isStrayDaemon({ state: "stopped" })).toBe(false);
+    expect(isStrayDaemon(null)).toBe(false);
   });
 
   describe("where the local daemon is reachable", () => {

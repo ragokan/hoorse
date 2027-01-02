@@ -60,7 +60,6 @@ export interface DirectorySuggestionsInput {
   matchMode?: "fuzzy" | "suffix";
 }
 export type DirectorySuggestions = Omit<Awaited<ReturnType<DaemonClient["getDirectorySuggestions"]>>, "requestId">;
-export type DownloadTokenResponse = Omit<Awaited<ReturnType<DaemonClient["requestDownloadToken"]>>, "requestId">;
 
 export interface FileSubscription {
   initial: FileVersion;
@@ -155,13 +154,10 @@ export interface HostTransport {
    */
   deleteEntry(input: { cwd: string; path: string }): Promise<FileDeleteResponse>;
   getDirectorySuggestions(input: DirectorySuggestionsInput): Promise<DirectorySuggestions>;
-  requestDownloadToken(cwd: string, path: string): Promise<DownloadTokenResponse>;
   /** Live versions of one file; `onUpdate` gets every later version (reconnects re-deliver). */
   subscribeFile(input: { cwd: string; path: string }, onUpdate: (version: FileVersion) => void): Promise<FileSubscription>;
   /** The daemon's git RPCs. Ask at each call: a reconnect may replace the client. Throws while there is none. */
   gitClient(): GitClient;
-  /** The host's HTTP origin for `/api/files/download?token=`; null when there is none. */
-  downloadBaseUrl?(): string | null;
   /** The event stream's state (host callouts); null when unknown. */
   eventsState?(): EventsTunnelState | null;
   /** Calls `listener` with every new state (and the current one first). */
@@ -221,7 +217,6 @@ export function daemonTransport(client: DaemonClient): HostTransport {
       strip(await client.createDirectory({ cwd: input.cwd, parentPath: input.parentPath, name: input.name })),
     deleteEntry: async (input) => strip(await client.deleteEntry(input)),
     getDirectorySuggestions: async (input) => strip(await client.getDirectorySuggestions(input)),
-    requestDownloadToken: async (cwd, path) => strip(await client.requestDownloadToken(cwd, path)),
     gitClient: () => client,
     subscribeFile: async (input, onUpdate) => {
       const subscription = await client.subscribeFile(input, onUpdate);
@@ -263,16 +258,4 @@ function tunnelState(state: { events: { status: string; error?: unknown }; versi
 function strip<T extends { requestId?: string }>(payload: T): Omit<T, "requestId"> {
   const { requestId: _requestId, ...rest } = payload;
   return rest;
-}
-
-/** `ws(s)://host:port/ws` → `http(s)://host:port` (credentials dropped), as the app's download target. */
-export function httpOriginOf(wsUrl: string): string | null {
-  try {
-    const url = new URL(wsUrl);
-    const protocol = url.protocol === "wss:" ? "https:" : url.protocol === "ws:" ? "http:" : url.protocol;
-    if (protocol !== "http:" && protocol !== "https:") return null;
-    return `${protocol}//${url.host}`;
-  } catch {
-    return null;
-  }
 }

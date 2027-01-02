@@ -3,7 +3,6 @@
 //   "owner"     Alex owns Harbor Assistant and shared it with Sam (settings sheet opens on it)
 //   "shared"    Sam, with Harbor Assistant shared by Alex: a read-only sheet, "Owned by Alex"
 //   "new"       Alex; the new agent dialog opens
-//   "share"     Alex; the sharing dialog of Harbor Assistant opens
 //   "refuse"    Alex; the first update is refused by the daemon ("No such agent")
 // Storage "@hoorse:dev/trustme-settings-calls": the RPC calls the fixture daemon got (JSON list of [method, input]).
 import { effect, mount, platform, Storage } from "nsh";
@@ -14,7 +13,6 @@ import { registerFeatures } from "../../../../features";
 import type { PersonView } from "../../../people/types";
 import { registerTrustme } from "../../runtime";
 import { openNewAgent } from "../../new-agent/dialog";
-import { openShare } from "../../share";
 import { openAgentSettings } from "../sheet";
 import type { AgentSettingsView } from "@hoorse/protocol/trustme/views";
 
@@ -174,7 +172,6 @@ function start(scenario: string): void {
     }, 100);
   };
   if (scenario === "new") openLater(() => openNewAgent(host()!));
-  else if (scenario === "share") openLater(() => openShare(host()!, { directory: FOLDERS.harbor }));
   else openLater(() => openAgentSettings(host()!, FOLDERS.harbor));
 }
 

@@ -54,16 +54,16 @@ What the controller needs of the Mac (processes, files, `kill(pid, 0)`, uptime, 
 `child_process`. Headless runs get its fake Mac (`app.fake("hoorse-local-daemon", …)`, fake.rs), never a
 real process.
 
-`local-daemon.ts` is the controller and `local-daemon-native.ts` its bridge to the nshm and `invokeDesktopCommand`. The boot rule and the start/stop arguments are in `packages/protocol/src/local-daemon.ts`.
+`local-daemon.ts` is the controller, `local-daemon-native.ts` its bridge to the nshm and `desktop-settings.ts` the switch. The boot rule and the start/stop arguments are in `packages/protocol/src/local-daemon.ts`.
 Launch and quit are wired from `../index.tsx` (`installLocalDaemon`) and src/app's `lifecycle/quit.ts`.
 
 On NSH (no Node, no Electron process):
 
 - The login shell prints `printf '%s' MARK; /usr/bin/env -0; printf '%s' MARK`. `env -0` keeps values with newlines
-  whole; the markers, attempts (`-i -l -c`, then `-l -c`; tcsh with argv0 `-tcsh`), timeouts and logs are
-  fixed in `login-shell-env.ts`.
-- No IPC: the section calls main's command handlers directly (`invokeDesktopCommand`), and the status push is
-  a listener set (`onLocalDaemonStatus`).
+  whole; the markers, attempts (`-i -l -c`, then `-l -c`; tcsh with argv0 `-tcsh`) and timeouts are fixed in
+  `login-shell-env.ts`. A failed attempt logs one warning.
+- No IPC: the section calls `local-daemon-native.ts` directly, and the status push is a listener set
+  (`onLocalDaemonStatus`).
 - Quit: NSH's `Application.on("quitRequest")` takes `before-quit`'s place; `setQuitRequestOptions({ system:
   true })` brings log out and shut down to it, as main.ts quits on powerMonitor's `shutdown`. There are no
   window caches to flush, and an NSH app gets no SIGHUP, SIGINT or SIGTERM, so `registerExternalQuitSignals`

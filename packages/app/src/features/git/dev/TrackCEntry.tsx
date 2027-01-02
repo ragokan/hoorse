@@ -1,9 +1,8 @@
 // Dev entry for Track C (commit box, branch button + sheet, sync actions, history + commit diff):
 // the fixture Core with two synthetic repositories (aurora, harbor-api) and a small page that
-// mounts the same slots the Changes tab fills, plus a repository switcher standing in for Track B's.
+// mounts the same components the Changes tab does, plus a repository switcher standing in for the tab's.
 // The page is a plain View (no app Window) so the same entry runs headless, on the Mac and on a
-// phone; `registerGitComponents()` fills the five slots and registers the dialogs and the
-// dirty-branch overlay exactly as production does.
+// phone; `registerGitFeature()` registers the dirty-branch overlay exactly as production does.
 //
 // Host events (app.host.send):
 //   "git.select" { root }           select the repository root (aurora or harbor-api)
@@ -18,30 +17,35 @@
 //   "git.patch" { root, patch }     merge fields into a FakeRepo and emit filesystem.changed and vcs.branch.updated (upstream, ahead, branches, commits, ...)
 //   "git.statusMock" { answer }     merge fields into every status answer until answer is null (operation, detached, ...)
 //   "git.commitDiffMock" { root, sha, answer }  the next commitDiff answer is `answer` (binary, tooLarge, truncated, long patches)
-//   "git.discard" { root, paths, untracked? }   call Track C's registered gitDialogs().confirmDiscard; the answer lands in DISCARD_KEY
-//   "git.dirtySwitch" { root, branch }          call Track C's registered gitDialogs().confirmDirtySwitch; the answer lands in SWITCH_KEY
+//   "git.discard" { root, paths, untracked? }   call confirmDiscard; the answer lands in DISCARD_KEY
+//   "git.dirtySwitch" { root, branch }          call askDirtySwitch; its choice lands in SWITCH_KEY
 //
 // Every host.git.* call is recorded in Storage under CALLS_KEY (method, directory, args and the
 // repository's public state after the call), so tests assert on the directory each action used and
 // on what it changed, without reaching into the app's engine. `onRepoChanged` calls count in
 // REPO_CHANGED_KEY.
 import type { App } from "nsh/test";
-import { effect, host, mount, signal, Storage, untracked, View } from "nsh";
+import { host, mount, signal, Storage, View } from "nsh";
 import { OverlayLayer } from "../../../app";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { createFixtureCore, fixtureLink, fixtureTransport, type FakeTransport } from "../../../core/fixtures";
 import { Pressable, ToastHost, UiText } from "../../../ui";
-import { BranchButtonSlot, CommitBoxSlot, CommitDiffSlot, HistorySectionSlot, SyncActionsSlot, type GitChangesContext } from "../contracts";
-import { registerGitComponents as registerTrackC } from "../register-c";
-import { gitDialogs } from "../dialogs";
+import { BranchButton } from "../branch-sheet";
+import { CommitBox } from "../commit-box";
+import { CommitDiff } from "../commit-diff";
+import type { GitChangesContext } from "../contracts";
+import { askDirtySwitch, confirmDiscard } from "../dialogs";
+import { HistorySection } from "../history";
+import { registerGitFeature } from "../register";
+import { SyncActions } from "../sync-actions";
 import { AU, HARBOR, seedRepos } from "./fixture";
 
 export type Surface = "commit" | "history" | "commitDiff";
 
 export const CALLS_KEY = "@hoorse:dev/git-calls";
-/** Track C's registered `gitDialogs().confirmDiscard` answer ("true" | "false"), per test. */
+/** `confirmDiscard`'s answer ("true" | "false"), per test. */
 export const DISCARD_KEY = "@hoorse:dev/git-discard-answer";
-/** Track C's registered `gitDialogs().confirmDirtySwitch` answer ("commit" | "stash" | "cancel"). */
+/** `askDirtySwitch`'s choice ("commit" | "stash" | "cancel"). */
 export const SWITCH_KEY = "@hoorse:dev/git-dirty-switch-answer";
 /** Counts Track C's `onRepoChanged` calls (a mutation changed the repository). */
 export const REPO_CHANGED_KEY = "@hoorse:dev/git-repo-changed";
@@ -181,18 +185,16 @@ host.on<{ action: GitMethod; message: string }>("git.throw", (data) => {
     return Promise.reject(new Error(data.message));
   };
 });
-// Track C's registered dialogs, as Track B reaches them through `gitDialogs()`: the answer lands
-// in Storage (the test presses the real dialog's buttons).
+// The dialogs, as the tab and the branch sheet ask them: the answer lands in Storage (the test presses the
+// real dialog's buttons).
 host.on<{ root: string; paths: string[]; untracked?: boolean }>("git.discard", (data) => {
-  void gitDialogs
-    .confirmDiscard({ scope, repoRoot: data.root, paths: data.paths, untracked: data.untracked })
+  void confirmDiscard({ scope, repoRoot: data.root, paths: data.paths, untracked: data.untracked })
     .then((ok) => Storage.setItem(DISCARD_KEY, String(ok)))
     .catch(() => {});
 });
 host.on<{ root: string; branch: string }>("git.dirtySwitch", (data) => {
-  void gitDialogs
-    .confirmDirtySwitch({ scope, repoRoot: data.root, branch: data.branch })
-    .then((choice) => Storage.setItem(SWITCH_KEY, choice))
+  void askDirtySwitch({ scope, repoRoot: data.root, branch: data.branch })
+    .then((answer) => Storage.setItem(SWITCH_KEY, answer.choice))
     .catch(() => {});
 });
 // Status fields merged over the fixture's own until cleared (`answer: null`): an in-progress
@@ -240,19 +242,14 @@ host.on<{ action: GitMethod; error: string; persist?: boolean }>("git.fail", (da
   git[data.action] = fail;
 });
 
+registerGitFeature();
+
 function Page() {
-  // Fill Track C's slots once the page exists.
-  let ready = false;
-  effect(() => {
-    if (ready) return;
-    ready = true;
-    untracked(() => registerTrackC());
-  });
   return (
     <View class="flex-1 bg-surface0" testID="git-dev-page">
       <View class="flex-row items-center gap-2 border-b border-border px-3 py-2" testID="git-dev-toolbar">
-        <BranchButtonSlot.Outlet {...context()} />
-        <SyncActionsSlot.Outlet {...context()} />
+        <BranchButton {...context()} />
+        <SyncActions {...context()} />
       </View>
       <View class="min-h-0 flex-1 gap-2 p-3" testID="git-dev-switcher">
         <View class="shrink-0 flex-row gap-2" testID="git-dev-repos">
@@ -279,12 +276,12 @@ function Page() {
         </View>
         <If when={shown() === "commit"}>
           <View class="shrink-0" testID="git-dev-surface-commit">
-            <CommitBoxSlot.Outlet {...context()} />
+            <CommitBox {...context()} />
           </View>
         </If>
         <If when={shown() === "history"}>
           <View class="min-h-0 flex-1" testID="git-dev-surface-history">
-            <HistorySectionSlot.Outlet
+            <HistorySection
               {...context()}
               onOpenCommit={(sha: string) => {
                 openedSha.set(sha);
@@ -295,7 +292,7 @@ function Page() {
         </If>
         <If when={shown() === "commitDiff"}>
           <View class="min-h-0 flex-1" testID="git-dev-surface-commit-diff">
-            <CommitDiffSlot.Outlet
+            <CommitDiff
               scope={scope}
               host={() => core.host("local")}
               repoRoot={() => selected()}

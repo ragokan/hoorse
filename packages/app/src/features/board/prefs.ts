@@ -52,8 +52,6 @@ function load(): Promise<void> {
     const patch = early ?? {};
     early = null;
     prefs.set({ ...parseBoardPrefs(stored), ...patch });
-    // A reader host picked in an earlier Beta is ignored (the Board has one reader) and dropped from the record.
-    if (stored && typeof stored === "object" && "readerHostId" in stored) void writeJson(BOARD_PREFS_KEY, untracked(prefs));
   });
   return loading;
 }

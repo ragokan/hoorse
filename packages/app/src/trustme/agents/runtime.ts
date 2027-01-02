@@ -17,7 +17,7 @@ import { registerTrustmeSettings } from "../settings/register";
 import { registerDrawerBack } from "../web/drawer-back";
 import { registerPageColor } from "../web/page-color";
 import { takeAgentModel } from "./settings/chat-model";
-import { registerShareOverlay } from "./share";
+import { registerAgentOverlays } from "./overlays";
 import { TrustmeSidebar } from "./sidebar";
 import { trustmeAgents } from "./store";
 
@@ -44,7 +44,7 @@ export function registerTrustme(core: Core): () => void {
     registerUserMessageAuthor(),
     registerHeaderLeading(),
     registerResultMarks(),
-    registerShareOverlay(),
+    registerAgentOverlays(),
     registerAgentRead(),
     registerRequestRecovery(),
     registerTrustmeSettings(),

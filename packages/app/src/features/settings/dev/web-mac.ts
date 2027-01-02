@@ -50,7 +50,7 @@ export function webMac(): HoorseLocalDaemonModule {
     async readTextFile(path) {
       const text = await files.readTextFile(path);
       if (text === null && path.endsWith("/desktop-settings.json")) {
-        return JSON.stringify({ version: 1, settings: { notifications: { playSound: true }, daemon: { runWhileOpen: true } } });
+        return JSON.stringify({ version: 1, settings: { daemon: { runWhileOpen: true } } });
       }
       return text;
     },

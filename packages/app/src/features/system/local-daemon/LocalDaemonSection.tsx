@@ -1,6 +1,6 @@
-// Settings › Saved hosts › Local daemon. The switch is `daemon.runWhileOpen` in main's desktop settings;
-// the status is main's (local-daemon-status.ts); where the daemon listens is asked of the daemon itself
-// over the app's connection to it, every 5 s while the app is visible.
+// Settings › Saved hosts › Local daemon. The switch is `daemon.runWhileOpen` (desktop-settings.ts);
+// the status is the controller's (local-daemon-status.ts); where the daemon listens is asked of the daemon
+// itself over the app's connection to it, every 5 s while the app is visible.
 import { signal, Text, View } from "nsh";
 import { pollWhileAppDataActive } from "../../../app";
 import { APP_NAME } from "../../../core/native/app-channel";
@@ -8,15 +8,10 @@ import { CoreContext } from "../../../core";
 import { extDaemon } from "../../../core/ext";
 import { Alert, bookText, Button, codeFontStyle, cx, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch, textSize, toast, UiText, weightClass } from "../../../ui";
 import { DESKTOP_PROFILE } from "./desktop-profile";
-import { useDesktopSettings } from "./desktop-settings-ui";
 import { describeReachability, type ReachabilityRow } from "./local-daemon-reachability";
-import {
-  isStrayDaemon,
-  setLocalDaemonStatusData,
-  startLocalDaemon,
-  useLocalDaemonStatus,
-  type LocalDaemonStatus,
-} from "./local-daemon-status";
+import type { LocalDaemonStatus } from "./local-daemon";
+import { readRunWhileOpen, setRunWhileOpen, startLocalDaemonFromSettings } from "./local-daemon-native";
+import { isStrayDaemon, setLocalDaemonStatusData, useLocalDaemonStatus } from "./local-daemon-status";
 
 // Matches the agent `hoorse daemon service` prints; disable first, so the agent stays off after
 // the next login, then stop it.
@@ -33,6 +28,40 @@ const STARTED_BY_LABEL = {
   service: "started by the system service",
   other: `started outside ${APP_NAME}`,
 } as const;
+
+// The switch's value, read once; a failed read is reported and tried again on the next mount.
+const saved = signal<boolean | undefined>(undefined);
+const saving = signal(false);
+
+function settingsFailed(message: string, error: unknown): void {
+  console.error("[DesktopSettings]", message, error);
+  toast.error(message);
+}
+
+/** The switch shows a new value at once and takes it back when it can't be saved. */
+function useRunWhileOpen() {
+  if (saved() === undefined) {
+    void readRunWhileOpen()
+      .then((value) => saved.set(value))
+      .catch((error) => settingsFailed("Unable to load desktop settings.", error));
+  }
+  const change = async (next: boolean) => {
+    const previous = saved();
+    saved.set(next);
+    saving.set(true);
+    try {
+      await setRunWhileOpen(next);
+      // A first read that answered meanwhile has the old value.
+      saved.set(next);
+    } catch (error) {
+      saved.set(previous);
+      settingsFailed("Unable to save desktop settings.", error);
+    } finally {
+      saving.set(false);
+    }
+  };
+  return { enabled: () => saved() ?? false, isSaving: () => saving(), change };
+}
 
 /** `withAddresses` drops the listen address when the rows below list where the daemon listens. */
 export function describeStatus(status: LocalDaemonStatus | null, withAddresses: boolean): string {
@@ -119,10 +148,9 @@ function ExternalDaemonNotice(props: { status: LocalDaemonStatus | null }) {
 
 /** Desktop only: start the local daemon with the app and stop it on quit. */
 export function LocalDaemonSection() {
-  const { settings, isSaving, updateSettings } = useDesktopSettings();
+  const { enabled, isSaving, change } = useRunWhileOpen();
   const status = useLocalDaemonStatus();
   const isStarting = signal(false);
-  const enabled = () => settings().daemon.runWhileOpen;
   const canStart = () => status()?.state === "stopped" || status()?.state === "failed";
   const running = () => status()?.state === "running";
   const reachability = useLocalDaemonReachability(() => {
@@ -132,21 +160,11 @@ export function LocalDaemonSection() {
   // A daemon started another way (launchd, the CLI) is shown with the setting off too.
   const showStatus = () => enabled() || running() || status()?.state === "starting";
 
-  const handleEnabledChange = (runWhileOpen: boolean) => {
-    void updateSettings({ daemon: { runWhileOpen } }).catch(() => {
-      // useDesktopSettings owns the user-visible error.
-    });
-  };
-
   const handleStart = () => {
     isStarting.set(true);
-    void startLocalDaemon()
-      .then((next) => {
-        if (next) setLocalDaemonStatusData(next);
-        return undefined;
-      })
+    void startLocalDaemonFromSettings()
+      .then(setLocalDaemonStatusData)
       .catch((error) => {
-        // Reported via reportDesktopIpcError.
         console.error("[LocalDaemon] Failed to start", error);
         toast.error("Unable to start the daemon.");
       })
@@ -162,7 +180,7 @@ export function LocalDaemonSection() {
           hint={`${APP_NAME} starts the daemon when it opens and stops it when you quit. A daemon started another way keeps running.`}
           value={enabled()}
           disabled={isSaving()}
-          onChange={handleEnabledChange}
+          onChange={(next) => void change(next)}
         />
         <If when={showStatus()}>
           <SettingsRow testID="desktop-local-daemon-status" label="Status" hint={describeStatus(status(), reachability() !== null)}>

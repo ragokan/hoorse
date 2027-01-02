@@ -53,14 +53,3 @@ export interface CommandCenterContributionSnapshot {
   /** A registered source is still resolving what it will list, so results have not settled. */
   loading: boolean;
 }
-
-export interface CommandCenterRegistrationOwner {
-  sourceId: string;
-  token: symbol;
-}
-
-export interface CommandCenterRegistration {
-  owner: CommandCenterRegistrationOwner;
-  contributions: readonly CommandCenterContribution[];
-  loading?: boolean;
-}

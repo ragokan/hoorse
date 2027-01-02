@@ -1,9 +1,9 @@
-// Main's status pushes (`onLocalDaemonStatus`, the `local-daemon-status` event) written to the
+// The controller's status pushes (`onLocalDaemonStatus`, the `local-daemon-status` event) written to the
 // status query, and the host of a daemon that came up checked now instead of after its backoff.
 import { cleanup } from "nsh";
 import type { Core } from "../../../core";
 import { onLocalDaemonStatus, localDaemonAvailable } from "./local-daemon-native";
-import { parseLocalDaemonStatus, setLocalDaemonStatusData } from "./local-daemon-status";
+import { setLocalDaemonStatusData } from "./local-daemon-status";
 
 /**
  * `retryHost(serverId)`: check the host with this server ID now. It is found among the saved hosts,
@@ -21,9 +21,7 @@ export function retryLocalDaemonHost(core: Pick<Core, "hosts"> | null | undefine
 
 function useLocalDaemonStatusEvents(core: Core | null | undefined): void {
   if (!localDaemonAvailable()) return;
-  const unlisten = onLocalDaemonStatus((payload) => {
-    const status = parseLocalDaemonStatus(payload);
-    if (!status) return;
+  const unlisten = onLocalDaemonStatus((status) => {
     setLocalDaemonStatusData(status);
     // The window opened while the daemon started; check its host now instead of after backoff.
     if (status.state === "running" && status.serverId) {

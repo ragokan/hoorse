@@ -6,7 +6,7 @@
 //   nsh test src/features/usage/dev/usage.test.tsx
 // Storage "@hoorse:dev/usage-route": the route to open once started (default: none; the modal opens over it).
 // Storage "@hoorse:dev/usage-open": "modal" opens the Usage modal once started.
-// Storage "@hoorse:dev/usage-pool": "unsupported" (older app against new daemon: pool moved to OpenCode),
+// Storage "@hoorse:dev/usage-pool": "unsupported" (a refusal the app has no words of its own for),
 //   "unavailable" (cc-proxy not running inside OpenCode), "missing" (`not_configured`),
 //   "one" (a single account) or "empty" (no accounts).
 // Storage "@hoorse:dev/usage-tone": a tone preset ("low" 40, "warn" 70, "high" 92, "full" 100, "edge85", "edge86",

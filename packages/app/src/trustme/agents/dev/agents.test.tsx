@@ -11,7 +11,6 @@ const SCENARIO_KEY = "@hoorse:dev/trustme-scenario";
 const ROUTE_NOW_KEY = "@hoorse:dev/trustme-route-now";
 const SHARES_KEY = "@hoorse:dev/trustme-shares";
 const MAINS_KEY = "@hoorse:dev/trustme-mains";
-const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
 
 const BROWSER_PHONE = { platform: "web" as const, width: 390, height: 844 };
 const at = (storage: Record<string, string> = {}, window: { platform: "macos" | "android" | "web"; width: number; height: number } = WINDOW) => ({
@@ -188,14 +187,25 @@ test("on a phone the Chats and files sheet lists the past chats under the chats,
   app.dispose();
 });
 
-test("sharing sheet: the owner switches people on and off, each saved through trustme.agent.share at once", async () => {
-  const app = await open(ENTRY, at({ [SHARE_PROBE_KEY]: "1" }));
-  await app.waitFor("id:trustme-agent-share-harbor-api");
-  await app.press("id:trustme-agent-share-harbor-api");
-  await app.waitFor("id:trustme-share-dialog");
+// Harbor Assistant's sharing, the way the app reaches it: its chat, the header's Settings, the Sharing tab.
+async function openSharing(app: Awaited<ReturnType<typeof open>>): Promise<void> {
+  await app.waitFor("id:trustme-agent-row-harbor-api");
+  await app.press("id:trustme-agent-row-harbor-api");
+  await app.waitFor("id:trustme-chat-settings");
+  await openSharingTab(app);
+}
+async function openSharingTab(app: Awaited<ReturnType<typeof open>>): Promise<void> {
+  await app.press("id:trustme-chat-settings");
+  await app.waitFor("id:trustme-settings-tab-sharing");
+  await app.press("id:trustme-settings-tab-sharing");
   await app.waitFor("id:trustme-share-person-robin");
+}
+
+test("sharing: the owner switches people on and off, each saved through trustme.agent.share at once", async () => {
+  const app = await open(ENTRY, at());
+  await openSharing(app);
   const texts = app.texts();
-  for (const label of ["Sharing · Harbor Assistant", "Alex (you)", "Owner", "Sam", "Robin"]) {
+  for (const label of ["Harbor Assistant · Settings", "Alex (you)", "Owner", "Sam", "Robin"]) {
     expect(texts).toContain(label);
   }
   expect(String(app.accessibility("id:trustme-share-switch-sam")?.checked)).toBe("true");
@@ -203,28 +213,23 @@ test("sharing sheet: the owner switches people on and off, each saved through tr
   await app.press("id:trustme-share-switch-robin");
   await app.waitUntil(() => json(app, SHARES_KEY)?.length === 1);
   expect(json(app, SHARES_KEY)).toEqual([{ directory: FOLDERS.harbor, sharedWith: ["sam", "robin"] }]);
-  await app.press("id:trustme-share-done");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
+  await app.press("id:trustme-settings-cancel");
+  await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
   // Reopening reads the agent back from the daemon.
-  await app.press("id:trustme-agent-share-harbor-api");
-  await app.waitFor("id:trustme-share-dialog");
-  await app.waitFor("id:trustme-share-person-robin");
+  await openSharingTab(app);
   expect(String(app.accessibility("id:trustme-share-switch-robin")?.checked)).toBe("true");
-  await app.press("id:trustme-share-done");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
+  await app.press("id:trustme-settings-cancel");
+  await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
   app.dispose();
 });
 
 test("a refused share shows the error inline, puts the switch back and stays open; trying again succeeds", async () => {
-  const app = await open(ENTRY, at({ [SCENARIO_KEY]: "share-error", [SHARE_PROBE_KEY]: "1" }));
-  await app.waitFor("id:trustme-agent-share-harbor-api");
-  await app.press("id:trustme-agent-share-harbor-api");
-  await app.waitFor("id:trustme-share-dialog");
-  await app.waitFor("id:trustme-share-person-robin");
+  const app = await open(ENTRY, at({ [SCENARIO_KEY]: "share-error" }));
+  await openSharing(app);
   await app.press("id:trustme-share-switch-robin");
   await app.waitFor("id:trustme-share-error");
   expect(app.texts()).toContain("Could not save sharing.");
-  expect(app.shows("id:trustme-share-dialog")).toBe(true);
+  expect(app.shows("id:trustme-settings-dialog")).toBe(true);
   expect(String(app.accessibility("id:trustme-share-switch-robin")?.checked)).toBe("false");
   await app.press("id:trustme-share-switch-robin");
   await app.waitUntil(() => json(app, SHARES_KEY)?.length === 1);

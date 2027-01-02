@@ -1,7 +1,7 @@
-// Integration checks of Track C's real components inside the app's Changes tab (B's dev Entry,
-// with registerGitFeature registering Track C through the contract slots instead of stand-ins):
+// Integration checks of the commit box, history and repository switcher inside the app's Changes tab
+// (dev/Entry.tsx):
 // a commit from the commit box lands in the selected repository and its history opens the commit
-// diff; with two nested repositories the repository switcher drives every Track C component and a
+// diff; with two nested repositories the repository switcher drives every part and a
 // commit acts on the newly selected root, leaving the other repository untouched.
 //   nsh test src/features/git/dev/integration.test.tsx
 import { type App, expect, open, test } from "nsh/test";

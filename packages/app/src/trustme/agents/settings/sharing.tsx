@@ -1,5 +1,5 @@
 // The sharing controls (`trustme.agent.share`): the owner decides, per person, who else may see and edit the agent;
-// everyone else with access reads who owns it. Used by the share dialog and the settings sheet.
+// everyone else with access reads who owns it. The settings sheet's Sharing tab.
 import { cleanup, signal, View } from "nsh";
 import type { HostStore } from "../../../core";
 import { cx, sizingClass, Switch, UiText } from "../../../ui";

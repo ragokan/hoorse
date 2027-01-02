@@ -248,7 +248,7 @@ function runningThere(host: HostStore, directory: string): string {
  * projects follow OpenCode's worktree.updated.
  */
 export async function removeWorktree(host: HostStore, target: { projectID: string; directory: string }): Promise<void> {
-  // A host that cannot say (an older daemon, a failed read) is not the same as nothing to lose.
+  // A host that cannot say (a failed read) is not the same as nothing to lose.
   const commits = await host.git.unreachableCommits(target.directory).catch(() => null);
   const count = commits && !commits.error ? commits.count : undefined;
   const branch = count ? commits!.branch : undefined;

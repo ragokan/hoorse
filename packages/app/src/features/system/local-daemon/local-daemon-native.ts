@@ -11,16 +11,12 @@ import { setLocalDaemonHome } from "../../../core/hosts/discovery";
 import { DESKTOP_PROFILE } from "./desktop-profile";
 import { localDaemonCliEnv, resolveLocalDaemonIdentity, type ProcessEnv } from "./daemon-identity";
 import { readDaemonLock, readLiveDaemonLock } from "./daemon-lock";
-import {
-  createDesktopSettingsCommandHandlers,
-  type DesktopCommandHandler,
-} from "./desktop-settings-commands";
-import { createDesktopSettingsStore, type DesktopSettingsStore } from "./desktop-settings";
+import { createRunWhileOpenSetting } from "./desktop-settings";
 import { execFileError } from "./exec";
 import { daemonStartRefusal } from "./listen-guard";
 import { createLocalDaemon, type LocalDaemon, type LocalDaemonStatus } from "./local-daemon";
 import { configureDesktopEditorLauncher } from "../../../app/desktop/editors";
-import { ensureLoginShellEnv, resetLoginShellEnv, runShellWith, type LoginShellEnvDependencies } from "./login-shell-env";
+import { ensureLoginShellEnv, resetLoginShellEnv, type LoginShellEnvDependencies } from "./login-shell-env";
 import { createOwnerStore } from "./owner-store";
 import { readServiceMainPid } from "./service-owner";
 import { resolveUserBinary } from "./user-binary";
@@ -48,8 +44,8 @@ function loginShellDeps(): LoginShellEnvDependencies {
   const { system: sys } = requireSystem();
   return {
     env: processEnv,
-    runShell: runShellWith((file, args, options) => sys.execFile(file, args, options)),
-    userInfo: () => ({ shell: sys.userShell() }),
+    execFile: (file, args, options) => sys.execFile(file, args, options),
+    userShell: () => sys.userShell(),
   };
 }
 
@@ -90,8 +86,7 @@ export function configureLocalDaemonSystem(next: LocalDaemonSystem | null): void
   system = next;
   localDaemon = null;
   createdLocalDaemon = null;
-  desktopSettingsStore = null;
-  commandHandlers = null;
+  runWhileOpen = null;
   resetLoginShellEnv();
   userDataPath = next ? (next.real() ? process.dataDir : FAKE_DATA_DIR) : null;
   processEnv = next ? { ...next.hostEnv() } : {};
@@ -275,22 +270,19 @@ export function mayOwnLocalDaemon(): boolean {
   return createdLocalDaemon?.mayOwnDaemon() ?? false;
 }
 
-let desktopSettingsStore: DesktopSettingsStore | null = null;
+let runWhileOpen: ReturnType<typeof createRunWhileOpenSetting> | null = null;
 
-/** `desktop-settings.json` in the app's data folder. */
-export function getDesktopSettingsStore(): DesktopSettingsStore {
+/** `daemon.runWhileOpen` in `desktop-settings.json`, in the app's data folder. */
+function runWhileOpenSetting() {
   const { system, userDataPath } = requireSystem();
-  desktopSettingsStore ??= createDesktopSettingsStore({
+  return (runWhileOpen ??= createRunWhileOpenSetting({
     userDataPath,
     files: system,
-    runWhileOpenDefault: DESKTOP_PROFILE.daemon.runWhileOpen,
-  });
-  return desktopSettingsStore;
+    fallback: DESKTOP_PROFILE.daemon.runWhileOpen,
+  }));
 }
 
-async function isRunWhileOpenEnabled(): Promise<boolean> {
-  return (await getDesktopSettingsStore().get()).daemon.runWhileOpen;
-}
+export const readRunWhileOpen = (): Promise<boolean> => runWhileOpenSetting().get();
 
 function ensureRunning(daemon: LocalDaemon): Promise<LocalDaemonStatus> {
   return daemon.ensureRunning();
@@ -298,52 +290,26 @@ function ensureRunning(daemon: LocalDaemon): Promise<LocalDaemonStatus> {
 
 /** Launch: start or adopt the daemon when the setting is on. */
 export async function startLocalDaemonIfEnabled(): Promise<void> {
-  if (!(await isRunWhileOpenEnabled())) return;
+  if (!(await readRunWhileOpen())) return;
   await ensureRunning(await getLocalDaemon());
 }
 
-/** The setting changed: turning it on starts the daemon, off stops managing it. */
-export async function applyRunWhileOpen(enabled: boolean): Promise<void> {
+/** Turning the setting on starts the daemon, off stops managing it. */
+async function applyRunWhileOpen(enabled: boolean): Promise<void> {
   const daemon = await getLocalDaemon();
   if (enabled) await ensureRunning(daemon);
   else await daemon.release();
 }
 
+/** Saves the switch, then applies a change, so that a start or release never outruns the setting. */
+export async function setRunWhileOpen(enabled: boolean): Promise<void> {
+  if (!(await runWhileOpenSetting().set(enabled))) return;
+  void applyRunWhileOpen(enabled).catch((error) => console.error("[local-daemon] applying the setting failed", error));
+}
+
 /** The Start button: refused while the setting is off. */
 export async function startLocalDaemonFromSettings(): Promise<LocalDaemonStatus> {
   const daemon = await getLocalDaemon();
-  if (!(await isRunWhileOpenEnabled())) return daemon.status();
+  if (!(await readRunWhileOpen())) return daemon.status();
   return ensureRunning(daemon);
-}
-
-let commandHandlers: Record<string, DesktopCommandHandler> | null = null;
-
-/**
- * What the app asks main for (`invokeDesktopCommand`), called directly here:
- * `get_desktop_settings`, `patch_desktop_settings`, `desktop_local_daemon_status`,
- * `desktop_local_daemon_start`.
- */
-export function invokeDesktopCommand(
-  command: string,
-  args?: Record<string, unknown>,
-): Promise<unknown> {
-  commandHandlers ??= {
-    ...createDesktopSettingsCommandHandlers({
-      settingsStore: getDesktopSettingsStore(),
-      onRunWhileOpenChange: (enabled) => {
-        void applyRunWhileOpen(enabled).catch((error) =>
-          console.error("[local-daemon] applying the setting failed", error),
-        );
-      },
-    }),
-    desktop_local_daemon_status: async () => (await getLocalDaemon()).status(),
-    desktop_local_daemon_start: () => startLocalDaemonFromSettings(),
-  };
-  const handler = commandHandlers[command];
-  if (!handler) return Promise.reject(new Error(`Unknown desktop command: ${command}`));
-  try {
-    return Promise.resolve(handler(args));
-  } catch (error) {
-    return Promise.reject(error);
-  }
 }

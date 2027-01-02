@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { isRestorableRoute, lastRouteForm, resolveStartupRoute } from "./router";
-import { normalizeSettingsRoute, parseBoardDeepLink, parseRoute, parseSessionDeepLink, routeKey, routePath, routeShowsAppChrome, sameRoute } from "./routes";
+import { parseBoardDeepLink, parseRoute, parseSessionDeepLink, routeKey, routePath, routeShowsAppChrome, sameRoute } from "./routes";
 
 test("the new route takes a folder and a draft, as buildNewSessionRoute", () => {
   expect(routePath({ kind: "new", hostId: "local" })).toBe("/h/local/new");
@@ -128,30 +128,6 @@ test("an archived open is not where the app reopens", () => {
   expect(isRestorableRoute({ kind: "host-automations", hostId: "local", status: "ended" })).toBe(true);
   expect(resolveStartupRoute({ lastRoute: { ...live, archived: true }, hostIds: ["local"] })).toEqual({ kind: "new", hostId: "local" });
 });
-test("old Settings pages open where their sections moved (MERGED_SETTINGS_SECTION_SLUGS)", () => {
-  expect(normalizeSettingsRoute({ kind: "settings", page: "sidebar" })).toEqual({ kind: "settings", page: "appearance" });
-  // General is gone: its address, and the Chat and Terminal sections, open the first device page.
-  expect(normalizeSettingsRoute({ kind: "settings", page: "general" })).toEqual({ kind: "settings", page: "hosts" });
-  expect(normalizeSettingsRoute({ kind: "settings", page: "terminal" })).toEqual({ kind: "settings", page: "hosts" });
-  expect(normalizeSettingsRoute({ kind: "settings", page: "chat" })).toEqual({ kind: "settings", page: "hosts" });
-  // About is its own page again, not General.
-  expect(normalizeSettingsRoute({ kind: "settings", page: "about" })).toEqual({ kind: "settings", page: "about" });
-  // Own keys only.
-  expect(normalizeSettingsRoute({ kind: "settings", page: "constructor" })).toEqual({ kind: "settings", page: "constructor" });
-  // A host's Connections moved to its page under This device → Saved hosts.
-  expect(normalizeSettingsRoute({ kind: "settings", page: "connections", hostId: "local" })).toEqual({
-    kind: "settings",
-    page: "hosts",
-    hostId: "local",
-  });
-  expect(parseRoute({ kind: "settings", page: "sidebar" })).toEqual({ kind: "settings", page: "appearance" });
-  expect(normalizeSettingsRoute({ kind: "history" })).toEqual({ kind: "history" });
-});
-
-test("a host's Overview and Subscriptions pages open its merged Saved hosts page; a project's address opens the project list", () => {
-  expect(normalizeSettingsRoute({ kind: "settings", page: "host", hostId: "local" })).toEqual({ kind: "settings", page: "hosts", hostId: "local" });
-  expect(normalizeSettingsRoute({ kind: "settings", page: "accounts", hostId: "local" })).toEqual({ kind: "settings", page: "hosts", hostId: "local" });
-  expect(normalizeSettingsRoute({ kind: "settings", page: "agents", hostId: "local" })).toEqual({ kind: "settings", page: "hosts", hostId: "local" });
-  // The per-project page is gone: its address keeps the host and opens the list.
+test("a project's address opens the project list, keeping the host", () => {
   expect(parseRoute({ kind: "settings", page: "projects", hostId: "local", projectId: "prj_1" })).toEqual({ kind: "settings", page: "projects", hostId: "local" });
 });

@@ -1,4 +1,4 @@
-// The contribution registry's bridge to the palette's signal (state.ts).
+// The rows the palette's sources contribute (state.ts).
 //   nsh test src/features/palette/state.test.ts
 import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
@@ -62,5 +62,67 @@ test("the registrations of one run reach a reader once, after the run", async ()
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(seen.at(-1)! - seen[0]!).toBe(3);
   expect(seen).toHaveLength(2);
+  closeCommandCenter();
+});
+
+const find = (id: string) => commandCenterContributions().contributions.find((row) => row.id === id);
+
+test("a rebuilt equivalent list keeps its rows and tells no one; a row runs the newest callback", async () => {
+  const build = signal(1);
+  const title = signal("New session");
+  const ran: number[] = [];
+  const actions = (): CommandCenterContribution[] => {
+    const made = build();
+    return [{ ...action("new"), presentation: { kind: "action", title: title() }, run: () => void ran.push(made) }];
+  };
+  effect(() => useCommandCenterActions({ sourceId: "kept", enabled: () => true, actions }));
+  openCommandCenter();
+  await tick();
+  const listed = find("kept:new")!;
+  let notified = 0;
+  effect(() => {
+    commandCenterContributions();
+    notified += 1;
+  });
+  build.set(2);
+  await tick();
+  expect(find("kept:new")).toBe(listed);
+  expect(notified).toBe(1);
+  void listed.run();
+  expect(ran).toEqual([2]);
+  title.set("Start session");
+  await tick();
+  expect(find("kept:new")).not.toBe(listed);
+  expect(notified).toBe(2);
+  closeCommandCenter();
+});
+
+test("a source still resolving keeps the list loading until it is listed", async () => {
+  const ready = signal(false);
+  effect(() => useCommandCenterActions({ sourceId: "folder", enabled: ready, loading: () => !ready(), actions: () => [action("copy")] }));
+  openCommandCenter();
+  await tick();
+  expect(commandCenterContributions().loading).toBe(true);
+  expect(find("folder:copy")).toBeUndefined();
+  ready.set(true);
+  await tick();
+  expect(commandCenterContributions().loading).toBe(false);
+  expect(find("folder:copy")).toBeDefined();
+  closeCommandCenter();
+});
+
+test("under one sourceId the newest source is listed, and the older one leaving takes nothing with it", async () => {
+  const olderMounted = signal(true);
+  const source = (id: string) => useCommandCenterActions({ sourceId: "pane", enabled: () => true, actions: () => [action(id)] });
+  openCommandCenter();
+  effect(() => {
+    if (olderMounted()) source("older");
+  });
+  effect(() => source("newer"));
+  await tick();
+  expect(find("pane:older")).toBeUndefined();
+  olderMounted.set(false);
+  await tick();
+  expect(find("pane:newer")).toBeDefined();
   closeCommandCenter();
 });

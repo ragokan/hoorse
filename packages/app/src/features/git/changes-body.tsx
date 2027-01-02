@@ -1,11 +1,11 @@
 // The Changes tab's visible body: the toolbar (repository switcher when several repos, BranchButton
-// and SyncActions from Track C's slots), the branch-mode summary (uncommitted changes and commits
-// ahead, each labelled), the file list rail and the diff pane (two panes on wide columns; a
-// drill-in on compact sheets), the file actions (stage / unstage / discard with confirmation / open
-// file), then the CommitBox and History slots from Track C. The file list and the diff lines are
-// virtualized NSH Lists; the repo switcher is the UI Select; the history section comes from Track C.
-import { computed, List, signal, View, type JSX } from "nsh";
-import type { GitCommit, GitRepo } from "@hoorse/protocol/git";
+// and SyncActions), the branch-mode summary (uncommitted changes and commits ahead, each labelled), the
+// file list rail and the diff pane (two panes on wide columns; a drill-in on compact sheets), the file
+// actions (stage / unstage / discard with confirmation / open file), then the CommitBox and the
+// HistorySection. The file list and the diff lines are virtualized NSH Lists; the repo switcher is the
+// UI Select.
+import { computed, signal, View } from "nsh";
+import type { GitRepo } from "@hoorse/protocol/git";
 import type { SidePanelScope } from "../../app";
 import type { HostStore } from "../../core";
 import {
@@ -18,16 +18,14 @@ import {
   UiText,
   type IconName,
 } from "../../ui";
-import {
-  BranchButtonSlot,
-  CommitBoxSlot,
-  HistorySectionSlot,
-  SyncActionsSlot,
-  type GitChangesContext,
-} from "./contracts";
+import { BranchButton } from "./branch-sheet";
+import { CommitBox } from "./commit-box";
+import type { GitChangesContext } from "./contracts";
 import { CENTER, DiffView, EmptyState } from "./diff-view";
 import { FileList } from "./file-list";
+import { HistorySection } from "./history";
 import { RepoSwitcher } from "./repo-switcher";
+import { SyncActions } from "./sync-actions";
 import { GitToolbarWidth, inSheet, sheetToolProps } from "./shared";
 import { filePaths, fileTitle, renamedFrom, type FileGroup, type GitListFile } from "./logic/files";
 import type { RepoBranchTotals } from "./logic/repos";
@@ -69,16 +67,10 @@ export interface ChangesBodyProps {
   openFile: () => void;
   root: () => string;
   revision: () => number;
-  branchButton: () => unknown;
-  syncActions: () => unknown;
-  commitBox: () => unknown;
-  historySection: () => unknown;
   onOpenCommit: (sha: string) => void;
   ctx: () => GitChangesContext;
   /** The pill's two labelled parts for the selected repository. */
   branchTotals: () => RepoBranchTotals;
-  /** The commits ahead (read here too, for the fallback when Track C's history is not registered). */
-  commits: () => { baseRef: string | null; commits: readonly GitCommit[]; error: string | null } | null;
 }
 
 const TOP_BAR = "shrink-0 flex-row items-center gap-1 border-b border-border bg-surface0 px-2 py-1";
@@ -127,43 +119,6 @@ function SummaryLine(props: { totals: () => RepoBranchTotals }) {
           {`${props.totals().ahead.commits} ${props.totals().ahead.commits === 1 ? "commit" : "commits"}`}
         </UiText>
       </View>
-      </If>
-    </View>
-  );
-}
-
-/** The compact reading of the commits ahead when Track C's history section is not registered. */
-function CommitsFallback(props: { commits: () => { baseRef: string | null; commits: readonly GitCommit[]; error: string | null } | null }) {
-  const list = () => props.commits()?.commits ?? [];
-  return (
-    <View class="h-40 shrink-0 border-t border-border bg-surface0" testID="git-commits-fallback">
-      <View class="shrink-0 flex-row items-center gap-2 px-3 py-1.5">
-        <UiText size="xs" weight="semibold" color="foreground-muted" tracking="wide">
-          {"COMMITS AHEAD"}
-        </UiText>
-        <UiText size="xs" color="foreground-muted" testID="git-commits-fallback-count">{String(list().length)}</UiText>
-        <If when={props.commits()?.baseRef}>
-          <UiText size="xs" color="foreground-muted" numberOfLines={1}>
-            {`of ${props.commits()?.baseRef}`}
-          </UiText>
-        </If>
-      </View>
-      <If when={list().length > 0} else={<UiText size="xs" color="foreground-muted" class="px-3 pb-2">No commits ahead of the base branch.</UiText>}>
-        <List
-          each={list() as GitCommit[]}
-          keyExtractor={(commit) => commit.sha}
-          estimatedItemSize={32}
-          class="min-h-0 flex-1"
-          contentStyle={{ paddingBottom: 8 }}
-          testID="git-commits-fallback-list"
-        >
-          {(commit) => (
-            <View class="flex-row items-center gap-2 px-3 py-1" testID={`git-commit-row-${commit().sha}`}>
-              <UiText mono size="xs" color="foreground-muted">{commit().shortSha}</UiText>
-              <UiText size="sm" color="foreground-secondary" numberOfLines={1} class="min-w-0 flex-1">{commit().subject || "No message"}</UiText>
-            </View>
-          )}
-        </List>
       </If>
     </View>
   );
@@ -321,19 +276,12 @@ export function ChangesBody(props: ChangesBodyProps) {
         <FileActions body={props} />
         </If>
       </If>
-      <If when={props.commitBox()}>
-        <View class="shrink-0 border-t border-border">
-          <CommitBoxSlot.Outlet {...props.ctx()} />
-        </View>
-      </If>
-      <If
-        when={props.historySection()}
-        else={<CommitsFallback commits={props.commits} />}
-      >
-        <View class="shrink-0 border-t border-border">
-          <HistorySectionSlot.Outlet {...props.ctx()} onOpenCommit={props.onOpenCommit} />
-        </View>
-      </If>
+      <View class="shrink-0 border-t border-border">
+        <CommitBox {...props.ctx()} />
+      </View>
+      <View class="shrink-0 border-t border-border">
+        <HistorySection {...props.ctx()} onOpenCommit={props.onOpenCommit} />
+      </View>
     </View>
   );
 
@@ -422,12 +370,8 @@ export function ChangesBody(props: ChangesBodyProps) {
           </If>
           <ToolButton label="Refresh" icon="rotate-cw" testID="git-refresh" onPress={props.onRefreshRepos} />
           <View class="min-w-0 flex-1" />
-          <If when={props.branchButton()}>
-            <BranchButtonSlot.Outlet {...props.ctx()} />
-          </If>
-          <If when={props.syncActions()}>
-            <SyncActionsSlot.Outlet {...props.ctx()} />
-          </If>
+          <BranchButton {...props.ctx()} />
+          <SyncActions {...props.ctx()} />
         </If>
       </View>
       </GitToolbarWidth.Provider>

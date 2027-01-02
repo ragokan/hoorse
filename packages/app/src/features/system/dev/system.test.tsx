@@ -94,7 +94,7 @@ test("local daemon: off by default; the launch starts nothing and the section sh
   using(open(ENTRY, at(HOSTS)), async (app) => {
     await app.waitFor("id:desktop-local-daemon-switch");
     const [, settings] = await appFile(app, "desktop-settings.json");
-    expect(JSON.parse(settings)).toEqual({ version: 1, settings: { notifications: { playSound: true }, daemon: { runWhileOpen: false } } });
+    expect(JSON.parse(settings)).toEqual({ version: 1, settings: { daemon: { runWhileOpen: false } } });
     expect(app.texts()).toContain("LOCAL DAEMON");
     expect(app.texts()).toContain("Run the local daemon while Hoorse is open");
     expect(app.texts()).toContain(

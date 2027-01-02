@@ -2,10 +2,8 @@
 // around the session folder (git.repos), shows a repository switcher when there are several, lists
 // the selected repository's uncommitted files (Staged / Changes / Untracked), and shows the selected
 // file's diff. Stage, unstage and discard act on the selected root through the daemon's git RPCs;
-// discard asks through the contracts' dialog first. Commit box, branch button, sync actions,
-// history and commit diff are Track C's slots (contracts.ts), mounted here; when Track C is not
-// registered the tab shows a compact reading of the commits ahead, so the pill's numbers are
-// explained on their own.
+// discard asks first (dialogs.tsx). The commit box, branch button, sync actions, history and commit diff
+// act on the selected root (contracts.ts).
 import { computed, effect, resource, signal, untracked, View } from "nsh";
 import type { GitFileStatus, GitRepo, GitStatusPayload } from "@hoorse/protocol/git";
 import {
@@ -17,14 +15,8 @@ import { hostReadState, useCore } from "../../core";
 import { toast } from "../../ui";
 import type { GitChangesContext } from "./contracts";
 import { ChangesBody } from "./changes-body";
-import {
-  BranchButtonSlot,
-  CommitBoxSlot,
-  CommitDiffSlot,
-  HistorySectionSlot,
-  SyncActionsSlot,
-  gitDialogs,
-} from "./contracts";
+import { CommitDiff } from "./commit-diff";
+import { confirmDiscard } from "./dialogs";
 import {
   discardRequest,
   groupFiles,
@@ -33,7 +25,7 @@ import {
   type GitListFile,
 } from "./logic/files";
 import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
-import { agentWorkedIn, bumpGitRevision, noteHistoryAnswer, readsHistoryAfter } from "./shared";
+import { agentWorkedIn, bumpGitRevision } from "./shared";
 import { pickInitialRepo, repoBranchTotals, type RepoBranchTotals } from "./logic/repos";
 import {
   fileKey,
@@ -90,7 +82,7 @@ export function ChangesTab(props: ChangesTabProps) {
   /** The tab's measured width: a 720 pt column shows list + diff; narrower columns and sheets drill in. */
   const width = signal(0);
   const wide = () => width() >= WIDE_CHANGES_PANEL_WIDTH && sidePanelPresentation() === "column";
-  /** A commit SHA opened from Track C's history (cleared by Back). */
+  /** A commit SHA opened from the history (cleared by Back). */
   const openCommit = signal<string | null>(null);
 
   const repoSource = computed(() => {
@@ -156,7 +148,7 @@ export function ChangesTab(props: ChangesTabProps) {
   };
 
   // The commits ahead of the base: their files' line counts are the "ahead" part of the pill's
-  // numbers (the uncommitted part comes from status above). Track C's history reads the same list.
+  // numbers (the uncommitted part comes from status above). The history section reads the same list.
   const historySource = computed(() => {
     const current = host();
     const repo = root();
@@ -165,13 +157,11 @@ export function ChangesTab(props: ChangesTabProps) {
   });
   const commits = resource(historySource, async (source) => {
     const reply = await source.host.git.commits(source.repo, { limit: 100 });
-    noteHistoryAnswer(source.host, reply);
     return {
       repo: source.repo,
       baseRef: reply.baseRef ?? null,
       commits: reply.commits ?? [],
       total: reply.total,
-      error: reply.error ?? null,
     };
   });
   const commitsOf = () => {
@@ -188,7 +178,7 @@ export function ChangesTab(props: ChangesTabProps) {
   );
 
   // Re-read the selected repo's status, commits and the repo list after a mutation (stage/unstage/
-  // discard, or Track C's commit/branch/sync/stash) and when the tab becomes active again.
+  // discard, or a commit, branch, sync or stash) and when the tab becomes active again.
   const onRepoChanged = () => {
     refreshRepos.set(untracked(refreshRepos) + 1);
     revision.set(untracked(revision) + 1);
@@ -284,7 +274,7 @@ export function ChangesTab(props: ChangesTabProps) {
       const type = frame.event.type;
       if (type === "filesystem.changed" || untracked(() => agentWorkedIn(current, frame.event, root(), folder()))) {
         writes.poke();
-        if (readsHistoryAfter(current, type)) historyWrites.poke();
+        historyWrites.poke();
         return;
       }
       if (type !== "vcs.branch.updated" && type !== "plugin.updated" && type !== "rpc.opencode-improved.worktree.changed") return;
@@ -351,7 +341,7 @@ export function ChangesTab(props: ChangesTabProps) {
     const renamedFrom = request.paths[1];
     const removed = request.untracked === true && renamedFrom === undefined;
     const kind = file.untracked ? { untracked: true } : removed ? { added: true } : renamedFrom ? { renamedFrom } : {};
-    if (!(await gitDialogs().confirmDiscard({ scope, repoRoot: root(), paths: [file.path], ...kind }))) return;
+    if (!(await confirmDiscard({ scope, repoRoot: root(), paths: [file.path], ...kind }))) return;
     await act(
       current,
       (git, repo) => git.discard(repo, request),
@@ -379,23 +369,13 @@ export function ChangesTab(props: ChangesTabProps) {
     onRepoChanged,
   });
 
-  const branchButton = () => BranchButtonSlot.current();
-  const syncActions = () => SyncActionsSlot.current();
-  const commitBox = () => CommitBoxSlot.current();
-  const historySection = () => HistorySectionSlot.current();
-  const commitDiff = () => CommitDiffSlot.current();
-
-  // A commit opened from the history shows its diff while Track C's commit-diff component is
-  // registered (one computed boolean, never a nested If chain).
-  const showCommitDiff = computed(() => Boolean(openCommit() && commitDiff()));
-
   return (
     <View
       class="min-h-0 flex-1 bg-surface0"
       testID="changes-tab"
       onLayout={(event) => width.set(event.bounds.size.width)}
     >
-      <If when={showCommitDiff()} else={
+      <If when={openCommit() !== null} else={
           <ChangesBody
             scope={scope}
             host={host}
@@ -434,17 +414,12 @@ export function ChangesTab(props: ChangesTabProps) {
             openFile={openFile}
             root={root}
             revision={() => revision() + refreshedAt()}
-            branchButton={branchButton}
-            syncActions={syncActions}
-            commitBox={commitBox}
-            historySection={historySection}
             onOpenCommit={(sha) => openCommit.set(sha)}
             ctx={ctx}
             branchTotals={branchTotals}
-            commits={() => commitsOf()}
           />}>
         <View class="min-h-0 flex-1">
-          <CommitDiffSlot.Outlet
+          <CommitDiff
             scope={scope}
             host={host}
             repoRoot={root}
