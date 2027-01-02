@@ -290,9 +290,10 @@ needed. Agent-specific restrictions, saved session overrides such as Ask mode, a
 policies still apply; do not bypass them in the plugin. See
 [native search configuration](https://opencode.ai/docs/websearch).
 
-Settings edits use `config.read` / `config.write`: source-aware, redacted views and revisioned
-edits to the global JSONC file. Keep comments, file mode and symlink targets. A write reports
-`live` or `next_load`; it never forces a Location reload. Re-add app edits to your dotfiles
+Settings uses `config.read` / `config.write` for MCP servers: redacted, source-aware views, and
+one revisioned edit of the global JSONC file (a server's default, or its removal). Keep comments,
+file mode and symlink targets. A write answers once OpenCode has loaded it, or after 1.5 s; it
+never forces a Location reload. Re-add app edits to your dotfiles
 through the usual sync; never apply an older dotfiles copy over them blindly.
 
 The plugin calls its own server's HTTP API for subagents, annotations, side chats and

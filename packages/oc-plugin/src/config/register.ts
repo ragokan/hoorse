@@ -1,9 +1,8 @@
 import type { Plugin, Rpc } from "@opencode/plugin";
 import type { RpcHandlers, RpcRegistration } from "@opencode/plugin/promise/rpc";
+import { ConfigError } from "./file";
 import { readSettings } from "./read";
-import { ConfigError } from "./values";
 import { writeSettings } from "./write";
-import { observeBaseAgents } from "./agent-removal";
 
 const errors = {
   "config.policy": {
@@ -16,17 +15,14 @@ const errors = {
           "stale_revision",
           "config_update_incomplete",
           "invalid_edit",
-          "unsupported_agent_name",
           "parse_error",
-          "dangling_symlink",
           "write_failed",
         ],
       },
     },
   },
 } as const;
-export async function createConfigRpc(ctx: Plugin.Context) {
-  const baseAgents = await observeBaseAgents(ctx);
+export function createConfigRpc(ctx: Plugin.Context) {
   let registration: RpcRegistration<Rpc.PortableDefinition>;
   const events = {
     "config.changed": { schema: { type: "object", additionalProperties: false } },
@@ -34,12 +30,7 @@ export async function createConfigRpc(ctx: Plugin.Context) {
   const methods = {
     "config.write": {
       input: {},
-      output: {
-        type: "object",
-        required: ["revision", "applied"],
-        additionalProperties: false,
-        properties: { revision: { type: "string" }, applied: { enum: ["live", "next_load"] } },
-      },
+      output: { type: "object", additionalProperties: false },
       errors,
     },
     "config.read": {
@@ -50,16 +41,9 @@ export async function createConfigRpc(ctx: Plugin.Context) {
       },
       output: {
         type: "object",
-        required: ["path", "revision", "model", "defaultAgent", "agents", "mcp"],
+        required: ["revision", "mcp"],
         additionalProperties: false,
-        properties: {
-          path: { type: "string" },
-          revision: { type: "string" },
-          model: {},
-          defaultAgent: {},
-          agents: { type: "object" },
-          mcp: { type: "object" },
-        },
+        properties: { revision: { type: "string" }, mcp: { type: "object" } },
       },
       errors,
     },
@@ -72,7 +56,6 @@ export async function createConfigRpc(ctx: Plugin.Context) {
           input,
           () => registration.events.emit("config.changed", {}),
           context.signal,
-          baseAgents,
         );
       } catch (error) {
         if (error instanceof ConfigError)

@@ -1,8 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { parse as upstreamParse, type ParseError } from "jsonc-parser";
-import { parseConfig } from "./file";
+import { ConfigError, parseConfig } from "./file";
 import { parse } from "./jsonc";
-import { ConfigError } from "./values";
 
 const source =
   '{"__proto__":{"earlier":true},"__proto__":{"literal":true},"constructor":{"literal":"constructor"},"nested":[{"__proto__":false}]}';

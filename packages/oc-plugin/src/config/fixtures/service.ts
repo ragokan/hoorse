@@ -37,6 +37,13 @@ export async function startSettings(
   };
 }
 
+/** Declares servers outside the file host settings edit: in the harness's own global config. */
+export async function inheritServers(file: string, servers: Record<string, unknown>) {
+  const harness = path.join(path.dirname(file), "opencode.json");
+  const config = await Bun.file(harness).json();
+  await Bun.write(harness, JSON.stringify({ ...config, mcp: { servers } }));
+}
+
 async function writeSource(file: string, source: string) {
   await writeFile(file, source, { mode: 0o640 });
   // The process umask can narrow the create mode; tests that check mode preservation need 0640.
@@ -49,7 +56,7 @@ type Settings = Awaited<ReturnType<typeof startSettings>> & { booted: Set<string
  * `startSettings` on one service that a file's cases share (see sharedPool). A case gets its own
  * global config and a reload of every Location, so OpenCode and the plugin read it as on a first
  * load; what the last case added beside it is gone. A case that checks a fresh process, needs
- * another plugin, or saves MCP display names (plugin storage outlives a reload) uses `startSettings`.
+ * another plugin, or seeds MCP display names (plugin storage outlives a reload) uses `startSettings`.
  */
 export function sharedSettings() {
   const shared = sharedPool<Settings, never>({

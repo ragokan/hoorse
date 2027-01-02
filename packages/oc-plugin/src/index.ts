@@ -83,7 +83,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
       ccProxy,
       mcp,
       createCatalogRpc(ctx),
-      await createConfigRpc(ctx),
+      createConfigRpc(ctx),
       info,
       annotations,
       marks,

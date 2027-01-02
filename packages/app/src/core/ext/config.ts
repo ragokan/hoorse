@@ -6,68 +6,40 @@ import { ApiError, type OpenCodeApi } from "../api";
 
 export type { JsonValue };
 
-/** A value with where it comes from and whether host settings may change it. */
-export interface Effective<T> {
-  value: T;
-  source: string;
+/** A host catalog server; only a global one (`editable`) can be changed from host settings. */
+export interface McpConfigEntry {
+  value: Record<string, unknown>;
   editable: boolean;
+  displayName?: string;
 }
-export interface AgentConfigValue {
-  description?: string;
-  model?: string;
-  system?: string;
-  requestHeaders: string[];
-  [key: string]: unknown;
-}
-export type McpConfigEntry = Effective<Record<string, unknown>> & { displayName?: string };
 export interface HostConfig {
-  path: string;
   revision: string;
-  model: Effective<string> | null;
-  defaultAgent: Effective<string> | null;
-  agents: Record<string, Effective<AgentConfigValue>>;
   mcp: Record<string, McpConfigEntry>;
 }
+export type McpEdit = { op: "mcp.set"; name: string; disabled: boolean } | { op: "mcp.remove"; name: string };
 export interface ConfigWrite {
   expectedRevision: string;
-  edits: Record<string, JsonValue>[];
+  edit: McpEdit;
 }
 
 function record(value: unknown): Record<string, any> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, any>) : {};
 }
-function effective<T>(value: unknown, read: (raw: unknown) => T): Effective<T> {
-  const entry = record(value);
-  return { value: read(entry.value), source: String(entry.source ?? ""), editable: entry.editable === true };
-}
 
-/** `config.read`'s reply, with the app schema's defaults (`requestHeaders: []`). */
+/** `config.read`'s reply. */
 export function parseConfig(value: unknown): HostConfig {
   const raw = record(value);
   if (typeof raw.revision !== "string") throw new Error("OpenCode returned an unexpected config.");
-  const agents: HostConfig["agents"] = {};
-  for (const [id, entry] of Object.entries(record(raw.agents)))
-    agents[id] = effective(entry, (inner) => {
-      const agent = { ...record(inner) } as AgentConfigValue;
-      agent.requestHeaders = Array.isArray(agent.requestHeaders) ? agent.requestHeaders.map(String) : [];
-      return agent;
-    });
   const mcp: HostConfig["mcp"] = {};
   for (const [name, entry] of Object.entries(record(raw.mcp))) {
-    const displayName = record(entry).displayName;
+    const server = record(entry);
     mcp[name] = {
-      ...effective(entry, (inner) => ({ ...record(inner) })),
-      ...(typeof displayName === "string" ? { displayName } : {}),
+      value: { ...record(server.value) },
+      editable: server.editable === true,
+      ...(typeof server.displayName === "string" ? { displayName: server.displayName } : {}),
     };
   }
-  return {
-    path: String(raw.path ?? ""),
-    revision: raw.revision,
-    model: raw.model ? effective(raw.model, String) : null,
-    defaultAgent: raw.defaultAgent ? effective(raw.defaultAgent, String) : null,
-    agents,
-    mcp,
-  };
+  return { revision: raw.revision, mcp };
 }
 
 /** The refusal code of a failure: a bridge code, or a plugin policy code (`data.code`). */
@@ -136,14 +108,14 @@ export async function pluginRpc<T = unknown>(
   }
 }
 
-/** `config.read` (host-wide, or the definitions as one folder sees them). */
+/** `config.read` (host-wide, or the servers as one folder sees them). */
 export function readConfig(api: OpenCodeApi, options: { directory?: string; signal?: AbortSignal } = {}): Promise<HostConfig> {
   return pluginRpc<unknown>(api, "config.read", options.directory ? { directory: options.directory } : {}, {
     signal: options.signal,
   }).then(parseConfig);
 }
 
-/** `config.write`: one revision-checked batch of edits; resolves to the writer's reply. */
+/** `config.write`: one revision-checked edit. */
 export function writeConfig(api: OpenCodeApi, write: ConfigWrite): Promise<unknown> {
   return pluginRpc<unknown>(api, "config.write", { ...write });
 }

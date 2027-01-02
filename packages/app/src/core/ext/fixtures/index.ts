@@ -17,8 +17,9 @@ import type { MachineEntry, MachineSnapshot, MachineSort } from "@hoorse/protoco
 import type { ProblemEntry } from "@hoorse/protocol/problem-log";
 import { OpenDesignQuotaSchema, type OpenDesignQuota } from "@hoorse/protocol/opendesign";
 import type { Core } from "../../core";
-import { FakeCallError, FakeLink, FakeTransport, FIXTURE_CONTROL, FIXTURE_HOME, FOLDERS } from "../../fixtures";
+import { FakeCallError, FakeLink, FakeTransport, FIXTURE_CONTROL, FOLDERS } from "../../fixtures";
 import type { HostStore } from "../../stores/host-store";
+import type { McpEdit } from "../config";
 import type { OpenCodeCall, OpenCodeCallResult } from "../../transport";
 import type { Project } from "../../types";
 import { setExtDaemon, type DaemonStatus, type ExtDaemon, type HostLogsListing, type OpenDesignUsageReply, type RemoteMachineSnapshotReply } from "../daemon";
@@ -73,43 +74,22 @@ export class FixtureRefusal extends Error {
   }
 }
 
-type Effective = { value: any; source: string; editable: boolean; displayName?: string };
 export interface FixtureConfig {
-  path: string;
   revision: string;
-  model: Effective | null;
-  defaultAgent: Effective | null;
-  agents: Record<string, Effective>;
-  mcp: Record<string, Effective>;
+  mcp: Record<string, { value: any; editable: boolean; displayName?: string }>;
 }
 
 export function fixtureConfig(): FixtureConfig {
   return {
-    path: `${FIXTURE_HOME}/.config/opencode/opencode.json`,
     revision: "rev_1",
-    model: { value: "anthropic/claude-sonnet-5-5#high", source: "host", editable: true },
-    defaultAgent: { value: "build", source: "host", editable: true },
-    agents: {
-      reviewer: {
-        value: { description: "Reviews diffs before merge", model: "anthropic/claude-opus-5-5#high", requestHeaders: [] },
-        source: "host",
-        editable: true,
-      },
-      legacy: { value: { description: "Old helper", disabled: true, requestHeaders: [] }, source: "host", editable: true },
-    },
     mcp: {
       github: {
         value: { type: "remote", url: "https://api.githubcopilot.com/mcp/" },
-        source: "host",
         editable: true,
         displayName: "GitHub",
       },
-      docs: { value: { type: "local", command: ["bunx", "docs-mcp"] }, source: "host", editable: true, displayName: "Docs" },
-      sentry: {
-        value: { type: "remote", url: "http://127.0.0.1:8123/mcp", disabled: true },
-        source: `${FOLDERS.aurora}/opencode.json`,
-        editable: false,
-      },
+      docs: { value: { type: "local", command: ["bunx", "docs-mcp"] }, editable: true, displayName: "Docs" },
+      sentry: { value: { type: "remote", url: "http://127.0.0.1:8123/mcp", disabled: true }, editable: false },
     },
   };
 }
@@ -456,31 +436,19 @@ export class ExtFixtureHost {
     this.emit("rpc.opencode-improved.config.changed");
   }
 
-  /** Applies `config.write` edits the way the plugin's writer merges them. */
-  private writeConfig(input: { expectedRevision?: string; edits?: Record<string, any>[] }) {
+  /** Applies a `config.write` edit the way the plugin's writer does. */
+  private writeConfig(input: { expectedRevision: string; edit: McpEdit }) {
     if (input.expectedRevision !== this.config.revision)
       throw new FixtureRefusal("stale_revision", "The config changed since it was read.");
-    for (const edit of input.edits ?? []) {
-      switch (edit.op) {
-        case "mcp.set": {
-          const current = this.config.mcp[edit.name] ?? { value: {}, source: "host", editable: true };
-          const server = { ...(edit.server as Record<string, any>) };
-          for (const [key, value] of Object.entries(server))
-            if (value && typeof value === "object" && (value as { keep?: unknown }).keep === true) delete server[key];
-          current.value = { ...current.value, ...server };
-          if (typeof edit.displayName === "string") current.displayName = edit.displayName;
-          this.config.mcp[edit.name] = current;
-          break;
-        }
-        case "mcp.remove":
-          delete this.config.mcp[edit.name];
-          break;
-        default:
-          throw new FixtureRefusal("invalid_edit", `Unknown edit ${String(edit.op)}`, 400);
-      }
+    const { edit } = input;
+    if (edit.op === "mcp.remove") delete this.config.mcp[edit.name];
+    else {
+      const server = this.config.mcp[edit.name];
+      if (!server) throw new FixtureRefusal("invalid_edit", `Unknown server ${edit.name}`, 400);
+      server.value = { ...server.value, disabled: edit.disabled };
     }
     this.bumpConfig();
-    return { applied: "now" };
+    return {};
   }
 
   /** `mcp.folder.get` for a folder. */
@@ -529,7 +497,7 @@ export class ExtFixtureHost {
         return { output: config };
       }
       case "config.write":
-        return { output: this.writeConfig(input ?? {}) };
+        return { output: this.writeConfig(input) };
       case "mcp.folder.get":
         return { output: this.mcpPolicy(directory ?? FIXTURE_CONTROL) };
       case "mcp.folder.set":
