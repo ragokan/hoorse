@@ -3,7 +3,7 @@ import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
 import { Error as ToolError } from "@opencode/plugin/promise/tool";
 import { descendant, namedSession, subtree } from "./ancestry.js";
 import { ownService } from "./service.js";
-import type { SessionPromptInput } from "@opencode/client";
+import type { SessionInfo } from "@opencode/client";
 import { createArchiveRpc } from "./archive-rpc.js";
 import { archive } from "./archive-tree.js";
 import { createSettlementRpc } from "./settlement-rpc.js";
@@ -18,16 +18,9 @@ import {
   unarchiveAutomaticChild,
   type Edge,
 } from "./state.js";
-import {
-  admitNative,
-  isDefaultFullAccess,
-  withNativeAdmissionPermit,
-  type NativeAdmissionPermit,
-} from "./local.js";
-import { withAdmissions } from "./admission.js";
+import { holdAdmission, withAdmissions } from "./admission.js";
 import { locked } from "../runtime/locks.js";
 import { parentWorkInput } from "../runtime/input-provenance.js";
-import { startCleanup } from "./cleanup.js";
 import { expectedQuestion, lookupForm, routeQuestionAnswer } from "./question-answer.js";
 import { createDelegationChanges } from "./changes.js";
 import { runtime } from "./runtime.js";
@@ -49,6 +42,12 @@ import { pendingAttention, type QuestionIdentity } from "./attention-wire.js";
 const waitAndStatus = delegationNames("subagent_wait", "subagent_status");
 const waitGuidance = `Inside execute, call ${waitAndStatus} when a group's results are needed now or for a pending question; otherwise rely on the native report.`;
 
+function isDefaultFullAccess(permissions: SessionInfo["permissions"]) {
+  if (permissions?.length !== 1) return false;
+  const rule = permissions[0];
+  return rule.action === "*" && rule.resource === "*" && rule.effect === "allow";
+}
+
 function sessionID(input: unknown) {
   const value = object(input).sessionID;
   if (typeof value !== "string") throw new ToolError({ message: "Expected a sessionID" });
@@ -65,7 +64,6 @@ async function answerLocalQuestion(
   rootID: string,
   formID: string,
   answer: unknown,
-  inputID: string,
   expected?: string,
 ) {
   let answered: QuestionIdentity | undefined;
@@ -76,10 +74,8 @@ async function answerLocalQuestion(
     rootID,
     formID,
     answer,
-    inputID,
     context.signal,
-    // Queued before the route releases its retry proof, so a confirmed answer's cleanup is never
-    // owed only to this call. A failure surfaces: the same call retries it from the receipt.
+    // A confirmed answer's cleanup is never owed only to this call: the queue is durable.
     async (identity) => {
       answered = identity;
       await enqueueAnswerCleanup(ctx, context.sessionID, identity);
@@ -88,7 +84,7 @@ async function answerLocalQuestion(
   );
   // The durable queue retries any failure here, and the caller's cancellation cannot undo an answer
   // that is already confirmed.
-  if (reply.status === "answered" && answered !== undefined)
+  if (answered !== undefined)
     await retireAnsweredQuestion(ctx, context.sessionID, answered).catch(() => undefined);
   return result(reply);
 }
@@ -163,55 +159,47 @@ export async function createDelegation(ctx: Context) {
         // `experimental.subagent_depth` (default 2), and native.execute below still refuses a launch past it
         // before it creates anything.
         const launchInput = { ...nativeInput };
+        delete nativeInput.group;
+        // Refuses a foreign or too old server before a child exists.
+        await ownService(context.signal);
         let edge: Edge | undefined;
-        async function execute(permit: NativeAdmissionPermit) {
-          delete nativeInput.group;
-          return admitNative(
-            (track) => {
-              return native.execute(nativeInput, {
+        let releaseChild: (() => Promise<void>) | undefined;
+        // Native returns once the child's prompt is admitted. The parent's and the child's admission
+        // locks are held until it does, also when the caller gave up meanwhile.
+        const output = await withAdmissions(
+          [context.sessionID],
+          async () => {
+            context.signal.throwIfAborted();
+            if (
+              (await ctx.session.get({ sessionID: context.sessionID })).time.archived !== undefined
+            )
+              throw new ToolError({ message: "An archived session cannot delegate children" });
+            try {
+              return await native.execute(nativeInput, {
                 ...context,
                 async progress(update) {
                   if (typeof update.sessionID === "string") {
                     const childID = update.sessionID;
-                    await track(childID, async () => {
-                      edge = await recordEdge(ctx, context, childID, launchInput);
-                      // Native creation inherits the default; clear it before the first prompt.
-                      if (nativeInput.sessionID === undefined) {
-                        const child = await ctx.session.get({ sessionID: childID });
-                        if (isDefaultFullAccess(child.permissions))
-                          await ctx.session.update({ sessionID: childID, permissions: [] });
-                      }
-                    });
+                    releaseChild ??= await holdAdmission(childID, context.signal);
+                    edge = await recordEdge(ctx, context, childID, launchInput);
+                    // Native creation inherits the default; clear it before the first prompt.
+                    if (nativeInput.sessionID === undefined) {
+                      const child = await ctx.session.get({ sessionID: childID });
+                      if (isDefaultFullAccess(child.permissions))
+                        await ctx.session.update({ sessionID: childID, permissions: [] });
+                    }
                   }
                   await context.progress(update);
                 },
               });
-            },
-            context.signal,
-            permit,
-          );
-        }
-        const admitted = await withNativeAdmissionPermit(
-          (permit) =>
-            withAdmissions(
-              [context.sessionID],
-              async () => {
-                context.signal.throwIfAborted();
-                if (
-                  (await ctx.session.get({ sessionID: context.sessionID })).time.archived !==
-                  undefined
-                )
-                  throw new ToolError({
-                    message: "An archived session cannot delegate children",
-                  });
-                return execute(permit);
-              },
-              context.signal,
-            ),
+            } finally {
+              await releaseChild?.();
+            }
+          },
           context.signal,
         );
         if (edge !== undefined) await watchLocalInput(ctx, edge, context.signal);
-        return await admitted.execution;
+        return output;
       },
     };
   }
@@ -377,7 +365,6 @@ export async function createDelegation(ctx: Context) {
                 target.id,
                 request.formID,
                 request.answer,
-                inputID,
                 expectedQuestion(request),
               )
             : await withAdmissions([context.sessionID, target.id], () =>
@@ -393,17 +380,15 @@ export async function createDelegation(ctx: Context) {
                     throw new ToolError({ message: "Provide a prompt or a question form answer" });
                   await unarchiveAutomaticChild(ctx, target.id);
                   const delivery = deliveryMode(request.delivery);
-                  const admission = {
+                  // Native admission never unarchives a session, HTTP user input included, so an
+                  // archive racing it stays in place.
+                  await ctx.session.prompt({
                     sessionID: target.id,
                     id: inputID,
                     text: request.prompt,
                     delivery,
                     metadata: parentWorkInput("parent-send"),
-                  } satisfies SessionPromptInput;
-                  await ctx.storage.set(`delegation/send/${inputID}`, admission);
-                  // Native admission never unarchives a session, HTTP user input included, so an
-                  // archive racing it stays in place.
-                  await ctx.session.prompt(admission);
+                  });
                   // Native reports this local busy period, including direct parent sends.
                   return result({ sessionID: target.id, inputID, delivery, status: "admitted" });
                 }),
@@ -509,7 +494,6 @@ export async function createDelegation(ctx: Context) {
     };
   }
   const secured = tools.map(secure);
-  await startCleanup(ctx);
   await registerBusySettle(ctx);
   await registerArchiveHold(ctx);
   await registerPoolHold(ctx);

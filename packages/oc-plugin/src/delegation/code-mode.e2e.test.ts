@@ -14,9 +14,9 @@ const shared = sharedServices();
 /** Listed in the catalog with their signatures. */
 const pinnedTools = ["subagent_status", "subagent_wait"];
 /** Left to `search`: the catalog names their namespace and nothing more. */
-const searchedTools = ["peer_status", "subagent_list", "subagent_cancel", "subagent_archive"];
+const searchedTools = ["subagent_list", "subagent_cancel", "subagent_archive"];
 const delegationTools = [...pinnedTools, ...searchedTools];
-const directTools = ["subagent", "subagent_send", "peer_send"];
+const directTools = ["subagent", "subagent_send"];
 
 function deny(action: string) {
   return {
@@ -197,7 +197,6 @@ test("the tools left out of the catalog are found with search and called by the 
       code: `const at = (path) => path.split(".").slice(1).reduce((target, key) => target[key], tools);
         const target = { sessionID: ${JSON.stringify(child.id)} };
         const listed = JSON.parse(await ${byPath("tools.delegation.subagent_list")}({}));
-        const peer = JSON.parse(await ${byPath("tools.delegation.peer_status")}(target));
         const cancelled = JSON.parse(await ${byPath("tools.delegation.subagent_cancel")}(target));
         const inspected = JSON.parse(await ${byPath("tools.delegation.subagent_archive")}(target));
         const archived = JSON.parse(await ${byPath("tools.delegation.subagent_archive")}({
@@ -205,11 +204,10 @@ test("the tools left out of the catalog are found with search and called by the 
           expectedTreeRevision: inspected.expectedTreeRevision,
         }));
         const models = await ${byPath("tools.opencode.models")}({});
-        return JSON.stringify({ listed, peer, cancelled, archived, models });`,
+        return JSON.stringify({ listed, cancelled, archived, models });`,
     });
     const result = json(used);
     expect(firstLocal(result.listed).id).toBe(child.id);
-    expect(record(result.peer).sessionID).toBe(child.id);
     expect(result.cancelled).toEqual({ status: "interrupted", sessionIDs: [child.id] });
     expect(result.archived).toEqual({ status: "archived", sessionIDs: [child.id] });
     // The native tool answers a structured value, not JSON text.
@@ -219,7 +217,6 @@ test("the tools left out of the catalog are found with search and called by the 
         .map((call) => string(call.tool, "tool"))
         .toSorted(),
     ).toEqual([
-      "delegation.peer_status",
       "delegation.subagent_archive",
       "delegation.subagent_archive",
       "delegation.subagent_cancel",
@@ -243,7 +240,7 @@ test.each([
     try {
       const parent = await rootSession(service);
       const root = await ask(service, parent.id, [{ text: "Nothing to run" }]);
-      for (const name of ["subagent", "subagent_send", "peer_send", "question"])
+      for (const name of ["subagent", "subagent_send", "question"])
         expect(root.direct).toContain(name);
 
       const child = await service.client.session.create({ parentID: parent.id });
@@ -258,9 +255,8 @@ test.each([
       await service.client.experimental.session.wait({ sessionID: parent.id });
       expect(sent.direct.includes("subagent")).toBe(keeps);
       expect(sent.direct.includes("subagent_send")).toBe(keeps);
-      // However it is hidden, the way back to its parent stays: the question tool, the final reply,
-      // and peer_send for answering a peer that wrote first.
-      for (const name of ["peer_send", "question", "execute"]) expect(sent.direct).toContain(name);
+      // However it is hidden, the way back to its parent stays: the question tool and the final reply.
+      for (const name of ["question", "execute"]) expect(sent.direct).toContain(name);
       if (!keeps) {
         expect(sent.instructions).not.toContain("subagent_send");
         // A forced call is refused by OpenCode before the tool runs.
@@ -299,7 +295,6 @@ test("denying execute lists the same tools directly, and denying a tool removes 
       { text: "Listed" },
     ]);
     expect(direct.direct).not.toContain("execute");
-    expect(direct.direct).toContain("peer_send");
     for (const name of delegationTools) expect(direct.direct).toContain(`delegation_${name}`);
     // `models` keeps the native namespace it was never moved out of.
     expect(direct.direct).toContain("opencode_models");

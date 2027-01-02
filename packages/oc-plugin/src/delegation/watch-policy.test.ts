@@ -367,7 +367,8 @@ test("registration waits for current policy and cannot install a stale watcher",
 }, 10_000);
 
 test("withEdgePolicy runs only for the current edge, holding the archive and observation locks", async () => {
-  const { ctx, old, current } = fixture();
+  const { ctx, data, old, current, key } = fixture();
+  data.set(key, current.operationID);
   expect(await withEdgePolicy(ctx, old, "local", async () => "ran")).toBeUndefined();
   const waiters: Promise<void>[] = [];
   const order: string[] = [];

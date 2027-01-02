@@ -27,7 +27,6 @@ export interface FixtureOptions {
   nativeAgents?: boolean;
   /** Extra Agents merged over the fixture's own, e.g. one without a configured model. */
   agents?: OpenCodeConfig["agents"];
-  autoArchiveAfterMs?: number;
   automations?: boolean;
   fullCodeMode?: boolean;
   /** Turn on OpenCode's experimental `todowrite` tool (off by default). */
@@ -36,10 +35,6 @@ export interface FixtureOptions {
   gateLaunchValidation?: boolean;
   gateChildPrompt?: boolean;
   gateRootPrompt?: boolean;
-  gateSynthetic?: boolean;
-  dropPeerWakeAck?: boolean;
-  peerLookupFault?: "drop";
-  peerPromptSuffix?: string;
   gateWatchRegistration?: boolean;
   gateStatusContext?: boolean;
   gateStatusActive?: boolean;
@@ -48,7 +43,6 @@ export interface FixtureOptions {
   /** Record the executor input after native schema repair, not the raw historical tool input. */
   recordSubagentInput?: boolean;
   workerPermissions?: PermissionRuleset;
-  holdNativeAdmissionEvents?: boolean;
   /**
    * Make an archive's second interrupt find nothing running, as when it lands before native has
    * woken the parent with a cancelled child's notice: the wake then starts behind it.
@@ -157,12 +151,6 @@ import { sharedEventStreams } from ${JSON.stringify(resolve(import.meta.dir, "..
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 export default { ...nativePlugin, async setup(ctx) {
-  if (${JSON.stringify(options.peerPromptSuffix ?? false)}) {
-    await ctx.session.hook("prompt", async (event) => {
-      if (event.prompt.text === "Apply the installed prompt hook")
-        event.prompt.text += " " + ${JSON.stringify(options.peerPromptSuffix ?? "")};
-    });
-  }
   const rpc = ${JSON.stringify(Boolean(options.waitForWatcherInbox))} ? [{
     methods: { "fixture.watcher_inbox": { input: {type: "object", additionalProperties: true}, output: {} } },
     handlers: {
@@ -200,21 +188,7 @@ export default { ...nativePlugin, async setup(ctx) {
       return interrupt(...args);
     };
   }
-${capacityHooks(root, options)}  if (${JSON.stringify(options.holdNativeAdmissionEvents ?? false)}) {
-    const client = await ownService();
-    const subscribe = client.event.subscribe;
-    client.event.subscribe = (options) => {
-      if (options.types?.length !== 1 || options.types[0] !== "session.inbox.enqueued") return subscribe(options);
-      return (async function* () {
-        yield { type: "server.connected", data: {} };
-        await new Promise<void>((resolve) => {
-          if (options.signal?.aborted) resolve();
-          else options.signal?.addEventListener("abort", () => resolve(), { once: true });
-        });
-      })();
-    };
-  }
-  if (${JSON.stringify(options.recordSubagentInput === true)}) {
+${capacityHooks(root, options)}  if (${JSON.stringify(options.recordSubagentInput === true)}) {
     await ctx.tool.hook("execute.before", async (event) => {
       if (event.tool === "subagent")
         await writeFile(${JSON.stringify(join(root, "subagent-input.json"))}, JSON.stringify(event.input));
@@ -263,49 +237,6 @@ ${capacityHooks(root, options)}  if (${JSON.stringify(options.holdNativeAdmissio
       return context(...args);
     };
   }
-  if (${JSON.stringify(Boolean(options.gateSynthetic || options.dropPeerWakeAck || options.peerLookupFault))}) {
-    const client = await ownService();
-    const synthetic = client.session.synthetic;
-    const get = client.session.get;
-    let lookup;
-    let looked = 0;
-    client.session.get = async (...args) => {
-      if (lookup === args[0].sessionID) {
-        looked++;
-        if (${JSON.stringify(options.peerLookupFault ?? null)} === "drop" && looked === 1)
-          throw new Error("Fixture lost the post-admission target lookup");
-      }
-      return get(...args);
-    };
-    let dropped = false;
-    client.session.synthetic = async (...args) => {
-      const [input, request] = args;
-      // peer_send admits and wakes in one write.
-      const peer = input.metadata?.source === "opencode-improved.peer";
-      if (peer && ${JSON.stringify(Boolean(options.gateSynthetic))}) {
-        const gate = await readFile(${JSON.stringify(join(root, "synthetic-gate"))}, "utf8");
-        await fetch(gate);
-      }
-      const result = await synthetic(...args);
-      if (peer) {
-        lookup = input.sessionID;
-        looked = 0;
-      }
-      if (${JSON.stringify(Boolean(options.dropPeerWakeAck))} && !dropped && peer) {
-        dropped = true;
-        // The acknowledgement hangs until the plugin's own timeout aborts the call; a test that
-        // has already covered that wait writes "reset" to lose it at once instead.
-        const mode = await readFile(${JSON.stringify(join(root, "peer-ack-mode"))}, "utf8").catch(() => "hang");
-        if (mode === "reset") throw new Error("Fixture lost the wake acknowledgement");
-        const signal = request.signal;
-        signal.throwIfAborted();
-        await new Promise((_, reject) => {
-          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        });
-      }
-      return result;
-    };
-  }
   if (${JSON.stringify(options.gateWatchRegistration ?? false)}) {
     const storage = ctx.storage;
     let gated = false;
@@ -317,7 +248,7 @@ ${capacityHooks(root, options)}  if (${JSON.stringify(options.holdNativeAdmissio
       return storage.get(key);
     } } };
   }
-  return setup({ ...ctx, options: { ...ctx.options, autoArchiveAfterMs: ${JSON.stringify(options.autoArchiveAfterMs ?? 600000)} } }, { rpc });
+  return setup(ctx, { rpc });
 } };`,
   );
   const defaultTurns = (text: string): ModelTurn[] => Array.from({ length: 512 }, () => ({ text }));

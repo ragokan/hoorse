@@ -26,16 +26,6 @@ export const JOB_READ_MS = 2_000;
 /** Native lists a finished job until its session consumes it; only these mean the work is over. */
 const finished = new Set(["completed", "error", "cancelled"]);
 
-/**
- * Raised by a caller that cannot go on with a work set it could not read completely: a proof says
- * unknown instead, but an archive or a sweep holds, and retries once the list can be read.
- */
-export class JobsUnreadableError extends Error {
-  constructor() {
-    super("Background jobs could not be read");
-  }
-}
-
 /** Whether a session is running: executing now, or owning a running background job. */
 export function working(work: ActiveWork, sessionID: string) {
   return work.active[sessionID] !== undefined || work.jobs.has(sessionID);

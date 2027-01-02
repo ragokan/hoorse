@@ -40,9 +40,8 @@ window.
    one stop per machine for its native runtime, plugin and cc-proxy changes. Verify native readiness
    before refreshing Hoorse; check mixed-version compatibility before staggering the rollout.
 5. Check [daemon/native readiness](#deploy-a-daemon) and the packaged clients in each phase. For
-   [peer-message](docs/agent-lifecycle.md#peer-messages) changes, open both sender and receiver from
-   compact rows across two projects on one host with the live checkout's plugin (it owns receipts and
-   wakes).
+   [cross-session message](docs/agent-lifecycle.md#messages-between-sessions) changes, open both sender and
+   receiver from compact rows across two projects on one host.
    For catalog changes, check the picker and old sessions with [historical project IDs](docs/data-model.md#plugin-storage),
    edit a displayed name and clear an inherited name. Check Open project on a native-fallback host
    with an empty hidden list. For replay changes, cold-open a cached chat while a tool is running;

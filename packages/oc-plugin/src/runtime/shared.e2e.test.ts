@@ -792,7 +792,7 @@ test("RPC calls wait for a cold Location's plugins, the server's default Locatio
     plugins: [path.join(import.meta.dir, "fixtures/events"), pathToFileURL(slow).href],
   });
   try {
-    // The client the plugin uses for its own service and for peers, not the harness's.
+    // The client the plugin uses for its own service, not the harness's.
     const client = makeClient({ url: service.url, password: service.password });
     const cold = path.join(service.root, "cold");
     await mkdir(cold);

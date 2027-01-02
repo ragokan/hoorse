@@ -102,7 +102,7 @@ export async function recordEdge(
       if (typeof input.group !== "string")
         edge.group = (await currentEdgeFor(ctx, edge))?.group ?? null;
       // The pointer first: one that names no edge yet makes readers look at every edge, while an edge no pointer names
-      // is one `currentEdgesOf` misses.
+      // is never current.
       await ctx.storage.set(observationKey(edge, localID), operationID);
       await ctx.storage.set(`delegation/edge/${operationID}`, { ...edge });
     });
@@ -111,7 +111,10 @@ export async function recordEdge(
   });
 }
 
-/** Called under archive/session/<id>; explicit plugin archives remain final. */
+/**
+ * Older versions archived a finished child on their own and marked it; a follow-up still revives one.
+ * Called under archive/session/<id>. Every other archive is final.
+ */
 export async function unarchiveAutomaticChild(ctx: Context, sessionID: string) {
   const client = await ownService();
   const session = await client.session.get({ sessionID });
@@ -126,8 +129,6 @@ export async function unarchiveAutomaticChild(ctx: Context, sessionID: string) {
 export async function edges(ctx: Context) {
   const result: Edge[] = [];
   for await (const entry of scanEntries(ctx, "delegation/edge/")) {
-    // Inbound peer receipts used the quiet kind but never established a local edge.
-    if (entry.key.startsWith("delegation/edge/inbound-")) continue;
     const edge = readEdge(entry.value);
     if (edge !== undefined) result.push(edge);
   }
@@ -136,8 +137,9 @@ export async function edges(ctx: Context) {
 
 /**
  * Current policy belongs to the last committed operation for each parent and destination child:
- * the edge its key's pointer names, else the newest edge recorded for the key. The pointers are
- * read as one paged scan, not one request per child; history is only ever read whole.
+ * the edge its key's pointer names, else, when that one is unreadable, the newest edge recorded for
+ * the key. Every edge's pointer is written before it, so a key without one has no current edge. The
+ * pointers are read as one paged scan, not one request per child; history is only ever read whole.
  */
 export async function currentEdges(ctx: Context, snapshot?: readonly Edge[]) {
   const localID = await hostID(ctx);
@@ -152,6 +154,7 @@ export async function currentEdges(ctx: Context, snapshot?: readonly Edge[]) {
   for await (const entry of scanEntries(ctx, CURRENT_PREFIX)) pointers.set(entry.key, entry.value);
   for (const [key] of current) {
     const operationID = pointers.get(key);
+    if (operationID === undefined) current.delete(key);
     if (typeof operationID !== "string") continue;
     const edge = byOperation.get(operationID);
     if (edge && observationKey(edge, localID) === key) current.set(key, edge);
@@ -160,36 +163,13 @@ export async function currentEdges(ctx: Context, snapshot?: readonly Edge[]) {
 }
 
 /**
- * Parents with an edge no pointer names, from a build before pointers or one that wrote the edge first. Looked for
- * once per folder: `recordEdge` writes a pointer before every edge since.
- */
-const unindexed = new WeakMap<Context["storage"], Promise<ReadonlySet<string>>>();
-
-async function parentsWithoutPointers(ctx: Context, localID: string) {
-  const pointers = new Set<string>();
-  for await (const entry of scanEntries(ctx, CURRENT_PREFIX)) pointers.add(entry.key);
-  return new Set(
-    (await edges(ctx))
-      .filter((edge) => !pointers.has(observationKey(edge, localID)))
-      .map((edge) => edge.parentSessionID),
-  );
-}
-
-/**
  * `currentEdges` of one parent, read through its own pointers. Edges are never pruned, so the full read grows
  * with every subagent the host has run.
  */
 export async function currentEdgesOf(ctx: Context, parentSessionID: string) {
   const localID = await hostID(ctx);
-  let known = unindexed.get(ctx.storage);
-  if (!known) {
-    known = parentsWithoutPointers(ctx, localID);
-    unindexed.set(ctx.storage, known);
-    known.catch(() => unindexed.delete(ctx.storage));
-  }
   const full = async () =>
     (await currentEdges(ctx)).filter((edge) => edge.parentSessionID === parentSessionID);
-  if ((await known).has(parentSessionID)) return full();
   const result: Edge[] = [];
   for await (const { key, value } of scanEntries(ctx, `${CURRENT_PREFIX}${parentSessionID}/`)) {
     const edge =
@@ -202,7 +182,7 @@ export async function currentEdgesOf(ctx: Context, parentSessionID: string) {
   return result.toSorted((a, b) => a.createdAt - b.createdAt);
 }
 
-/** Resolve the current pointer without scanning history unless it is absent or stale. */
+/** Resolve the current pointer without scanning history unless it is stale. */
 export async function currentEdgeFor(
   ctx: Context,
   edge: Pick<Edge, "parentSessionID" | "sessionID">,
@@ -210,7 +190,8 @@ export async function currentEdgeFor(
   const localID = await hostID(ctx);
   const key = observationKey(edge, localID);
   const pointer = await ctx.storage.get(key);
-  if (typeof pointer === "string" && !pointer.startsWith("inbound-")) {
+  if (pointer === undefined) return undefined;
+  if (typeof pointer === "string") {
     const current = readEdge(await ctx.storage.get(`delegation/edge/${pointer}`));
     if (current?.operationID === pointer && observationKey(current, localID) === key)
       return current;

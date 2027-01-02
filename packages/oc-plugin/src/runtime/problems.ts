@@ -40,7 +40,6 @@ const diagnosticReasons = new Set([
   "NativeConnectionError",
   "NativeTransportError",
   "NativeNotFoundError",
-  "JobsUnreadableError",
   "NativeResponseError",
   "SessionNotFoundError",
   "LocationNotFoundError",

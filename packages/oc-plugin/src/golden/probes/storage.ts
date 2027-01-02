@@ -4,9 +4,7 @@ import { readAnnotation, readSideChats } from "../../annotations/record";
 import { agent, keepSaved, secret, selection, server } from "../../config/validate";
 import { modelName } from "../../config/values";
 import { readEdge } from "../../delegation/state";
-import { readPair } from "../../peers/state";
 import { mutations, roots, values } from "cc-proxy/testing/golden";
-import { memoryStorage } from "../../runtime/fixtures/storage";
 import type { Probe } from "../probe";
 
 const NOW = 1_800_000_000_000;
@@ -24,12 +22,6 @@ const edge = {
   group: "g",
   kind: "native",
   createdAt: NOW,
-};
-const pair = {
-  count: 2,
-  users: [{ id: "msg_a", at: NOW }, null],
-  slot: 1,
-  rotated: false,
 };
 const annotation = {
   v: 1,
@@ -101,24 +93,6 @@ export const storageProbes: Record<string, Probe> = {
       ...values("edge", edge, ["version"], [2, "1"]),
     ],
     run: (value) => readEdge(value),
-  },
-  "peers.readPair": {
-    cases: () => [
-      ...mutations("pair", pair, 4, (path) =>
-        /^(count|slot|rotated)$/.test(path) ? "types" : "full",
-      ),
-      ...roots,
-    ],
-    run: (value: JsonValue | undefined) =>
-      readPair(
-        {
-          storage: {
-            ...memoryStorage(),
-            get: async (key) => (key === "k" ? structuredClone(value) : undefined),
-          },
-        },
-        "k",
-      ),
   },
   "annotations.read": {
     cases: () => [

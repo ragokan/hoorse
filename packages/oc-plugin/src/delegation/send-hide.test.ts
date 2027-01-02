@@ -41,8 +41,8 @@ async function setup() {
   return { request, release, disposed, kinds };
 }
 
-const ROOT = ["subagent", "subagent_send", "peer_send", "question"];
-const CHILD = ["peer_send", "question", "subagent_send"];
+const ROOT = ["subagent", "subagent_send", "read", "question"];
+const CHILD = ["read", "question", "subagent_send"];
 
 test("a session with the subagent tool keeps subagent_send in every request that carries it", async () => {
   const { request } = await setup();
@@ -53,8 +53,8 @@ test("a session with the subagent tool keeps subagent_send in every request that
 test("a session without the subagent tool loses subagent_send, and only it, in context, compaction and generate", async () => {
   const { request } = await setup();
   for (const kind of ["context", "compaction", "generate"] as const)
-    // It still has peer_send to reply to a peer and the question tool to ask its parent.
-    expect(await request(kind, CHILD)).toEqual(["peer_send", "question"]);
+    // It still has the question tool to ask its parent.
+    expect(await request(kind, CHILD)).toEqual(["read", "question"]);
 });
 
 test("a request without subagent_send is left as it is", async () => {

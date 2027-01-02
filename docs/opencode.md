@@ -476,11 +476,10 @@ OpenCode reads it from the last config document that has an `experimental` block
 puts the limit back to 2, so set it in every document that has that block.
 Feature flags in the block differ since 2.7.0: each comes from the last document that sets that key.
 Local sessions also get native `opencode.session.create` and `opencode.session.prompt` with no flag
-(`experimental.session_tools` is deprecated); they are separate from the plugin's
-[peer messages](agent-lifecycle.md#peer-messages), which keep their authorization and reply limits. Both come from
-the native plugin `opencode.tool.cross-session` and skip those limits, so hosts disable it with
-`-opencode.tool.cross-session` in `plugins` and agents use `peer_send` and `peer_status` (2.5.1 ignores the entry).
-That entry does not cover code mode's `fetch`: since 2.7.0 it takes `opencode:///api/...` addresses, session create,
-prompt and delete among them, under the `opencode_api` permission, which a `*` allow rule grants. Deny
-`opencode_api` where agents must not reach other sessions. Agent definitions do not bypass OpenCode permissions. See [catalog policy](../packages/oc-plugin/src/delegation-catalog/register.ts)
+(`experimental.session_tools` is deprecated). They are how an agent
+[messages another session](agent-lifecycle.md#messages-between-sessions), so a coding host leaves the
+native plugin `opencode.tool.cross-session` enabled. Since 2.7.0 code mode's `fetch` also takes
+`opencode:///api/...` addresses, session create, prompt and delete among them, under the `opencode_api`
+permission, which a `*` allow rule grants. Where agents must not reach other sessions, deny
+`opencode_api`, `opencode_session_prompt` and `opencode_session_create`. Agent definitions do not bypass OpenCode permissions. See [catalog policy](../packages/oc-plugin/src/delegation-catalog/register.ts)
 and [delegation](agent-lifecycle.md#delegation).

@@ -10,9 +10,18 @@ import {
   rootSession,
   settled,
 } from "./subagent-fixture.js";
-import { terminalSession } from "./terminal.js";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
+import type { SessionInfo } from "@opencode/client";
+
+/** A settled outcome with no newer execution: native keeps the old outcome while one runs. */
+function terminalSession({ outcome, time }: SessionInfo) {
+  return (
+    (outcome === "succeeded" || outcome === "failed" || outcome === "interrupted") &&
+    time.idle !== undefined &&
+    (time.busy === undefined || time.busy <= time.idle)
+  );
+}
 
 test("managed restart recovers native children and reports each once", async () => {
   const service = await startService();

@@ -34,7 +34,6 @@ await mock.module("./service.js", () => ({
   ownService: async () => client,
   meetsMinimum: () => true,
 }));
-await mock.module("./cleanup.js", () => ({ startCleanup: async () => {} }));
 await mock.module("./input.js", () => ({
   waitForInput: async () => undefined,
   watchLocalInput: async (_ctx: Context, edge: Edge) => watched.push(edge.operationID),
@@ -70,6 +69,8 @@ test("idle rearming skips local children whose completion is already persisted",
   const open = testEdge({ ...local, operationID: "open", sessionID: "open-child" });
   data.set("delegation/edge/done", done);
   data.set("delegation/edge/open", open);
+  data.set("delegation/current/parent/local/done-child", "done");
+  data.set("delegation/current/parent/local/open-child", "open");
   data.set("delegation/result/done", { status: "completed", observedAt: 1 });
   data.set("delegation/result/open", { status: "pending", observedAt: 1 });
   const delegation = await createDelegation(ctx);

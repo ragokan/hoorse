@@ -6,7 +6,6 @@ import * as claude from "#aot/src/accounts/claude/claude.schema.js";
 import * as annotations from "#aot/src/annotations/annotations.schema.js";
 import * as config from "#aot/src/config/config.schema.js";
 import * as delegation from "#aot/src/delegation/delegation.schema.js";
-import * as peers from "#aot/src/peers/peers.schema.js";
 import * as runtime from "#aot/src/runtime/runtime.schema.js";
 
 interface Validator {
@@ -43,12 +42,6 @@ const allowed: Record<string, [Validator, refused: unknown[], accepted: unknown]
     [{ type: "t", data: [] }, array({ type: "t", data: {} })],
     { type: "t", data: {} },
   ],
-  QuestionTarget: [
-    delegation.QuestionTarget,
-    [{ formID: "f", hostID: "h", sessionID: "x".repeat(129) }],
-    { formID: "f", hostID: "h", sessionID: "s", ambiguous: true },
-  ],
-  Generation: [delegation.Generation, [Number.NaN], 1],
   AttentionId: [delegation.AttentionId, ["", "x".repeat(129)], "x"],
   NoticeField: [
     delegation.NoticeField,
@@ -100,7 +93,6 @@ const allowed: Record<string, [Validator, refused: unknown[], accepted: unknown]
     [{ generation: "g", attempts: -1 }],
     { generation: "g", attempts: 0 },
   ],
-  SendRow: [peers.SendRow, [array({ id: "i", at: 1 })], { id: "i", at: 1 }],
 };
 
 test("every Type read through .allows() keeps its narrows", () => {

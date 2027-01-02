@@ -1,7 +1,6 @@
 import type { Fixture } from "./fixture-service.js";
 
 interface FaultOptions {
-  loseSSE?: boolean;
   beforeForward?: (
     pathname: string,
     signal: AbortSignal,
@@ -38,15 +37,6 @@ export function faultProxy(destination: Pick<Fixture, "url">, options: FaultOpti
       } catch {
         // A fixture may still be closing a request when its upstream stops.
         return new Response("Upstream unavailable", { status: 502 });
-      }
-      if (isEvents && options.loseSSE && response.body !== null) {
-        const reader = response.body.getReader();
-        const first = await reader.read();
-        await reader.cancel();
-        return new Response(first.value ?? new Uint8Array(), {
-          status: response.status,
-          headers: response.headers,
-        });
       }
       return response;
     },

@@ -4,7 +4,7 @@ import { Location } from "@opencode/plugin";
 import { memoryContext } from "../runtime/fixtures/storage.js";
 import { isRecord } from "../shared/record.js";
 import { Clock, Duration, Effect, Schema } from "effect";
-import { type Edge } from "./state.js";
+import { observationKey, type Edge } from "./state.js";
 import { runtime } from "./runtime.js";
 import { testEdge } from "./fixture-state.js";
 
@@ -173,6 +173,7 @@ function fixture(kind: Edge["kind"] = "native", clock?: Clock.Clock) {
     kind,
   });
   data.set(`delegation/edge/${edge.operationID}`, edge);
+  data.set(observationKey(edge, "local"), edge.operationID);
   data.set("delegation/host-id", "local");
   return { ctx, edge, owner };
 }

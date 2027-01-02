@@ -61,25 +61,6 @@ export const StoredOverflow = Entry.and({
   }),
 });
 
-/** The automatic-archive sweep's retry row. The reader still checks its counts and `after`. */
-export const StoredSweepRetry = Entry.and({
-  attempts: "number",
-  failures: "number",
-  after: "number",
-  stage: "'service' | 'catalog' | 'active'",
-  reason: "string",
-  // Only the row of a sweep's first failure carries it; the rows of later failures omit it, so it
-  // is not a mark of older plugins and cannot be required.
-  "problemDeferred?": "true",
-});
-
-/** One delegation's cleanup retry row. The reader still checks `attempts` and `after`. */
-export const StoredCleanupRetry = Entry.and({
-  operationID: "string",
-  attempts: "number",
-  after: "number",
-});
-
 /** A pending form or permission; its display fields are read and bounded separately. */
 export const PendingNotice = type({
   "+": "ignore",
@@ -118,17 +99,6 @@ export const QuestionIdentity = type({
   requestHostID: q.requestHostID,
   requestSessionID: q.requestSessionID,
 }));
-
-/** A stored question route. Read through `.allows()`, which keeps the row's `ambiguous` mark. */
-export const QuestionTarget = type({
-  "+": "ignore",
-  formID: `string <= ${MAX_ID}`,
-  hostID: `string <= ${MAX_ID}`,
-  sessionID: `string <= ${MAX_ID}`,
-});
-
-/** A root's observation watermark. */
-export const Generation = type("number");
 
 /** A question answer: each field a string, boolean, number or list of strings. */
 export const FormAnswer = type({ "[string]": "string | boolean | number | string[]" });
