@@ -21,7 +21,6 @@ import {
 import { holdAdmission, withAdmissions } from "./admission.js";
 import { locked } from "../runtime/locks.js";
 import { parentWorkInput } from "../runtime/input-provenance.js";
-import { startCleanup } from "./cleanup.js";
 import { expectedQuestion, lookupForm, routeQuestionAnswer } from "./question-answer.js";
 import { createDelegationChanges } from "./changes.js";
 import { runtime } from "./runtime.js";
@@ -495,7 +494,6 @@ export async function createDelegation(ctx: Context) {
     };
   }
   const secured = tools.map(secure);
-  await startCleanup(ctx);
   await registerBusySettle(ctx);
   await registerArchiveHold(ctx);
   await registerPoolHold(ctx);

@@ -74,14 +74,9 @@ Children start in their parent's folder, including an existing worktree. Use Git
 create checkouts. Archive and unarchive never change a checkout; unarchive requires the original
 folder to exist.
 
-Finished children, including failed or interrupted ones, are eligible for automatic archive
-after ten minutes idle, at the next pass (every two minutes); archive a child sooner with `subagent_archive`. A follow-up to an
-automatically archived child revives it and runs; an explicitly archived child refuses one.
-Every unarchived descendant gets its own idle window. Active native automations owned by a member
-hold the tree, including delayed automatic resumes; disabled automations in one Location do not
-hold others.
-Pending pool admission holds the tree before its native row exists; successful recovery
-also holds it until completion delivery is released. Cancelled or released intents do not hold it.
+Finished children stay until you archive them (`subagent_archive`, or Archive in the app); nothing
+archives on its own. A follow-up revives a child that an older version archived automatically;
+every other archived child refuses one.
 OpenCode's process gets 256 in-flight fetches from Bun (`BUN_CONFIG_MAX_HTTP_REQUESTS`) and
 queues the rest. The plugin's own-service calls share that pool with MCP servers, model
 providers and OpenCode's own fetches, and an open event stream holds its slot until it closes.
@@ -94,7 +89,7 @@ catalog refresh or MCP connects. Keep any new long-lived fetch shared or bounded
 OpenCode owns the delegation depth limit
 ([`experimental.subagent_depth`](../../docs/opencode.md#agents)). A rejected model or
 validation failure happens before any edge is recorded, and a `subagent_send` that has nothing to
-deliver is refused before it revives an automatically archived child.
+deliver is refused before it revives a child an older version archived.
 
 Manual and UI archive interrupt a running child before archiving it, and cancel the background jobs
 of every member before and after its interrupt: a job left running would wake its archived session
@@ -105,13 +100,6 @@ step, before a model call. Once the archive is written it reads the native execu
 interrupts any archived member it finds running, so no archived session stays marked running.
 The wasted wake request itself cannot be prevented from the plugin.
 
-Automatic archive refreshes native eligibility and recovery ownership after policy-history reads
-and before native mutation. OpenCode has no conditional archive or shared native
-automation-admission transaction: an automation can still arrive between the final read and write.
-The guards are not atomic and promise no bound on that gap. Usage-limit automatic-resume
-automations are created at failure; rescheduling during execution is followed by completion's
-fresh ten-minute idle window.
-
 `subagent` always returns immediately. OpenCode reports local child idle to its native
 parent, including follow-ups and quota recovery, and wakes an idle parent. Coalesced inputs
 share a report; internal tool loops add none. A `state="running"` report means background work
@@ -121,7 +109,7 @@ Use wait/status when a group's results are needed now or for a pending question;
 rely on the native report.
 An automation targeting `{ subagent }` starts a native descendant (`ses_aut_…`) without a
 plugin delegation edge. Its work holds subtree settlement while running; its normal completion
-does not wake the parent. Completed run children can archive with an eligible delegated ancestor.
+does not wake the parent.
 
 ## Terminal titles
 
@@ -329,8 +317,7 @@ executes, and a finished job wakes it), so the read is bracketed: `session.activ
 `session.active` again, and a member is running if any of them shows it. Only a `running` job counts;
 `completed`, `error` and `cancelled` do not. A whole new turn can still start a job and end between
 two of those reads, so no read shows it: every member's `time.busy`/`time.idle` is read again after
-the bracket, and any change since the snapshot began (a turn ran) is not settled. The automatic
-archive's final guard does the same, and holds the archive. The rules:
+the bracket, and any change since the snapshot began (a turn ran) is not settled. The rules:
 
 - A job read that fails, stalls past two seconds or returns a status or row this plugin does not
   recognize makes the proof `unknown`, never settled. Running evidence (an executing session or a
@@ -375,11 +362,9 @@ archive's final guard does the same, and holds the archive. The rules:
   notification. Every other job kind keeps holding it, and an older daemon ignores the field.
 - An archived child's orphaned job does not hold notification settlement. Status and wait can
   still report its running job.
-- Automatic cleanup and archive inspection use the same running work, so a child that only waits for
-  a background job is never automatically archived and an
-  archive inspection lists it as `running`. A job list that cannot be read makes cleanup skip its
-  pass (`JobsUnreadableError`), holds an automatic archive and leaves a manual inspection `unknown`,
-  including when the route answers 404. A manual archive cancels the jobs of the sessions it archives, so confirm it only when they may be abandoned, and fails if it cannot list them.
+- Archive inspection uses the same running work, so it lists a child that only waits for a background
+  job as `running`. A job list that cannot be read leaves the inspection `unknown`, including when the
+  route answers 404. A manual archive cancels the jobs of the sessions it archives, so confirm it only when they may be abandoned, and fails if it cannot list them.
 
 ## Messages between sessions
 
@@ -633,19 +618,10 @@ and continuing a child preserves its choice.
 Interrupted-turn recovery and lost-report replay require native `serve --service`, not plain
 `serve`. Use the persisted shared service when you need recovery after process restart.
 
-Cleanup uses current native catalogs for its work set, pass-local preliminary-read sharing,
-private admission budgets and a persisted cursor. Large trees accumulate work credits for an
-isolated fresh attempt; the work budget is amortized, not a hard per-pass ceiling. Final archive
-guards never reuse the sweep cache. Complete catalog/history reads remain prerequisites; the
-budgets do not cap total RPCs or pass duration. Deletion remains settled after reload/restart
-without removing delegation history. Unexpected failures back off; five attempts switch to a twelve-hour safety-net
-cadence until recovery or a new delegation.
-
 Problems and diagnostics go to OpenCode's log: a problem is a warning with a fixed code and
 message, a diagnostic is a failure (warning) or recovery (INFO) transition. They carry reason
 codes, never raw transport errors, credentials, prompts or response bodies. A condition that keeps failing, such as
-a cleanup pass or a background fiber, logs once per quiet period rather than on every retry. Stream loss never authorizes replay, and cleanup skips a pass it
-cannot verify.
+a background fiber, logs once per quiet period rather than on every retry. Stream loss never authorizes replay.
 
 The plugin finds its own OpenCode server through OpenCode's registration file, which the shared
 service (`opencode serve --service`) writes; Hoorse runs only that service. The registration must
@@ -864,7 +840,7 @@ for this recognized recovery state. Do not promise recovery when automations are
 or no usable reset exists. To disable automations, set top-level `"automations": false`;
 manual prompts still work when disabled.
 
-Pending recovery holds delegation settlement and automatic cleanup until reconciliation releases
+Pending recovery holds delegation settlement until reconciliation releases
 ownership. Native OpenCode reports recovery completion. Releasing a hold publishes
 `rpc.opencode-improved.delegation.changed` so observers can refresh without polling. Exact-owned completed automation
 rows are retired during reconciliation; a successor is durably owned before its predecessor is
@@ -875,12 +851,10 @@ the buffered automatic-resume deadline; waiting automations do not count toward 
 The tool's static guidance tells callers not to replace or re-prompt that child and to use
 wait/status. Recovery requires enabled automations, a usable reset and an unspent attempt budget.
 
-Cleanup integrations that already check active native automations can additionally
-call exported **`hasPendingPoolAdmission(ctx, sessionID)`** from
-`src/accounts/claude/auto-resume.ts`. This storage-only check covers the window before
-a native row exists, excluding cancelled/released intents. The existing
-`hasPoolRecovery(ctx, sessionID)` also covers later completion holds and remains used
-by successful-child cleanup; neither check adds polling or performs a native read.
+The exported **`hasPendingPoolAdmission(ctx, sessionID)`** in `src/accounts/claude/auto-resume.ts`
+is a storage-only check for the window before a native row exists, excluding cancelled and released
+intents. `hasPoolRecovery(ctx, sessionID)` also covers later completion holds. Neither adds polling or
+performs a native read.
 
 **Background refresh.** The plugin option `boardRefresh: true` (off when absent) makes the service that owns the
 OpenCode process read again, every 5 minutes after a first pass 30 seconds after it starts, the readings of `board.mine`

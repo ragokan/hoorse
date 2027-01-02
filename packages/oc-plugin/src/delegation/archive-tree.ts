@@ -1,15 +1,13 @@
 import type { SessionInfo } from "@opencode/client";
 import { ownService } from "./service.js";
-import { subtree, SubtreeLimitError } from "./ancestry.js";
+import { subtree } from "./ancestry.js";
 import type { OwnServiceClient } from "../runtime/own-service.js";
-import { locked, tryLocked } from "../runtime/locks.js";
+import { locked } from "../runtime/locks.js";
 import { edges, type Edge } from "./state.js";
 import { withAdmissions } from "./admission.js";
 import { ArchiveError } from "./archive-error.js";
 import {
   inspectArchiveSessions,
-  selectArchivePolicy,
-  assertAutomaticEligibility,
   archiveRecovery,
   assertTreeArchiveSafe,
   findSession,
@@ -48,70 +46,27 @@ async function removedChildren({
   return removedSessionIDs.sort();
 }
 
-async function archiveLock<T>(input: ArchiveInput, name: string, run: () => Promise<T>) {
-  if (input.mode !== "automatic") return locked(name, run, input.signal);
-  // A busy child must not stall the process-wide sweep's independent children.
-  const acquired = await tryLocked(name, run, input.signal);
-  if (acquired === undefined) throw new ArchiveError("automatic_archive_held");
-  return acquired.value;
-}
-
 export async function archive(input: ArchiveInput): ReturnType<typeof archiveTree> {
   if (input.expectedTreeRevision === undefined) return archiveTree(input);
+  const { ctx, expectedTreeRevision, signal, scope } = input;
   const sessionID = "target" in input ? input.target.id : input.removedSessionID;
-  const admissionIDs = [sessionID, ...(await archiveSubtree(input)).map((session) => session.id)];
+  const admissionIDs = [
+    sessionID,
+    ...(await subtree(sessionID, signal)).map((session) => session.id),
+  ];
   const ids = admissionIDs.toSorted();
   async function acquire(index: number): ReturnType<typeof archiveTree> {
     const id = ids[index];
-    if (id !== undefined)
-      return archiveLock(input, `archive/session/${id}`, () => acquire(index + 1));
-    const target = await findSession(await ownService(input.signal), sessionID, input.signal);
-    const context = {
-      ctx: input.ctx,
-      expectedTreeRevision: input.expectedTreeRevision,
-      signal: input.signal,
-      mode: input.mode,
-      automaticSessionIDs: input.automaticSessionIDs,
-      scope: input.scope,
-    };
-    if (target) return archiveTree({ ...context, target });
+    if (id !== undefined) return locked(`archive/session/${id}`, () => acquire(index + 1), signal);
+    const target = await findSession(await ownService(signal), sessionID, signal);
+    if (target) return archiveTree({ ctx, expectedTreeRevision, signal, scope, target });
     if ("removedSessionID" in input) return archiveTree(input);
     throw new ArchiveError(
       "stale_revision",
       "The descendant tree changed; inspect it again before archive",
     );
   }
-  if (input.mode !== "automatic")
-    return withAdmissions(admissionIDs, () => acquire(0), input.signal);
-  async function admit(index: number): ReturnType<typeof archiveTree> {
-    const id = admissionIDs[index];
-    if (id === undefined) return acquire(0);
-    return archiveLock(input, `delegation/admission/${id}`, () => admit(index + 1));
-  }
-  return admit(0);
-}
-
-async function archiveSubtree(input: ArchiveInput, signal = input.signal) {
-  const sessionID = "target" in input ? input.target.id : input.removedSessionID;
-  const manifest = input.mode === "automatic" ? input.automaticSessionIDs : undefined;
-  if (manifest && (!manifest.includes(sessionID) || new Set(manifest).size !== manifest.length))
-    throw new ArchiveError("automatic_archive_held");
-  let sessions: SessionInfo[];
-  try {
-    // subtree returns descendants, but its limit includes the root and archived
-    // intermediates. Reject growth before spending any pending-state RPC budget.
-    sessions = await subtree(sessionID, signal, manifest?.length);
-  } catch (error) {
-    if (input.mode === "automatic" && error instanceof SubtreeLimitError)
-      throw new ArchiveError("automatic_archive_held");
-    throw error;
-  }
-  if (manifest) {
-    const current = new Set([sessionID, ...sessions.map((session) => session.id)]);
-    if (current.size !== manifest.length || manifest.some((id) => !current.has(id)))
-      throw new ArchiveError("automatic_archive_held");
-  }
-  return sessions;
+  return withAdmissions(admissionIDs, () => acquire(0), signal);
 }
 
 async function archiveTree(input: ArchiveInput) {
@@ -119,26 +74,22 @@ async function archiveTree(input: ArchiveInput) {
     ctx,
     expectedTreeRevision,
     signal = new AbortController().signal,
-    mode,
     scope = "tree",
   } = input;
   const target = "target" in input ? input.target : undefined;
   const sessionID = "target" in input ? input.target.id : input.removedSessionID;
   const client = await ownService(signal);
-  const sessions = await archiveSubtree(input, signal);
+  const sessions = await subtree(sessionID, signal);
   if (target) sessions.unshift(target);
-  const recorded = await edges(ctx);
   const removedSessionIDs = await removedChildren({
     client,
     sessions,
-    recorded,
+    recorded: await edges(ctx),
     signal,
     removedRootID: target ? undefined : sessionID,
   });
-  const inspectedSessions = await inspectArchiveSessions(ctx, client, sessions, mode, signal);
+  const inspectedSessions = await inspectArchiveSessions(client, sessions, signal);
   inspectedSessions.sort((a, b) => a.session.id.localeCompare(b.session.id));
-  const policy = selectArchivePolicy(recorded);
-  if (mode === "automatic") assertAutomaticEligibility(ctx, inspectedSessions, policy);
   const recovery = archiveRecovery(inspectedSessions, scope);
   const inspection = { sessions: inspectedSessions, removedSessionIDs, scope, recovery };
   const revision = new Bun.CryptoHasher("sha256").update(JSON.stringify(inspection)).digest("hex");
@@ -151,11 +102,5 @@ async function archiveTree(input: ArchiveInput) {
     );
   if (scope === "tree") assertTreeArchiveSafe(inspection);
   signal.throwIfAborted();
-  return commitArchive({
-    ctx,
-    client,
-    sessions,
-    removedSessionIDs,
-    mode,
-  });
+  return commitArchive({ ctx, client, sessions, removedSessionIDs });
 }

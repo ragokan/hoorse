@@ -27,7 +27,6 @@ export interface FixtureOptions {
   nativeAgents?: boolean;
   /** Extra Agents merged over the fixture's own, e.g. one without a configured model. */
   agents?: OpenCodeConfig["agents"];
-  autoArchiveAfterMs?: number;
   automations?: boolean;
   fullCodeMode?: boolean;
   /** Turn on OpenCode's experimental `todowrite` tool (off by default). */
@@ -249,7 +248,7 @@ ${capacityHooks(root, options)}  if (${JSON.stringify(options.recordSubagentInpu
       return storage.get(key);
     } } };
   }
-  return setup({ ...ctx, options: { ...ctx.options, autoArchiveAfterMs: ${JSON.stringify(options.autoArchiveAfterMs ?? 600000)} } }, { rpc });
+  return setup(ctx, { rpc });
 } };`,
   );
   const defaultTurns = (text: string): ModelTurn[] => Array.from({ length: 512 }, () => ({ text }));

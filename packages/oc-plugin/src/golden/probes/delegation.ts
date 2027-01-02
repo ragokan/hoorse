@@ -6,7 +6,6 @@ import {
 } from "../../accounts/claude/auto-resume";
 import { boundedAttention, pendingAttention } from "../../delegation/attention-wire";
 import { overflowID, overflowRecord } from "../../delegation/attention-overflow";
-import { currentRetry, sweepRetry as readSweepRetry } from "../../delegation/cleanup";
 import { mutations, roots, values, type Sweep } from "cc-proxy/testing/golden";
 import type { Probe } from "../probe";
 import { seededContext } from "./seeded";
@@ -63,15 +62,6 @@ const overflow = {
   resume: true,
   blocked: { kind: "question", hostID: "h", sessionID: "s", requestID: "que_1" },
 };
-const sweepRetry = {
-  attempts: 2,
-  failures: 3,
-  after: NOW,
-  stage: "catalog",
-  reason: "service_unavailable",
-  problemDeferred: true,
-};
-const cleanupRetry = { operationID: "op_1", attempts: 2, after: NOW };
 /** Key order is not part of a stored row's meaning. */
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted);
@@ -164,30 +154,6 @@ export const delegationProbes: Record<string, Probe> = {
       ["array record", Object.assign([], overflow)],
     ],
     run: (value) => sorted(overflowRecord(value, "ses_parent", "host_1", "ses_root")),
-  },
-  "cleanup.sweepRetry": {
-    cases: () => [
-      ...mutations("retry", sweepRetry),
-      ...roots,
-      ...values("retry", sweepRetry, ["stage"], ["service", "active", "events", ["service"]]),
-      ...values("retry", sweepRetry, ["attempts"], [0, 2 ** 53, 5, "2"]),
-      ...values("retry", sweepRetry, ["failures"], [0, 2 ** 53, 5, "3"]),
-      ...values("retry", sweepRetry, ["after"], [Infinity, -1, "1"]),
-      ...values("retry", sweepRetry, ["problemDeferred"], [false, "true"]),
-      ["array retry", Object.assign([], sweepRetry)],
-    ],
-    run: (value) => sorted(readSweepRetry(value)),
-  },
-  "cleanup.retry": {
-    cases: () => [
-      ...mutations("retry", cleanupRetry),
-      ...roots,
-      ...values("retry", cleanupRetry, ["operationID"], ["op_2"]),
-      ...values("retry", cleanupRetry, ["attempts"], [0, 2 ** 53, 5, "2"]),
-      ...values("retry", cleanupRetry, ["after"], [Infinity, -1, "1"]),
-      ["array retry", Object.assign([], cleanupRetry)],
-    ],
-    run: (value) => sorted(currentRetry(value, "op_1")),
   },
   "autoResume.pointer": {
     cases: () => [

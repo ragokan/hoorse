@@ -1,11 +1,6 @@
-import type { Context } from "@opencode/plugin/promise/plugin";
 import type { Fiber } from "effect";
 import { pluginService } from "../runtime/service";
 
-interface CleanupCoordinator {
-  ctx: Context;
-  afterMs: number;
-}
 export interface Observation {
   latest?: Record<string, unknown>;
   version: number;
@@ -27,7 +22,6 @@ export interface Watcher {
 }
 interface Runtime {
   owner: ReturnType<typeof pluginService>;
-  cleanup: Map<string, CleanupCoordinator>;
   watchers: Map<string, Watcher>;
 }
 
@@ -102,11 +96,9 @@ export function createObservation(sessionID: string, refresh: () => void = () =>
 
 function createRuntime(): Runtime {
   const owner = pluginService().child();
-  const cleanup: Runtime["cleanup"] = new Map();
   const watchers: Runtime["watchers"] = new Map();
   owner.add(() => {
-    cleanup.clear();
     watchers.clear();
   });
-  return { owner, cleanup, watchers };
+  return { owner, watchers };
 }

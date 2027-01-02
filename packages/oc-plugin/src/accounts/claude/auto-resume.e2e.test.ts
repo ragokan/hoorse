@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { isRecord } from "../../shared/record";
 import { join } from "node:path";
 import {
-  call,
   childNotices,
   fireAfterRestart,
   fixture,
@@ -287,37 +286,6 @@ test("turning off native automations never prevents a new user prompt", async ()
   }
 }, 60_000);
 
-async function joinRecoveryArchive(
-  service: Awaited<ReturnType<typeof fixture>>,
-  parentID: string,
-  childID: string,
-  signal: AbortSignal,
-) {
-  for (const sessionID of [parentID, childID])
-    await service.client.experimental.session.wait({ sessionID }, { signal });
-  // Subscribe before the fresh check so late release of the recovery pointer cannot be missed.
-  const types = ["rpc.opencode-improved.delegation.changed"] as const;
-  for await (const event of service.client.event.subscribe({ types, signal })) {
-    if (event.type !== "server.connected" && event.data.sessionID !== childID) continue;
-    const readiness = await call(
-      service,
-      "fixture.recovery_archive_ready",
-      { sessionID: childID },
-      signal,
-    );
-    if (
-      readiness &&
-      typeof readiness === "object" &&
-      "hold" in readiness &&
-      readiness.hold === "recovery"
-    )
-      continue;
-    expect(readiness).toEqual({});
-    return;
-  }
-  throw new Error("The child did not release recovery ownership");
-}
-
 test("native background child reports failure/recovery and cleans up ownership", async () => {
   const turns: ModelTurn[] = Array.from({ length: 20 }, () => ({
     text: "Parent observed completion",
@@ -390,11 +358,11 @@ test("native background child reports failure/recovery and cleans up ownership",
     } finally {
       cancel[Symbol.dispose]();
     }
-    await joinRecoveryArchive(service, parent.id, child.id, signal);
-    const sweep = await call(service, "fixture.recovery_sweep", { sessionID: child.id }, signal);
-    expect(sweep).toMatchObject({ archived: true });
+    for (const sessionID of [parent.id, child.id])
+      await service.client.experimental.session.wait({ sessionID }, { signal });
+    // The recovery pointer is released after the report is published.
+    await until(async () => (await state(service, child.id)).value === null);
     expect((await service.client.session.get({ sessionID: child.id })).outcome).toBe("succeeded");
-    expect((await state(service, child.id)).value).toBeNull();
     expect(
       (await childNotices(service, parent.id, child.id)).map((message) => message.metadata?.state),
     ).toEqual(["error", "completed"]);

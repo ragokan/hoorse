@@ -111,7 +111,10 @@ export async function recordEdge(
   });
 }
 
-/** Called under archive/session/<id>; explicit plugin archives remain final. */
+/**
+ * Older versions archived a finished child on their own and marked it; a follow-up still revives one.
+ * Called under archive/session/<id>. Every other archive is final.
+ */
 export async function unarchiveAutomaticChild(ctx: Context, sessionID: string) {
   const client = await ownService();
   const session = await client.session.get({ sessionID });

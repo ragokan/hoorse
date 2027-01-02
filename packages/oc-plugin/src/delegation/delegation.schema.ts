@@ -61,25 +61,6 @@ export const StoredOverflow = Entry.and({
   }),
 });
 
-/** The automatic-archive sweep's retry row. The reader still checks its counts and `after`. */
-export const StoredSweepRetry = Entry.and({
-  attempts: "number",
-  failures: "number",
-  after: "number",
-  stage: "'service' | 'catalog' | 'active'",
-  reason: "string",
-  // Only the row of a sweep's first failure carries it; the rows of later failures omit it, so it
-  // is not a mark of older plugins and cannot be required.
-  "problemDeferred?": "true",
-});
-
-/** One delegation's cleanup retry row. The reader still checks `attempts` and `after`. */
-export const StoredCleanupRetry = Entry.and({
-  operationID: "string",
-  attempts: "number",
-  after: "number",
-});
-
 /** A pending form or permission; its display fields are read and bounded separately. */
 export const PendingNotice = type({
   "+": "ignore",

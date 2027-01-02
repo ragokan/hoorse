@@ -139,44 +139,6 @@ test("an archived parent cannot send to its children", async () => {
   }
 }, 60_000);
 
-test("a refused send leaves an automatically archived child archived", async () => {
-  const service = await shared({ subagentDepth: 1, autoArchiveAfterMs: 500 });
-  try {
-    const parent = await rootSession(service);
-    const child = await launchChild(service, parent.id, "Archived by timer");
-    const archivedAt = async () =>
-      (await service.client.session.get({ sessionID: child.id })).time.archived;
-    await eventually(async () => expect(await archivedAt()).toBeNumber());
-    const archived = await archivedAt();
-    const before = modelRequests(service, "worker");
-
-    // A send with nothing to deliver is refused before it touches the child's archive state.
-    const empty = await callTool(service.client, parent.id, "subagent_send", {
-      sessionID: child.id,
-    });
-    expect(empty.status).toBe("error");
-    expect(JSON.stringify(empty)).toContain("Provide a prompt");
-    expect(await archivedAt()).toBe(archived);
-    await Bun.sleep(300);
-    expect(modelRequests(service, "worker")).toBe(before);
-    expect(await activeIDs(service)).toEqual([]);
-
-    // A real follow-up still revives it.
-    scriptNext(service, "worker", { text: "Revived answer" });
-    const sent = await callTool(service.client, parent.id, "subagent_send", {
-      sessionID: child.id,
-      prompt: "Wake up",
-      delivery: "queue",
-    });
-    expect(sent.status).toBe("completed");
-    await settled(service, child.id);
-    expect(modelRequests(service, "worker")).toBe(before + 1);
-    expect(await archivedAt()).toBeUndefined();
-  } finally {
-    await shared.release(service);
-  }
-}, 60_000);
-
 test("failed and cancelled children report their own state and remain readable", async () => {
   const service = await shared({ subagentDepth: 1 });
   try {
@@ -390,76 +352,6 @@ test("a parent woken by its cancelled child during an archive is stopped again o
     await shared.release(service);
   }
 }, 60_000);
-
-test("automatic archive takes a finished subtree and waits for pending input", async () => {
-  const service = await shared({ subagentDepth: 2, autoArchiveAfterMs: 700 });
-  try {
-    const root = await rootSession(service);
-    const archivedAt = async (id: string) =>
-      (await service.client.session.get({ sessionID: id })).time.archived;
-
-    // A delegates once more, so it archives with its grandchild.
-    service.worker[modelRequests(service, "worker")] = {
-      toolCalls: [
-        {
-          name: "subagent",
-          args: {
-            agent: "worker",
-            description: "Grandchild",
-            prompt: "Help",
-          },
-        },
-      ],
-    };
-    const nested = await launchChild(service, root.id, "Nested");
-    const ordinary = await launchChild(service, root.id, "Ordinary");
-    const waiting = await launchChild(service, root.id, "Waiting");
-    const form = await service.client.session.form.create({
-      sessionID: waiting.id,
-      title: "Human decision",
-      metadata: { kind: "question", humanOnly: true },
-      fields: [{ key: "choice", type: "string" }],
-    });
-    await eventually(async () => expect(await childrenOf(service, nested.id)).toHaveLength(1));
-    const grandchild = (await childrenOf(service, nested.id))[0];
-
-    await eventually(async () => {
-      expect(await archivedAt(nested.id)).toBeNumber();
-      expect(await archivedAt(grandchild.id)).toBeNumber();
-    });
-    // The child holding an unanswered form stays; every other finished child is archived.
-    await eventually(async () => expect(await archivedAt(ordinary.id)).toBeNumber());
-    await Bun.sleep(1500);
-    expect(await archivedAt(waiting.id)).toBeUndefined();
-    expect(await archivedAt(root.id)).toBeUndefined();
-
-    await service.client.session.form.reply({
-      sessionID: waiting.id,
-      formID: form.id,
-      answer: { choice: "go" },
-    });
-    await eventually(async () => expect(await archivedAt(waiting.id)).toBeNumber(), 15_000);
-    await Bun.sleep(1500);
-    expect(await archivedAt(ordinary.id)).toBeNumber();
-    expect(await activeIDs(service)).toEqual([]);
-
-    // An auto-archived child is still reachable: a follow-up runs, and manual archive then takes it.
-    scriptNext(service, "worker", { text: "Still here" });
-    await callTool(service.client, root.id, "subagent_send", {
-      sessionID: ordinary.id,
-      prompt: "Are you there?",
-      delivery: "queue",
-    });
-    await settled(service, ordinary.id);
-    expect(
-      JSON.stringify(await service.client.session.context({ sessionID: ordinary.id })),
-    ).toContain("Still here");
-    expect((await archiveThroughTool(service, root.id, ordinary.id)).status).toBe("completed");
-    expect(await archivedAt(ordinary.id)).toBeNumber();
-  } finally {
-    await shared.release(service);
-  }
-}, 120_000);
 
 test("a notifying continuation through the subagent tool reports every turn", async () => {
   // Native reports both tool continuations and direct parent sends on every idle.

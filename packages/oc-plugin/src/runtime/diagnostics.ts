@@ -45,12 +45,12 @@ const globals = globalThis as typeof globalThis & { [key]?: Diagnostic[] };
 
 /**
  * Fixed metadata only, logged as a warning on failure and as INFO on recovery. With a context, a
- * failure is also reported as a problem unless `retainProblem` is false.
+ * failure is also reported as a problem.
  */
 export async function recordDiagnostic(
   ctx: Plugin.Context | undefined,
   input: Omit<Diagnostic, "id" | "at">,
-  options: { emit?: (entry: Diagnostic) => void; retainProblem?: boolean } = {},
+  options: { emit?: (entry: Diagnostic) => void } = {},
 ) {
   const entry: Diagnostic = { ...input, id: crypto.randomUUID(), at: new Date().toISOString() };
   if (options.emit) options.emit(entry);
@@ -59,18 +59,10 @@ export async function recordDiagnostic(
   const recent = (globals[key] ??= []);
   recent.push(entry);
   if (recent.length > 100) recent.splice(0, recent.length - 100);
-  if (entry.state === "failed" && options.retainProblem !== false)
-    reportProblem(diagnosticProblem(entry));
+  if (entry.state === "failed") reportProblem(diagnosticProblem(entry));
 }
 
-type DiagnosticProblem = Pick<Diagnostic, "code" | "message" | "stage" | "reason"> & Fields;
-
-/** Report the warning without another failure/recovery transition. */
-export function reportDiagnosticProblem(entry: DiagnosticProblem) {
-  reportProblem(diagnosticProblem(entry));
-}
-
-function diagnosticProblem(entry: DiagnosticProblem) {
+function diagnosticProblem(entry: Diagnostic) {
   return {
     code: entry.code,
     message: `${entry.message} (stage=${entry.stage}, reason=${entry.reason}${entry.operationID ? `, operation=${entry.operationID}, source=${entry.sourceHostID}, destination=${entry.destinationHostID}` : ""}).`,

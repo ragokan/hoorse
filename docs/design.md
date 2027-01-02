@@ -26,7 +26,7 @@ Choose a variant by its role:
 | `ghost`       | Navigation or structural chrome              |
 | `destructive` | The destructive action inside a confirmation |
 
-A destructive operation starts from quiet page chrome and confirms before it runs. Ask for archive confirmation only when the inspected session tree has running work that the archive would stop ([session lifecycle](agent-lifecycle.md#archive-and-automatic-archive)).
+A destructive operation starts from quiet page chrome and confirms before it runs. Ask for archive confirmation only when the inspected session tree has running work that the archive would stop ([session lifecycle](agent-lifecycle.md#archive)).
 
 Buttons, fields and segmented controls share a size ladder. A row supplies its trailing control size; do not shrink an individual control's padding or font to force alignment. Use `resolveControlSizing` or `bySizing`: compact layouts or a touch-primary device take touch sizes, including an iPad with a trackpad. Otherwise use pointer sizes. The primary-pointer fact is read at startup; changing inputs alone does not resize controls. Gate swipes on touch capability, not control size.
 

@@ -136,7 +136,7 @@ the top-level description stays unchanged and asks the human. A child has no Wor
 child that needs the user asks through the question tool, and its parent links the pull requests it
 opens. A child without the `subagent` tool (one at the depth limit) has no `subagent_send` either; it
 keeps the question tool for asking its parent. Use `BLOCKED: <what>` for non-form blockers; that report ends the turn. See
-[archive and automatic archive](#archive-and-automatic-archive) when planning to reuse a finished child.
+[archive](#archive) for what a finished child keeps.
 
 Every delegated child surfaces pending questions and permissions as deduplicated attention notices
 in the parent. A notice identifies the child and its title; a question notice includes the form ID
@@ -186,7 +186,7 @@ error, which Hoorse does not draw and which is never pushed. A parent with its o
 Claude recovery is not held.
 
 Resolved notices withdraw from the inbox; an already delivered transcript remains historical.
-Attention mirrors an underlying request and does not itself hold completion or automatic archive.
+Attention mirrors an underlying request and does not itself hold completion.
 The coordinator survives folder unload. After a service restart, the parent's next activity
 re-arms observation and reconciles pending results; there is no new background scheduler.
 
@@ -199,34 +199,14 @@ can arrive later. Do not create another child to retry ambiguous admission.
 See [src/delegation/tools.ts](../packages/oc-plugin/src/delegation/tools.ts) and
 [src/delegation/wake.ts](../packages/oc-plugin/src/delegation/wake.ts).
 
-## Archive and automatic archive
+## Archive
 
-Every delegated child follows the same archive lifecycle. After a succeeded, failed or
-interrupted child is idle for ten minutes, the plugin may archive it at its next pass, every two minutes. Every unarchived descendant
-gets its own idle window. Running children, active native automations and pending forms,
-permissions or inbox work remain protected. A child with no outcome or an unknown outcome is
-unfinished and remains protected.
-
-A follow-up to an automatically archived child revives it: `subagent` with its `sessionID`, or
-`subagent_send`, unarchives the child and runs. A child archived explicitly stays archived and
-refuses a follow-up. An older plugin's `permanent` flag on a stored edge is ignored; the child
-follows the same lifecycle.
-
-Automatic archive refreshes eligibility after slow edge-history awaits and before native
-mutation. OpenCode has no conditional archive or shared native schedule-admission transaction.
-A schedule can still arrive between the final read and write; the guards are not atomic and
-promise no bound on that gap. Usage-limit automatic resume creates its schedule at failure.
-Rescheduling happens during execution, whose completion starts a fresh ten-minute idle window.
-
-Background cleanup shares preliminary reads only within a pass and persists its cursor across
-reloads. Private admission budgets defer work to later passes, and large trees accumulate work
-credits for an isolated fresh attempt, so the work budget is amortized rather than a hard
-per-pass ceiling. It does not cap total RPCs or elapsed time. Complete native catalog and
-edge-history reads remain prerequisites. Final archive guards always read fresh state.
+A finished child stays until you archive it; nothing archives on its own. A follow-up revives a
+child that an older version archived automatically (`subagent` with its `sessionID`, or
+`subagent_send`). Every other archived child stays archived and refuses a follow-up.
 
 A manual archive also cancels the tree's background jobs, or one would wake its archived session when
-it ended ([how](../packages/oc-plugin/README.md)). Automatic archive never takes a session with a
-running job.
+it ended ([how](../packages/oc-plugin/README.md)).
 
 Archive preserves native session history and leaves checkout folders untouched. Archiving or deleting a
 chat also clears its [pin](data-model.md#pins), from any client; unarchiving does not pin it again. Explicit
@@ -234,8 +214,7 @@ chat also clears its [pin](data-model.md#pins), from any client; unarchiving doe
 before interrupting and archiving it. OpenCode records no idle for a turn that a service shutdown
 interrupted, and settles it only if restart recovery resumes the session. Explicit archive settles
 such a session before archiving it: a synthetic input starts a run, and its first step drops that
-input and interrupts the run before any model call (`delegation/settle-busy.ts`). Automatic archive
-never takes a session that reads busy.
+input and interrupts the run before any model call (`delegation/settle-busy.ts`).
 
 The app archives in two steps. `sessions.inspect_archive` returns the sessions that will stop
 and an `expectedTreeRevision`. Archiving takes the whole descendant tree without asking; the

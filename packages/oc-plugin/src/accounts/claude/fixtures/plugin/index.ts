@@ -10,15 +10,8 @@ import { NativeTransportError, ownService } from "../../../../runtime/own-servic
 import { setAuthFeedbackTarget } from "../../auth-feedback";
 import { activeWork } from "../../../../delegation/active-work";
 import { observeDescendants } from "../../../../delegation/settlement";
-import { sweep } from "../../../../delegation/cleanup";
-import { ArchiveError } from "../../../../delegation/archive-error";
-import { archive } from "../../../../delegation/archive-tree";
-import { locked } from "../../../../runtime/locks";
-import { edges } from "../../../../delegation/state";
-import { runtime } from "../../../../delegation/runtime";
 import { POOL_HOLD_NAME } from "../../../../delegation/pool-hold";
 import { recordOrEmpty, string } from "../../../../delegation/values";
-import { Effect, Fiber } from "effect";
 
 function safeKeys(read: () => object) {
   try {
@@ -164,8 +157,6 @@ export default Plugin.define({
         };
       }
     }
-    // Both the sweep and its preflight use the same immediate window, only in this fixture.
-    const archiveContext = { ...ctx, options: { ...ctx.options, autoArchiveAfterMs: 0 } };
     // Runs before the guidance hook, which sets up next: reading `needs_user` throws. Hidden from
     // enumeration, so OpenCode's own pass over the tools still works.
     if (process.env.S1_GUIDANCE_FAULT)
@@ -193,8 +184,6 @@ export default Plugin.define({
           methods: {
             "fixture.recovery_state": { input: { type: "object" }, output: {} },
             "fixture.recovery_pointer": { input: { type: "object" }, output: {} },
-            "fixture.recovery_sweep": { input: { type: "object" }, output: {} },
-            "fixture.recovery_archive_ready": { input: { type: "object" }, output: {} },
             "fixture.release_create": { input: { type: "object" }, output: {} },
           },
           handlers: {
@@ -214,50 +203,6 @@ export default Plugin.define({
                 ...body,
                 trigger: { type: "at", at: new Date(Date.now() + 1500).toISOString() },
               });
-            },
-            async "fixture.recovery_archive_ready"(input: unknown, { signal }) {
-              const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");
-              const key = `claude/auto-resume/${sessionID}`;
-              // The change event is published before the pointer is removed, under this lock.
-              if ((await locked(key, () => ctx.storage.get(key), signal)) !== undefined)
-                return { hold: "recovery" };
-              // The native report does not join the plugin's parallel input observer. Its final
-              // snapshot takes the child admission lock, and the automatic sweep does not queue.
-              for (const edge of await edges(ctx)) {
-                if (edge.sessionID !== sessionID) continue;
-                const watcher = runtime.watchers.get(edge.operationID);
-                if (!watcher) continue;
-                watcher.observation.invalidate();
-                for (const fiber of watcher.fibers)
-                  await Effect.runPromise(Fiber.await(fiber), { signal });
-              }
-              const client = await ownService();
-              const target = await client.session.get({ sessionID }, { signal });
-              if (target.outcome !== "succeeded") return { hold: "outcome" };
-              try {
-                const inspected = await archive({
-                  ctx: archiveContext,
-                  target,
-                  mode: "automatic",
-                  signal,
-                });
-                return inspected.status === "confirmation-required"
-                  ? {}
-                  : { hold: "archive_inspection_unsafe" };
-              } catch (error) {
-                if (!(error instanceof ArchiveError)) throw error;
-                return { hold: error.code };
-              }
-            },
-            async "fixture.recovery_sweep"(input: unknown, { signal }) {
-              const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");
-              const holds: { reason: string; sessionID?: string }[] = [];
-              await sweep(archiveContext, 0, signal, (reason, id) => {
-                holds.push({ reason, ...(id === undefined ? {} : { sessionID: id }) });
-              });
-              const client = await ownService();
-              const child = await client.session.get({ sessionID }, { signal });
-              return { archived: child.time.archived !== undefined, holds };
             },
             async "fixture.recovery_state"(input: unknown) {
               const sessionID = string(recordOrEmpty(input).sessionID, "sessionID");

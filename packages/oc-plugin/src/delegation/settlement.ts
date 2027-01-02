@@ -8,9 +8,17 @@ import { observedSubtree, subtree, SubtreeLimitError } from "./ancestry.js";
 import { isAttentionNotice } from "./attention.js";
 import { activeWork, working, type ActiveWork } from "./active-work.js";
 import { missingLocation, missingSession } from "./native-errors.js";
-import { turnMarker } from "./terminal.js";
 import { pendingPoolResume } from "../accounts/claude/auto-resume.js";
 import { reportRetiredMembers } from "./settlement-diagnostics.js";
+
+/**
+ * Where a session's turns stand: native sets `busy` when a turn starts and advances `idle` when it
+ * ends. A reader that compares two markers learns that a turn ran between its reads, even one that
+ * began and ended without any `session.active` read seeing it.
+ */
+function turnMarker(session: Pick<SessionInfo, "time">) {
+  return `${session.time.busy ?? ""}/${session.time.idle ?? ""}`;
+}
 
 export const settlement = "subtree-v1";
 /** How long an idle session's shell commands hold its finished notification: a dev server never ends. */

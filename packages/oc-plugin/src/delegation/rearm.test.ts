@@ -34,7 +34,6 @@ await mock.module("./service.js", () => ({
   ownService: async () => client,
   meetsMinimum: () => true,
 }));
-await mock.module("./cleanup.js", () => ({ startCleanup: async () => {} }));
 await mock.module("./input.js", () => ({
   waitForInput: async () => undefined,
   watchLocalInput: async (_ctx: Context, edge: Edge) => watched.push(edge.operationID),
