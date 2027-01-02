@@ -11,7 +11,7 @@ checkout and take `--dry-run`. All share exit codes:
 | 2    | usage error                                                      |
 | 3    | refused: services running, dirty checkout, unexpected live state |
 
-Every Bun script accepts `--json` and prints `{ ok, code, lines }` instead of lines. `--dry-run` prints the
+`--dry-run` prints the
 plan and changes nothing (read-only probes such as `launchctl print` still run).
 
 ## update.sh
@@ -66,7 +66,7 @@ backup exists: move that away first.
 ```
 bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
      [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE]
-     [--from DIR] [--restart] [--dry-run] [--json]
+     [--from DIR] [--restart] [--dry-run]
 ```
 
 First it puts a current Claude launcher for `--oc-plugin` in the instance's `.local/bin`, by copy or a build of the
@@ -95,7 +95,7 @@ uses it. Last, it pulls the computers' image
 
 ```
 bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE]
-     [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
+     [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run]
 ```
 
 Writes `~/.trustme/daemon/config.json` (listen `127.0.0.1:3739`, or with `--network`
@@ -120,7 +120,7 @@ and a real run fails with a clear message.
 ```
 bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR]
      [--daemon-port 3739] [--daemon-password-file FILE] [--model claude-haiku-5-5]
-     [--jwt TOKEN | --jwt-file FILE] [--turn-timeout-ms N] [--keep-session] [--dry-run] [--json]
+     [--jwt TOKEN | --jwt-file FILE] [--turn-timeout-ms N] [--keep-session] [--dry-run]
 ```
 
 Prints PASS/FAIL for each check and exits 0 only when all pass (1 otherwise):
@@ -154,7 +154,7 @@ Run it before restarting the instance or the daemon. It prints `{ pid, active, p
 the instance's running turns, pending permission requests and forms, and the daemon's calls in flight
 (`<root>/daemon/busy.json`, which the daemon keeps while a call that changes something runs). It waits up
 to `--wait` seconds (default 30) for those calls to end; turns it only counts. Exit 0 when every count is
-0, 3 when something runs. Read-only: no `--dry-run` or `--json`.
+0, 3 when something runs. Read-only: no `--dry-run`.
 
 ## sign-android.sh
 
@@ -170,10 +170,11 @@ a build host, and this runs where the key is.
 ## computers.ts
 
 ```
-bun trustme/install/computers.ts [--root DIR] [--json] [--pull [--dry-run]]
+bun trustme/install/computers.ts [--root DIR] [--pull [--dry-run]]
 ```
 
-Prints the agents' computers' status ([docs/trustme.md](../../docs/trustme.md#agent-computers)); read-only. With
+Prints the agents' computers' status ([docs/trustme.md](../../docs/trustme.md#agent-computers)) as one line of JSON;
+read-only. With
 `--pull` it pulls the image new computers start from into `<root>/computers` instead: a throwaway machine of the
 computers' size from `computers.json`, since smolvm prepares the image per disk size. bootstrap.ts runs
 it last; there a failed pull is a `warning:` line and the script still exits 0, while `--pull` alone exits 1. With

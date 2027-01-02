@@ -273,7 +273,7 @@ with computers off, or in a chat outside an agent's folder, the shell is denied 
   within a minute. A missing or broken file, or a missing smolvm, is off too. A computer is its own process and
   outlives an instance restart, so before rolling back to a build without computers, turn them off and wait until the
   status shows none running.
-- **Status.** `bun trustme/install/computers.ts [--root DIR] [--json]` prints whether computers are on, the budget, each
+- **Status.** `bun trustme/install/computers.ts [--root DIR]` prints, as one line of JSON, whether computers are on, the budget, each
   computer's state, its memory on the host and its last command, and the end of `<root>/daemon/computers.log`: every
   start, stop, resize and refusal, kept to about two megabytes. The log is a file because OpenCode's service drops a
   plugin's output.

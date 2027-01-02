@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { computersStatus, formatStatus, pullComputerImage } from "./computers";
+import { computersStatus, pullComputerImage } from "./computers";
 import { fakeSmolvm } from "./test/fakes/smolvm";
 
 const roots: string[] = [];
@@ -51,9 +51,6 @@ test("the status names the budget, each agent's computer, its memory on the host
   ]);
   expect(status.computers[0].hostMiB).toBeGreaterThan(0);
   expect(status.hostMiB).toBe(status.computers[0].hostMiB!);
-  expect(formatStatus(status)).toContain(
-    "Computers on: at most 3 at once, 768 MiB and 2 CPUs each",
-  );
 });
 
 test("with the kill switch on, the status says why and still lists what runs", async () => {
@@ -61,9 +58,6 @@ test("with the kill switch on, the status says why and still lists what runs", a
   writeFileSync(join(root, "computers.json"), JSON.stringify({ enabled: false, smolvm }));
   const status = await computersStatus(root);
   expect(status).toMatchObject({ on: false, reason: "turned off in computers.json", running: 1 });
-  expect(formatStatus(status)).toStartWith(
-    "Computers off (turned off in computers.json): every agent's shell is denied.",
-  );
   rmSync(join(root, "computers.json"));
   expect(await computersStatus(root)).toMatchObject({
     on: false,

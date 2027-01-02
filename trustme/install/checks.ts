@@ -5,7 +5,7 @@
 //   bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR]
 //        [--oc-plugin DIR] [--daemon-port 3739] [--daemon-password-file FILE]
 //        [--model claude-haiku-5-5] [--jwt TOKEN | --jwt-file FILE]
-//        [--turn-timeout-ms N] [--keep-session] [--dry-run] [--json]
+//        [--turn-timeout-ms N] [--keep-session] [--dry-run]
 //
 // Exit codes: 0 all checks pass, 1 a check failed, 2 usage.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -27,6 +27,7 @@ import {
   EXIT_OK,
   EXIT_USAGE,
   UsageError,
+  emitResult,
   errorMessage,
   expandHome,
   fail,
@@ -63,7 +64,7 @@ export interface ChecksOptions {
 }
 
 const USAGE =
-  "usage: bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--daemon-port 3739] [--jwt TOKEN | --jwt-file FILE] [--keep-session] [--dry-run] [--json]";
+  "usage: bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--daemon-port 3739] [--jwt TOKEN | --jwt-file FILE] [--keep-session] [--dry-run]";
 
 function readDaemonPort(root: string, fallback: number): number {
   const config = readJsonFile(join(root, "daemon/config.json"));
@@ -103,7 +104,7 @@ export function parseChecksArgs(argv: string[], home: string): ChecksOptions {
       "jwt-file",
       "turn-timeout-ms",
     ],
-    switches: ["keep-session", "dry-run", "json"],
+    switches: ["keep-session", "dry-run"],
   });
   if (args.has("help")) throw new UsageError(USAGE);
   if (args.positionals.length) throw new UsageError(`unexpected argument ${args.positionals[0]}`);
@@ -935,40 +936,21 @@ function dryRunPlan(options: ChecksOptions): string[] {
   ];
 }
 
-function reportDryRun(options: ChecksOptions, wantJson: boolean): void {
-  if (wantJson) {
-    log(
-      JSON.stringify(
-        { ...options, dryRun: true, jwt: options.jwt ? "<redacted>" : undefined },
-        null,
-        2,
-      ),
-    );
-    return;
-  }
-  for (const line of dryRunPlan(options)) log(`[dry-run] ${line}`);
-}
-
-function reportChecks(checks: CheckResult[], wantJson: boolean): void {
-  if (wantJson) {
-    log(JSON.stringify({ ok: checks.every((entry) => entry.ok), checks }, null, 2));
-    return;
-  }
+function reportChecks(checks: CheckResult[]): void {
   for (const entry of checks) log(`${entry.ok ? "PASS" : "FAIL"} ${entry.name}: ${entry.detail}`);
   log(`${checks.filter((entry) => entry.ok).length}/${checks.length} checks passed`);
 }
 
 if (import.meta.main) {
   const home = homeDir();
-  const wantJson = process.argv.includes("--json");
   try {
     const options = parseChecksArgs(process.argv.slice(2), home);
     if (options.dryRun) {
-      reportDryRun(options, wantJson);
+      emitResult(dryRunPlan(options), true);
       process.exit(EXIT_OK);
     }
     const checks = await runChecks(options);
-    reportChecks(checks, wantJson);
+    reportChecks(checks);
     process.exit(checks.every((entry) => entry.ok) ? EXIT_OK : EXIT_FAIL);
   } catch (error) {
     if (error instanceof UsageError) {
