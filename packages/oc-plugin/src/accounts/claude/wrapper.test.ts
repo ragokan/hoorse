@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { launcherStamp } from "./launcher-binary";
+import { removeAfter } from "../../../test-utils/remove-after";
 
 // No compiled launcher on the machine running the tests answers for the plugin: the override names a
 // file that is not there, and the plugin falls back to the source.
@@ -35,13 +36,10 @@ test("the launcher is assigned at import and survives a removed temporary direct
   });
   rmSync(dirname(first), { recursive: true });
   const second = publishProxyPath("/opt/cc-proxy");
-  try {
-    expect(second).not.toBe(first);
-    expect(process.env.OPENCODE_CLAUDE_PATH).toBe(second);
-    expect(readFileSync(join(dirname(second), "cc-proxy-path"), "utf8")).toBe("/opt/cc-proxy");
-  } finally {
-    rmSync(dirname(second), { recursive: true, force: true });
-  }
+  using _removal = removeAfter(dirname(second));
+  expect(second).not.toBe(first);
+  expect(process.env.OPENCODE_CLAUDE_PATH).toBe(second);
+  expect(readFileSync(join(dirname(second), "cc-proxy-path"), "utf8")).toBe("/opt/cc-proxy");
 });
 
 async function fakeLauncher(stamp: string) {

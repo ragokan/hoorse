@@ -22,268 +22,230 @@ import { POOL_HOLD_NAME } from "../../delegation/pool-hold";
 const shared = sharedFixtures();
 
 test("pool refusal creates one native auto-resume at reset plus buffer even with duplicate hooks", async () => {
-  const service = await fixture({ duplicate: true });
-  try {
-    await service.fail();
-    const id = await service.create();
-    const before = Date.now();
-    const row = await refuse(service, id);
-    expect(row.name).toBe(POOL_RESUME_NAME);
-    expect(row.action.prompt).toBe(POOL_RESUME_PROMPT);
-    expect(row.nextDueAt).toBeGreaterThanOrEqual(before + 3_798_000 + 60_000);
-    expect(row.nextDueAt).toBeLessThanOrEqual(Date.now() + 3_798_000 + 90_000);
-    expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\n");
-    const deadline = row.nextDueAt;
-    await reopen(service);
-    expect(
-      (await rows(service, id)).filter((r) => r.status === "active").map((r) => r.nextDueAt),
-    ).toEqual([deadline]);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await fixture({ duplicate: true });
+  await service.fail();
+  const id = await service.create();
+  const before = Date.now();
+  const row = await refuse(service, id);
+  expect(row.name).toBe(POOL_RESUME_NAME);
+  expect(row.action.prompt).toBe(POOL_RESUME_PROMPT);
+  expect(row.nextDueAt).toBeGreaterThanOrEqual(before + 3_798_000 + 60_000);
+  expect(row.nextDueAt).toBeLessThanOrEqual(Date.now() + 3_798_000 + 90_000);
+  expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\n");
+  const deadline = row.nextDueAt;
+  await reopen(service);
+  expect(
+    (await rows(service, id)).filter((r) => r.status === "active").map((r) => r.nextDueAt),
+  ).toEqual([deadline]);
 }, 60_000);
 
 test("native recovery completes automatically with exactly one fake Claude request and cleans ownership", async () => {
-  const service = await fixture();
-  try {
-    await service.fail();
-    const id = await service.create();
-    const row = await refuse(service, id);
-    await service.recover();
-    await fireAfterRestart(service, row.id);
-    await until(
-      async () => (await service.call(`/api/session/${id}`)).data.outcome === "succeeded",
-    );
-    await until(async () => (await rows(service, id)).every((r) => r.status !== "active"));
-    expect(await service.records(".prompts")).toHaveLength(1);
-    const history = await service.client.session.context({ sessionID: id });
-    // OpenCode 2.6.0 delivers the wake as a synthetic message.
-    const wake = history.find(
-      (message) => message.type === "synthetic" && message.metadata?.source === "automation",
-    );
-    expect(wake?.metadata?.automation).toMatchObject({
-      id: row.id,
-      name: POOL_RESUME_NAME,
-      run: 1,
-    });
-    expect(JSON.stringify(wake)).toContain("not a new request from the user");
-    expect(await reconcile(service)).toEqual({});
-    expect((await rows(service, id)).filter((r) => r.status === "active")).toHaveLength(0);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await fixture();
+  await service.fail();
+  const id = await service.create();
+  const row = await refuse(service, id);
+  await service.recover();
+  await fireAfterRestart(service, row.id);
+  await until(async () => (await service.call(`/api/session/${id}`)).data.outcome === "succeeded");
+  await until(async () => (await rows(service, id)).every((r) => r.status !== "active"));
+  expect(await service.records(".prompts")).toHaveLength(1);
+  const history = await service.client.session.context({ sessionID: id });
+  // OpenCode 2.6.0 delivers the wake as a synthetic message.
+  const wake = history.find(
+    (message) => message.type === "synthetic" && message.metadata?.source === "automation",
+  );
+  expect(wake?.metadata?.automation).toMatchObject({
+    id: row.id,
+    name: POOL_RESUME_NAME,
+    run: 1,
+  });
+  expect(JSON.stringify(wake)).toContain("not a new request from the user");
+  expect(await reconcile(service)).toEqual({});
+  expect((await rows(service, id)).filter((r) => r.status === "active")).toHaveLength(0);
 }, 60_000);
 
 test("a scheduled wake that is still exhausted replaces the spent schedule with one buffered recovery", async () => {
-  const service = await fixture({ duplicate: true });
-  try {
-    await service.fail();
-    const id = await service.create();
-    const first = await refuse(service, id);
-    const before = Date.now();
-    await fireAfterRestart(service, first.id);
-    await until(async () =>
-      (await rows(service, id)).some((row) => row.id !== first.id && row.status === "active"),
-    );
-    const active = (await rows(service, id)).filter((r) => r.status === "active");
-    expect(active).toHaveLength(1);
-    expect(active[0].nextDueAt).toBeGreaterThanOrEqual(before + 3_798_000 + 60_000);
-    expect(active[0].nextDueAt).toBeLessThanOrEqual(Date.now() + 3_798_000 + 90_000);
-    expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\nattempt\n");
-    expect((await service.call(`/api/session/${id}`)).data.outcome).toBe("failed");
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await fixture({ duplicate: true });
+  await service.fail();
+  const id = await service.create();
+  const first = await refuse(service, id);
+  const before = Date.now();
+  await fireAfterRestart(service, first.id);
+  await until(async () =>
+    (await rows(service, id)).some((row) => row.id !== first.id && row.status === "active"),
+  );
+  const active = (await rows(service, id)).filter((r) => r.status === "active");
+  expect(active).toHaveLength(1);
+  expect(active[0].nextDueAt).toBeGreaterThanOrEqual(before + 3_798_000 + 60_000);
+  expect(active[0].nextDueAt).toBeLessThanOrEqual(Date.now() + 3_798_000 + 90_000);
+  expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\nattempt\n");
+  expect((await service.call(`/api/session/${id}`)).data.outcome).toBe("failed");
 }, 60_000);
 
 for (const action of ["message", "resume", "Stop", "archive", "delete"] as const) {
   test(`${action} cancels pending native pool recovery without another request`, async () => {
-    const service = await shared();
-    try {
-      await service.fail();
-      const id = await service.create();
-      const row = await refuse(service, id);
-      await service.recover();
-      if (action === "message")
-        await service.call(`/api/session/${id}/prompt`, { text: "A new user request" });
-      if (action === "resume")
-        await service.client.session.synthetic({
-          sessionID: id,
-          text: "Another automatic continuation",
-          description: "Automatic continuation",
-        });
-      if (action === "Stop") {
-        // Native idle interrupt is a no-op: the UI contract deletes first, then interrupts.
-        await service.client.experimental.automation.delete({ automationID: row.id });
-        await service.client.session.interrupt({ sessionID: id });
-      }
-      if (action === "archive")
-        await service.client.session.update({ sessionID: id, archived: true });
-      if (action === "delete") await service.client.session.remove({ sessionID: id });
-      if (action === "delete")
-        await until(async () =>
-          service.client.experimental.automation.get({ automationID: row.id }).then(
-            () => false,
-            (error) => {
-              if (error._tag === "AutomationNotFoundError") return true;
-              throw error;
-            },
-          ),
-        );
-      else await until(async () => (await rows(service, id)).every((r) => r.status !== "active"));
-      if (action === "message" || action === "resume") {
-        await service.call(`/api/experimental/session/${id}/wait`, {});
-        expect(await service.records(".prompts")).toHaveLength(1);
-      } else expect(await service.records(".prompts")).toHaveLength(0);
-      expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\n");
-    } finally {
-      await service.cleanup();
+    await using service = await shared();
+    await service.fail();
+    const id = await service.create();
+    const row = await refuse(service, id);
+    await service.recover();
+    if (action === "message")
+      await service.call(`/api/session/${id}/prompt`, { text: "A new user request" });
+    if (action === "resume")
+      await service.client.session.synthetic({
+        sessionID: id,
+        text: "Another automatic continuation",
+        description: "Automatic continuation",
+      });
+    if (action === "Stop") {
+      // Native idle interrupt is a no-op: the UI contract deletes first, then interrupts.
+      await service.client.experimental.automation.delete({ automationID: row.id });
+      await service.client.session.interrupt({ sessionID: id });
     }
+    if (action === "archive")
+      await service.client.session.update({ sessionID: id, archived: true });
+    if (action === "delete") await service.client.session.remove({ sessionID: id });
+    if (action === "delete")
+      await until(async () =>
+        service.client.experimental.automation.get({ automationID: row.id }).then(
+          () => false,
+          (error) => {
+            if (error._tag === "AutomationNotFoundError") return true;
+            throw error;
+          },
+        ),
+      );
+    else await until(async () => (await rows(service, id)).every((r) => r.status !== "active"));
+    if (action === "message" || action === "resume") {
+      await service.call(`/api/experimental/session/${id}/wait`, {});
+      expect(await service.records(".prompts")).toHaveLength(1);
+    } else expect(await service.records(".prompts")).toHaveLength(0);
+    expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\n");
   }, 60_000);
 }
 
 test("ordinary launch errors do not schedule recovery", async () => {
-  const service = await shared();
-  try {
-    await service.fail("An ordinary launcher failure");
-    const id = await service.create();
-    await service.call(`/api/session/${id}/prompt`, { text: "Do not recover ordinary failures" });
-    await service.call(`/api/experimental/session/${id}/wait`, {});
-    expect(await rows(service, id)).toEqual([]);
-    expect((await service.call(`/api/session/${id}`)).data.outcome).toBe("failed");
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await shared();
+  await service.fail("An ordinary launcher failure");
+  const id = await service.create();
+  await service.call(`/api/session/${id}/prompt`, { text: "Do not recover ordinary failures" });
+  await service.call(`/api/experimental/session/${id}/wait`, {});
+  expect(await rows(service, id)).toEqual([]);
+  expect((await service.call(`/api/session/${id}`)).data.outcome).toBe("failed");
 }, 60_000);
 
 test("a Claude pool 429 schedules recovery and releases its worker, unlike an ordinary 429", async () => {
-  const service = await shared();
-  try {
-    await Bun.write(service.env.S1_RESULT_ERROR, POOL_REFUSAL_429);
-    const id = await service.create();
-    const before = Date.now();
-    const row = await refuse(service, id);
-    expect(row.nextDueAt).toBeGreaterThanOrEqual(before + 150_000);
-    expect(row.nextDueAt).toBeLessThanOrEqual(Date.now() + 180_000);
-    const launch = (await service.records(".proxy")).find(
-      (record) => record.argv[record.argv.indexOf("--session") + 1] === id,
-    );
-    expect(launch?.pid).toBeGreaterThan(0);
-    await until(async () => {
-      try {
-        process.kill(launch.pid, 0);
-        return false;
-      } catch (error) {
-        if (!isRecord(error) || error.code !== "ESRCH") throw error;
-        return true;
-      }
-    }, 5_000);
-    await Bun.write(service.env.S1_RESULT_ERROR, "");
-    await service.client.session.prompt({ sessionID: id, text: "Continue the interrupted task" });
-    await service.client.experimental.session.wait({ sessionID: id });
-    expect((await service.client.session.get({ sessionID: id })).outcome).toBe("succeeded");
-    expect(await rows(service, id)).toEqual([]);
-    await Bun.write(
-      service.env.S1_RESULT_ERROR,
-      "API Error: 429 Server is temporarily limiting requests",
-    );
-    const ordinary = await service.create();
-    await service.client.session.prompt({ sessionID: ordinary, text: "Ordinary rate limit" });
-    await service.client.experimental.session.wait({ sessionID: ordinary });
-    expect(await rows(service, ordinary)).toEqual([]);
-    expect(await service.records(".prompts")).toHaveLength(3);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await shared();
+  await Bun.write(service.env.S1_RESULT_ERROR, POOL_REFUSAL_429);
+  const id = await service.create();
+  const before = Date.now();
+  const row = await refuse(service, id);
+  expect(row.nextDueAt).toBeGreaterThanOrEqual(before + 150_000);
+  expect(row.nextDueAt).toBeLessThanOrEqual(Date.now() + 180_000);
+  const launch = (await service.records(".proxy")).find(
+    (record) => record.argv[record.argv.indexOf("--session") + 1] === id,
+  );
+  expect(launch?.pid).toBeGreaterThan(0);
+  await until(async () => {
+    try {
+      process.kill(launch.pid, 0);
+      return false;
+    } catch (error) {
+      if (!isRecord(error) || error.code !== "ESRCH") throw error;
+      return true;
+    }
+  }, 5_000);
+  await Bun.write(service.env.S1_RESULT_ERROR, "");
+  await service.client.session.prompt({ sessionID: id, text: "Continue the interrupted task" });
+  await service.client.experimental.session.wait({ sessionID: id });
+  expect((await service.client.session.get({ sessionID: id })).outcome).toBe("succeeded");
+  expect(await rows(service, id)).toEqual([]);
+  await Bun.write(
+    service.env.S1_RESULT_ERROR,
+    "API Error: 429 Server is temporarily limiting requests",
+  );
+  const ordinary = await service.create();
+  await service.client.session.prompt({ sessionID: ordinary, text: "Ordinary rate limit" });
+  await service.client.experimental.session.wait({ sessionID: ordinary });
+  expect(await rows(service, ordinary)).toEqual([]);
+  expect(await service.records(".prompts")).toHaveLength(3);
 }, 60_000);
 
 test("a remote pool host's refusal schedules recovery at its reset and releases the worker", async () => {
-  const service = await shared();
-  try {
-    // A remote pool client's Claude reaches the pool host, which names the reset time instead of a countdown.
-    const reset = new Date(Date.now() + 90_000).toISOString();
-    await Bun.write(service.env.S1_RESULT_ERROR, `cc-proxy: all accounts are spent until ${reset}`);
-    const id = await service.create();
-    const row = await refuse(service, id);
-    // poolResumeAt adds the delay to recordedAt, a separate clock read from the one the delay
-    // subtracts, so both bounds allow for the time between them.
-    expect(row.nextDueAt).toBeGreaterThanOrEqual(Date.parse(reset) + 60_000 - 1_000);
-    expect(row.nextDueAt).toBeLessThanOrEqual(Date.parse(reset) + 90_000 + 1_000);
-    // A background result wakes the session early and meets the same reset: one recovery stays.
-    await service.client.session.synthetic({
-      sessionID: id,
-      description: "Subagent result",
-      text: "Background result",
-      metadata: { source: "subagent", state: "error", childID: "ses_fixtureremote" },
-    });
-    await service.client.experimental.session.wait({ sessionID: id });
-    expect(await rows(service, id)).toEqual([row]);
-    expect((await state(service, id)).chain).toMatchObject({ attempts: 1 });
-    const launch = (await service.records(".proxy")).find(
-      (record) => record.argv[record.argv.indexOf("--session") + 1] === id,
-    );
-    expect(launch?.pid).toBeGreaterThan(0);
-    await until(async () => {
-      try {
-        process.kill(launch.pid, 0);
-        return false;
-      } catch (error) {
-        if (!isRecord(error) || error.code !== "ESRCH") throw error;
-        return true;
-      }
-    }, 5_000);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await shared();
+  // A remote pool client's Claude reaches the pool host, which names the reset time instead of a countdown.
+  const reset = new Date(Date.now() + 90_000).toISOString();
+  await Bun.write(service.env.S1_RESULT_ERROR, `cc-proxy: all accounts are spent until ${reset}`);
+  const id = await service.create();
+  const row = await refuse(service, id);
+  // poolResumeAt adds the delay to recordedAt, a separate clock read from the one the delay
+  // subtracts, so both bounds allow for the time between them.
+  expect(row.nextDueAt).toBeGreaterThanOrEqual(Date.parse(reset) + 60_000 - 1_000);
+  expect(row.nextDueAt).toBeLessThanOrEqual(Date.parse(reset) + 90_000 + 1_000);
+  // A background result wakes the session early and meets the same reset: one recovery stays.
+  await service.client.session.synthetic({
+    sessionID: id,
+    description: "Subagent result",
+    text: "Background result",
+    metadata: { source: "subagent", state: "error", childID: "ses_fixtureremote" },
+  });
+  await service.client.experimental.session.wait({ sessionID: id });
+  expect(await rows(service, id)).toEqual([row]);
+  expect((await state(service, id)).chain).toMatchObject({ attempts: 1 });
+  const launch = (await service.records(".proxy")).find(
+    (record) => record.argv[record.argv.indexOf("--session") + 1] === id,
+  );
+  expect(launch?.pid).toBeGreaterThan(0);
+  await until(async () => {
+    try {
+      process.kill(launch.pid, 0);
+      return false;
+    } catch (error) {
+      if (!isRecord(error) || error.code !== "ESRCH") throw error;
+      return true;
+    }
+  }, 5_000);
 }, 60_000);
 
 test("waiting recovery prevents tree settlement until cancellation", async () => {
-  const service = await shared();
-  try {
-    await service.fail();
-    const id = await service.create();
-    const row = await refuse(service, id);
-    expect((await state(service, id)).running).toBe(true);
-    await service.client.experimental.automation.delete({ automationID: row.id });
-    expect((await state(service, id)).running).toBe(false);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await shared();
+  await service.fail();
+  const id = await service.create();
+  const row = await refuse(service, id);
+  expect((await state(service, id)).running).toBe(true);
+  await service.client.experimental.automation.delete({ automationID: row.id });
+  expect((await state(service, id)).running).toBe(false);
 }, 60_000);
 
 test("turning off native automations never prevents a new user prompt", async () => {
-  const service = await shared();
-  try {
-    await service.fail();
-    const id = await service.create();
-    await refuse(service, id);
-    await service.recover();
-    await service.automationsEnabled(false);
-    await until(async () =>
-      service.client.experimental.automation
-        .list({ sessionID: id })
-        .then(() => false)
-        .catch((error) => error._tag === "ForbiddenError"),
-    );
-    await service.client.session.prompt({
-      sessionID: id,
-      text: "Continue manually with automations disabled",
-    });
-    await service.client.experimental.session.wait({ sessionID: id });
-    expect((await service.client.session.get({ sessionID: id })).outcome).toBe("succeeded");
-    await service.automationsEnabled(true);
-    await until(async () => {
-      try {
-        const list = await service.client.experimental.automation.list({ sessionID: id });
-        return list.every((candidate) => candidate.status !== "active");
-      } catch {
-        return false;
-      }
-    });
-    expect(await service.records(".prompts")).toHaveLength(1);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await shared();
+  await service.fail();
+  const id = await service.create();
+  await refuse(service, id);
+  await service.recover();
+  await service.automationsEnabled(false);
+  await until(async () =>
+    service.client.experimental.automation
+      .list({ sessionID: id })
+      .then(() => false)
+      .catch((error) => error._tag === "ForbiddenError"),
+  );
+  await service.client.session.prompt({
+    sessionID: id,
+    text: "Continue manually with automations disabled",
+  });
+  await service.client.experimental.session.wait({ sessionID: id });
+  expect((await service.client.session.get({ sessionID: id })).outcome).toBe("succeeded");
+  await service.automationsEnabled(true);
+  await until(async () => {
+    try {
+      const list = await service.client.experimental.automation.list({ sessionID: id });
+      return list.every((candidate) => candidate.status !== "active");
+    } catch {
+      return false;
+    }
+  });
+  expect(await service.records(".prompts")).toHaveLength(1);
 }, 60_000);
 
 test("native background child reports failure/recovery and cleans up ownership", async () => {
@@ -304,7 +266,7 @@ test("native background child reports failure/recovery and cleans up ownership",
   };
   const reportConsumed = Promise.withResolvers<void>();
   let recoveredChildID: string | undefined;
-  const model = startFakeModel({
+  await using model = startFakeModel({
     turns,
     onRequest({ kind, body }) {
       if (kind !== "primary" || !recoveredChildID) return;
@@ -315,7 +277,7 @@ test("native background child reports failure/recovery and cleans up ownership",
       if (JSON.stringify(body).includes(marker)) reportConsumed.resolve();
     },
   });
-  const service = await fixture({
+  await using service = await fixture({
     config: {
       ...model.config,
       permissions: [{ action: "*", resource: "*", effect: "allow" }],
@@ -327,50 +289,43 @@ test("native background child reports failure/recovery and cleans up ownership",
       },
     },
   });
+  await service.fail();
+  const parent = await service.client.session.create({
+    location: { directory: service.root },
+    model: { providerID: "hoorse-test", id: "scripted" },
+  });
+  await service.client.session.prompt({
+    sessionID: parent.id,
+    text: "Delegate and wait for the child",
+  });
+  await service.client.experimental.session.wait({ sessionID: parent.id });
+  const child = (await service.client.session.list({ parentID: parent.id })).data[0];
+  await until(async () => (await rows(service, child.id)).length === 1);
+  await service.client.experimental.session.wait({ sessionID: child.id });
+  const row = (await rows(service, child.id))[0];
+  expect((await service.client.session.get({ sessionID: child.id })).time.archived).toBeUndefined();
+  expect((await state(service, child.id)).running).toBe(true);
+  recoveredChildID = child.id;
+  await service.recover();
+  await fireAfterRestart(service, row.id);
+  const signal = AbortSignal.timeout(15_000);
+  const deadline = Promise.withResolvers<never>();
+  const cancel = addAbortListener(signal, () => deadline.reject(signal.reason));
   try {
-    await service.fail();
-    const parent = await service.client.session.create({
-      location: { directory: service.root },
-      model: { providerID: "hoorse-test", id: "scripted" },
-    });
-    await service.client.session.prompt({
-      sessionID: parent.id,
-      text: "Delegate and wait for the child",
-    });
-    await service.client.experimental.session.wait({ sessionID: parent.id });
-    const child = (await service.client.session.list({ parentID: parent.id })).data[0];
-    await until(async () => (await rows(service, child.id)).length === 1);
-    await service.client.experimental.session.wait({ sessionID: child.id });
-    const row = (await rows(service, child.id))[0];
-    expect(
-      (await service.client.session.get({ sessionID: child.id })).time.archived,
-    ).toBeUndefined();
-    expect((await state(service, child.id)).running).toBe(true);
-    recoveredChildID = child.id;
-    await service.recover();
-    await fireAfterRestart(service, row.id);
-    const signal = AbortSignal.timeout(15_000);
-    const deadline = Promise.withResolvers<never>();
-    const cancel = addAbortListener(signal, () => deadline.reject(signal.reason));
-    try {
-      // Seeing this exact input in the model request proves which execution to join.
-      await Promise.race([reportConsumed.promise, deadline.promise]);
-    } finally {
-      cancel[Symbol.dispose]();
-    }
-    for (const sessionID of [parent.id, child.id])
-      await service.client.experimental.session.wait({ sessionID }, { signal });
-    // The recovery pointer is released after the report is published.
-    await until(async () => (await state(service, child.id)).value === null);
-    expect((await service.client.session.get({ sessionID: child.id })).outcome).toBe("succeeded");
-    expect(
-      (await childNotices(service, parent.id, child.id)).map((message) => message.metadata?.state),
-    ).toEqual(["error", "completed"]);
-    expect(await service.records(".prompts")).toHaveLength(1);
+    // Seeing this exact input in the model request proves which execution to join.
+    await Promise.race([reportConsumed.promise, deadline.promise]);
   } finally {
-    await service.cleanup();
-    await model.stop();
+    cancel[Symbol.dispose]();
   }
+  for (const sessionID of [parent.id, child.id])
+    await service.client.experimental.session.wait({ sessionID }, { signal });
+  // The recovery pointer is released after the report is published.
+  await until(async () => (await state(service, child.id)).value === null);
+  expect((await service.client.session.get({ sessionID: child.id })).outcome).toBe("succeeded");
+  expect(
+    (await childNotices(service, parent.id, child.id)).map((message) => message.metadata?.state),
+  ).toEqual(["error", "completed"]);
+  expect(await service.records(".prompts")).toHaveLength(1);
 }, 60_000);
 
 test("a child's usage-limit report waits for the reset and then wakes its Claude parent once", async () => {

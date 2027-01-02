@@ -97,7 +97,7 @@ test("ignores a session ID that is not a native session ID", async () => {
 test("a remote pool launch keeps its PID and token from the launcher through cc-proxy into Claude", async () => {
   // A remote pool client's path: the real cc-proxy CLI (the lockfile's) with remotePool execs Claude straight at
   // the pool host, so the PID the launcher records must be Claude's and carry the token.
-  const pool = Bun.serve({
+  using pool = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
@@ -108,66 +108,62 @@ test("a remote pool launch keeps its PID and token from the launcher through cc-
       return new Response(null, { status: 404 });
     },
   });
-  try {
-    const directory = await mkdtemp(join(tmpdir(), "oi-remote-launch-"));
-    directories.push(directory);
-    const root = join(directory, "pool-root");
-    await mkdir(join(root, "secrets"), { recursive: true });
-    await writeFile(join(root, "secrets/pool-key"), "fixture-pool-key", { mode: 0o600 });
-    const claude = join(directory, "claude-binary");
-    await writeFile(
-      claude,
-      "#!/usr/bin/env bun\nawait Bun.write(process.env.PROBE_OUT, JSON.stringify({ pid: process.pid, env: process.env }));\nawait Bun.sleep(30_000);\n",
-      { mode: 0o700 },
-    );
-    await Bun.write(
-      join(root, "config.json"),
-      JSON.stringify({ remotePool: { url: pool.url.origin }, claudePath: claude }),
-    );
-    const proxy = join(directory, "cc-proxy");
-    await writeFile(
-      proxy,
-      `#!/usr/bin/env bash\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(Bun.resolveSync("cc-proxy/cli", import.meta.dir))} "$@"\n`,
-      { mode: 0o700 },
-    );
-    await mkdir(join(directory, "wrapper"));
-    const options = join(directory, "wrapper", "cc-proxy-path");
-    await Bun.write(options, JSON.stringify({ path: proxy, root }));
-    const out = join(directory, "claude.json");
-    const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, "launcher.ts"), "--model=sonnet"],
-      {
-        env: {
-          PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-          HOME: join(directory, "home"),
-          TMPDIR: directory,
-          OPENCODE_IMPROVED_CC_PROXY_OPTIONS: options,
-          PROBE_OUT: out,
-        },
-        stdin: "pipe",
-        stdout: "ignore",
-        stderr: "pipe",
+  const directory = await mkdtemp(join(tmpdir(), "oi-remote-launch-"));
+  directories.push(directory);
+  const root = join(directory, "pool-root");
+  await mkdir(join(root, "secrets"), { recursive: true });
+  await writeFile(join(root, "secrets/pool-key"), "fixture-pool-key", { mode: 0o600 });
+  const claude = join(directory, "claude-binary");
+  await writeFile(
+    claude,
+    "#!/usr/bin/env bun\nawait Bun.write(process.env.PROBE_OUT, JSON.stringify({ pid: process.pid, env: process.env }));\nawait Bun.sleep(30_000);\n",
+    { mode: 0o700 },
+  );
+  await Bun.write(
+    join(root, "config.json"),
+    JSON.stringify({ remotePool: { url: pool.url.origin }, claudePath: claude }),
+  );
+  const proxy = join(directory, "cc-proxy");
+  await writeFile(
+    proxy,
+    `#!/usr/bin/env bash\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(Bun.resolveSync("cc-proxy/cli", import.meta.dir))} "$@"\n`,
+    { mode: 0o700 },
+  );
+  await mkdir(join(directory, "wrapper"));
+  const options = join(directory, "wrapper", "cc-proxy-path");
+  await Bun.write(options, JSON.stringify({ path: proxy, root }));
+  const out = join(directory, "claude.json");
+  const child = Bun.spawn(
+    [process.execPath, join(import.meta.dir, "launcher.ts"), "--model=sonnet"],
+    {
+      env: {
+        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+        HOME: join(directory, "home"),
+        TMPDIR: directory,
+        OPENCODE_IMPROVED_CC_PROXY_OPTIONS: options,
+        PROBE_OUT: out,
       },
-    );
-    children.push(child);
-    await child.stdin.write(
-      `init${marker({ sessionID: "ses_remote", utility: false, generation: 0 })}\n`,
-    );
-    await child.stdin.flush();
-    for (let i = 0; i < 200 && !(await Bun.file(out).exists()); i++) await Bun.sleep(50);
-    expect(await Bun.file(out).exists()).toBe(true);
-    const seen: { pid: number; env: Record<string, string> } = await Bun.file(out).json();
-    const [pid, token] = (await Bun.file(join(options, "..", "ses_remote.transport")).text()).split(
-      " ",
-    );
-    expect(seen.pid).toBe(child.pid);
-    expect(Number(pid)).toBe(child.pid);
-    expect(seen.env.OPENCODE_IMPROVED_CLAUDE_TRANSPORT).toBe(token);
-    expect(seen.env.ANTHROPIC_BASE_URL).toBe(pool.url.origin);
-    await closeTransport(options, "ses_remote");
-    expect(await child.exited).not.toBe(0);
-    expect(alive(child.pid)).toBe(false);
-  } finally {
-    await pool.stop(true);
-  }
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "pipe",
+    },
+  );
+  children.push(child);
+  await child.stdin.write(
+    `init${marker({ sessionID: "ses_remote", utility: false, generation: 0 })}\n`,
+  );
+  await child.stdin.flush();
+  for (let i = 0; i < 200 && !(await Bun.file(out).exists()); i++) await Bun.sleep(50);
+  expect(await Bun.file(out).exists()).toBe(true);
+  const seen: { pid: number; env: Record<string, string> } = await Bun.file(out).json();
+  const [pid, token] = (await Bun.file(join(options, "..", "ses_remote.transport")).text()).split(
+    " ",
+  );
+  expect(seen.pid).toBe(child.pid);
+  expect(Number(pid)).toBe(child.pid);
+  expect(seen.env.OPENCODE_IMPROVED_CLAUDE_TRANSPORT).toBe(token);
+  expect(seen.env.ANTHROPIC_BASE_URL).toBe(pool.url.origin);
+  await closeTransport(options, "ses_remote");
+  expect(await child.exited).not.toBe(0);
+  expect(alive(child.pid)).toBe(false);
 }, 30_000);

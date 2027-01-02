@@ -40,73 +40,57 @@ async function chat(service: Service) {
 }
 
 test("a cold start with an empty saved catalog lists cc-proxy's models with their context", async () => {
-  const service = await start();
-  try {
-    await expectCatalog(service);
-    // The Claude connection now exists, as on every installed host; only the saved list is gone.
-    await service.restart((database) => setSavedCatalog(database, undefined));
-    await expectCatalog(service);
-    expect(await launchesWithoutProxy(service)).toBe(0);
-    expect(await connections(service)).toHaveLength(1);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await start();
+  await expectCatalog(service);
+  // The Claude connection now exists, as on every installed host; only the saved list is gone.
+  await service.restart((database) => setSavedCatalog(database, undefined));
+  await expectCatalog(service);
+  expect(await launchesWithoutProxy(service)).toBe(0);
+  expect(await connections(service)).toHaveLength(1);
 }, 180_000);
 
 test("a warm start with a stale alias catalog lists cc-proxy's models with their context", async () => {
-  const service = await start();
-  try {
+  await using service = await start();
+  await expectCatalog(service);
+  for (let round = 0; round < 3; round++) {
+    await service.restart((database) => setSavedCatalog(database, aliases));
     await expectCatalog(service);
-    for (let round = 0; round < 3; round++) {
-      await service.restart((database) => setSavedCatalog(database, aliases));
-      await expectCatalog(service);
-    }
-    expect(await launchesWithoutProxy(service)).toBe(0);
-    // OpenCode's own startup probe finds the list. A connection switch would find it too, but OpenCode
-    // hides every Claude model until the probe behind a switch ends.
-    expect(await connections(service)).toHaveLength(1);
-  } finally {
-    await service.cleanup();
   }
+  expect(await launchesWithoutProxy(service)).toBe(0);
+  // OpenCode's own startup probe finds the list. A connection switch would find it too, but OpenCode
+  // hides every Claude model until the probe behind a switch ends.
+  expect(await connections(service)).toHaveLength(1);
 }, 180_000);
 
 test("a chat after a stale start keeps cc-proxy's models with their context", async () => {
-  const service = await start();
-  try {
-    await expectCatalog(service);
-    await service.restart((database) => setSavedCatalog(database, aliases));
-    // Whatever the start shows, a chat's own Claude report must not drop the learned windows.
-    await settled(service, models, 5_000);
-    await chat(service);
-    await expectCatalog(service);
-    await service.restart();
-    await expectCatalog(service);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await start();
+  await expectCatalog(service);
+  await service.restart((database) => setSavedCatalog(database, aliases));
+  // Whatever the start shows, a chat's own Claude report must not drop the learned windows.
+  await settled(service, models, 5_000);
+  await chat(service);
+  await expectCatalog(service);
+  await service.restart();
+  await expectCatalog(service);
 }, 180_000);
 
 test("a model cc-proxy adds later gets its context by the next start", async () => {
-  const service = await start();
-  try {
-    await expectCatalog(service);
-    const added = {
-      list: [
-        ...models.list,
-        { model: "claude-opus-6", label: "Claude Opus 6", behavesAs: "claude-opus-5-5" },
-      ],
-    };
-    await Bun.write(service.env.S1_MODELS, JSON.stringify(added));
-    // The chat's report lists the new model, without a window for it: OpenCode 2.6.0's fallback.
-    await chat(service);
-    expect((await catalog(service)).find((model) => model.id === "claude-opus-6")?.context).toBe(
-      1_000_000,
-    );
-    await service.restart();
-    await expectCatalog(service, added);
-  } finally {
-    await service.cleanup();
-  }
+  await using service = await start();
+  await expectCatalog(service);
+  const added = {
+    list: [
+      ...models.list,
+      { model: "claude-opus-6", label: "Claude Opus 6", behavesAs: "claude-opus-5-5" },
+    ],
+  };
+  await Bun.write(service.env.S1_MODELS, JSON.stringify(added));
+  // The chat's report lists the new model, without a window for it: OpenCode 2.6.0's fallback.
+  await chat(service);
+  expect((await catalog(service)).find((model) => model.id === "claude-opus-6")?.context).toBe(
+    1_000_000,
+  );
+  await service.restart();
+  await expectCatalog(service, added);
 }, 180_000);
 
 test("native per-model limits preserve discovered Claude and OpenAI output when explicitly supplied", async () => {
@@ -115,7 +99,7 @@ test("native per-model limits preserve discovered Claude and OpenAI output when 
       shape === "context-only" ? { context: 730_000 } : { context: 730_000, output: 0 };
     const openaiLimit =
       shape === "context-only" ? { context: 370_000 } : { context: 370_000, output: 128_000 };
-    const service = await startIsolated({
+    await using service = await startIsolated({
       models,
       config: {
         providers: {
@@ -129,46 +113,41 @@ test("native per-model limits preserve discovered Claude and OpenAI output when 
         },
       },
     });
-    try {
-      const query = `?location[directory]=${encodeURIComponent(service.root)}`;
-      let data: {
-        providerID: string;
-        id: string;
-        limit: { context: number; input?: number; output: number };
-      }[] = [];
-      await until(async () => {
-        data = (await service.call(`/api/model${query}`)).data;
-        return data.some(
-          (model) =>
-            model.providerID === "claude-agent" &&
-            model.id === "claude-sonnet-5-5" &&
-            model.limit.context === 1_000_000,
-        );
-      });
-      const claude = data.find(
-        (model) => model.providerID === "claude-agent" && model.id === "claude-opus-5-5",
-      )!;
-      const openai = data.find(
-        (model) => model.providerID === "openai" && model.id === "gpt-6.1-sol",
-      )!;
-      expect(claude.limit).toEqual({
-        context: shape === "baseline" ? 1_000_000 : 730_000,
-        output: 0,
-      });
-      expect(openai.limit).toEqual({
-        context: shape === "baseline" ? 1_050_000 : 370_000,
-        input: 922_000,
-        output: 128_000,
-      });
-      expect(
-        data.find(
-          (model) => model.providerID === "claude-agent" && model.id === "claude-sonnet-5-5",
-        )?.limit,
-      ).toEqual({ context: 1_000_000, output: 0 });
-      console.log(JSON.stringify({ shape, claude: claude.limit, openai: openai.limit }));
-    } finally {
-      await service.cleanup();
-    }
+    const query = `?location[directory]=${encodeURIComponent(service.root)}`;
+    let data: {
+      providerID: string;
+      id: string;
+      limit: { context: number; input?: number; output: number };
+    }[] = [];
+    await until(async () => {
+      data = (await service.call(`/api/model${query}`)).data;
+      return data.some(
+        (model) =>
+          model.providerID === "claude-agent" &&
+          model.id === "claude-sonnet-5-5" &&
+          model.limit.context === 1_000_000,
+      );
+    });
+    const claude = data.find(
+      (model) => model.providerID === "claude-agent" && model.id === "claude-opus-5-5",
+    )!;
+    const openai = data.find(
+      (model) => model.providerID === "openai" && model.id === "gpt-6.1-sol",
+    )!;
+    expect(claude.limit).toEqual({
+      context: shape === "baseline" ? 1_000_000 : 730_000,
+      output: 0,
+    });
+    expect(openai.limit).toEqual({
+      context: shape === "baseline" ? 1_050_000 : 370_000,
+      input: 922_000,
+      output: 128_000,
+    });
+    expect(
+      data.find((model) => model.providerID === "claude-agent" && model.id === "claude-sonnet-5-5")
+        ?.limit,
+    ).toEqual({ context: 1_000_000, output: 0 });
+    console.log(JSON.stringify({ shape, claude: claude.limit, openai: openai.limit }));
   }
 }, 180_000);
 

@@ -13,6 +13,7 @@ import { ConfigStore } from "cc-proxy/testing";
 import { assertIsolatedConfig } from "cc-proxy/control";
 import { Database } from "bun:sqlite";
 import { StateStore } from "cc-proxy/testing";
+import { closing } from "../../../test-utils/closing";
 
 const symbols = [
   "opencode-improved.service.v1",
@@ -343,12 +344,8 @@ console.log(JSON.stringify({ base: process.env.ANTHROPIC_BASE_URL, home: process
   expect(stderr).toBe("");
   expect(code).toBe(0);
   expect(JSON.parse(output)).toEqual({ base: `http://127.0.0.1:${app.port}`, home });
-  const pinned = new StateStore(join(root, "state.sqlite"));
-  try {
-    expect(pinned.getSession("non-owner")?.accountId).toBe("one");
-  } finally {
-    pinned.close();
-  }
+  await using pinned = closing(new StateStore(join(root, "state.sqlite")));
+  expect(pinned.getSession("non-owner")?.accountId).toBe("one");
 });
 
 test("SQLite schema contention retries activation and closes each failed database", async () => {
@@ -407,38 +404,34 @@ test("the proxy's upstream transport carries the image budget", async () => {
     ),
   ).toBe("started");
   const received: string[] = [];
-  const upstream = Bun.serve({
+  using upstream = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: async (request) => (received.push(await request.text()), new Response("{}")),
   });
-  try {
-    const image = {
-      type: "image",
-      source: { type: "base64", media_type: "image/png", data: "A".repeat(3 << 20) },
-    };
-    const messages: { role: string; content: Record<string, string | object>[] }[] = [
-      { role: "user", content: [{ type: "text", text: "Look" }] },
-    ];
-    for (const id of ["a", "b", "c", "d"])
-      messages.push(
-        {
-          role: "assistant",
-          content: [{ type: "tool_use", id, name: "shot", input: {} }],
-        },
-        {
-          role: "user",
-          content: [{ type: "tool_result", tool_use_id: id, content: [image] }],
-        },
-      );
-    await options!.fetch!(`http://127.0.0.1:${upstream.port}/v1/messages`, {
-      method: "POST",
-      body: new TextEncoder().encode(JSON.stringify({ messages })),
-    });
-    expect(received[0]).toContain("screenshot removed to keep the request small: shot;");
-  } finally {
-    await upstream.stop(true);
-  }
+  const image = {
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data: "A".repeat(3 << 20) },
+  };
+  const messages: { role: string; content: Record<string, string | object>[] }[] = [
+    { role: "user", content: [{ type: "text", text: "Look" }] },
+  ];
+  for (const id of ["a", "b", "c", "d"])
+    messages.push(
+      {
+        role: "assistant",
+        content: [{ type: "tool_use", id, name: "shot", input: {} }],
+      },
+      {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: id, content: [image] }],
+      },
+    );
+  await options!.fetch!(`http://127.0.0.1:${upstream.port}/v1/messages`, {
+    method: "POST",
+    body: new TextEncoder().encode(JSON.stringify({ messages })),
+  });
+  expect(received[0]).toContain("screenshot removed to keep the request small: shot;");
 });
 
 test("activation is explicit and refuses invalid or foreign roots before I/O", async () => {
@@ -491,7 +484,7 @@ test("shutdown joins late startup, closes its listeners, and never reopens admis
   );
   await entered.promise;
   let stopped = false;
-  const stopping = shutdownPluginService().then(() => {
+  const shutdown = shutdownPluginService().then(() => {
     stopped = true;
     return;
   });
@@ -499,7 +492,7 @@ test("shutdown joins late startup, closes its listeners, and never reopens admis
   expect(stopped).toBe(false);
   release.resolve();
   expect(await starting).toBe("failed");
-  await stopping;
+  await shutdown;
   expect(await free(app!.port)).toBe(app!.port);
 });
 
@@ -573,7 +566,7 @@ test("transient bind failure retries without another Location and coalesces its 
 
 test("a real loopback conflict retries without touching state and shutdown cancels backoff", async () => {
   const problems = captureProblems();
-  const blocker = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  using blocker = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const port = blocker.port!;
   writeFileSync(
     join(root, "config.json"),
@@ -583,26 +576,20 @@ test("a real loopback conflict retries without touching state and shutdown cance
     }),
   );
   const context = memoryContext();
-  try {
-    expect(await startProxyLifecycle({ ccProxyRoot: root }, { retryMs: 10, context })).toBe(
-      "failed",
-    );
-    const message = `cc-proxy: 127.0.0.1:${port} in use (old cc-proxy job or another OpenCode server); retrying`;
-    expect(warnings).toHaveBeenCalledWith(message);
-    expect(problems().map(({ code, message: text }) => ({ code, message: text }))).toEqual([
-      { code: "cc-proxy.bind", message },
-    ]);
-    expect(existsSync(join(root, "state.sqlite"))).toBe(false);
-    expect(existsSync(join(root, "secrets"))).toBe(false);
-    await shutdownPluginService();
-    await blocker.stop(true);
-    await Bun.sleep(50);
-    expect(await free(port)).toBe(port);
-    expect(existsSync(join(root, "state.sqlite"))).toBe(false);
-    expect(warnings.mock.calls.filter(([line]) => String(line).includes("in use"))).toHaveLength(1);
-  } finally {
-    await blocker.stop(true);
-  }
+  expect(await startProxyLifecycle({ ccProxyRoot: root }, { retryMs: 10, context })).toBe("failed");
+  const message = `cc-proxy: 127.0.0.1:${port} in use (old cc-proxy job or another OpenCode server); retrying`;
+  expect(warnings).toHaveBeenCalledWith(message);
+  expect(problems().map(({ code, message: text }) => ({ code, message: text }))).toEqual([
+    { code: "cc-proxy.bind", message },
+  ]);
+  expect(existsSync(join(root, "state.sqlite"))).toBe(false);
+  expect(existsSync(join(root, "secrets"))).toBe(false);
+  await shutdownPluginService();
+  await blocker.stop(true);
+  await Bun.sleep(50);
+  expect(await free(port)).toBe(port);
+  expect(existsSync(join(root, "state.sqlite"))).toBe(false);
+  expect(warnings.mock.calls.filter(([line]) => String(line).includes("in use"))).toHaveLength(1);
 });
 
 test("unclassified argv warns and records once across Locations and source reload", async () => {

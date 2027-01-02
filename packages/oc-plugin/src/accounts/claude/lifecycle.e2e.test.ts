@@ -93,35 +93,31 @@ test.each([
 );
 
 test("a real server records an invalid override through native plugin problem storage", async () => {
-  const service = await startOpenCode({
+  await using service = await startOpenCode({
     plugins: [{ package: join(import.meta.dir, "fixtures/proxy-oneshot") }],
     plain: { env: { OPENCODE_IMPROVED_CC_PROXY_OWNER: "invalid-private-value" } },
   });
-  try {
-    await awaitLocationPlugins({
-      base: new URL(`${service.url}/`),
-      headers: { authorization: `Basic ${btoa(`opencode:${service.password}`)}` },
-      directory: service.directory,
-      pluginID: "oneshot-proxy",
-    });
-    const loaded: RoleObservation = JSON.parse(
-      await Bun.file(join(service.root, "plugin-loaded.json")).text(),
-    );
-    expect(loaded.status).toBe("started");
-    expect(loaded.starts).toBe(1);
-    expect(loaded.overridePresentAtImport).toBe(false);
-    expect(loaded.overridePresentAfter).toBe(false);
-    expect(loaded.activationWarnings).toBe(1);
-    expect(loaded.problems).toHaveLength(1);
-    expect(loaded.problems[0]).toMatchObject({
-      code: "cc-proxy.owner_override",
-      message:
-        "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1, 0 or external; using automatic role detection",
-    });
-    expect(JSON.stringify(loaded.problems)).not.toContain("invalid-private-value");
-  } finally {
-    await service.stop();
-  }
+  await awaitLocationPlugins({
+    base: new URL(`${service.url}/`),
+    headers: { authorization: `Basic ${btoa(`opencode:${service.password}`)}` },
+    directory: service.directory,
+    pluginID: "oneshot-proxy",
+  });
+  const loaded: RoleObservation = JSON.parse(
+    await Bun.file(join(service.root, "plugin-loaded.json")).text(),
+  );
+  expect(loaded.status).toBe("started");
+  expect(loaded.starts).toBe(1);
+  expect(loaded.overridePresentAtImport).toBe(false);
+  expect(loaded.overridePresentAfter).toBe(false);
+  expect(loaded.activationWarnings).toBe(1);
+  expect(loaded.problems).toHaveLength(1);
+  expect(loaded.problems[0]).toMatchObject({
+    code: "cc-proxy.owner_override",
+    message:
+      "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1, 0 or external; using automatic role detection",
+  });
+  expect(JSON.stringify(loaded.problems)).not.toContain("invalid-private-value");
 }, 30_000);
 
 test.each(["models", "run"])(
@@ -200,7 +196,7 @@ test.each(["models", "run"])(
 );
 
 test("native Location eviction retains one proxy, and plugin-service shutdown releases both ports", async () => {
-  const service = await startOpenCode({
+  await using service = await startOpenCode({
     plugins: [{ package: join(import.meta.dir, "fixtures/proxy-lifecycle") }],
     plain: { env: { OPENCODE_IMPROVED_CC_PROXY_OWNER: "1" } },
   });
@@ -213,38 +209,34 @@ test("native Location eviction retains one proxy, and plugin-service shutdown re
         location: { directory: service.directory },
       })
     ).output;
-  try {
-    const first = await call("state");
-    if (!isRecord(first) || typeof first.port !== "number") throw new Error("Missing proxy port");
-    expect(first.starts).toBe(1);
-    expect(first.overridePresentAtImport).toBe(false);
-    expect(first.pid).toBe(service.pid);
-    expect(first.port).not.toBe(7474);
-    expect((await fetch(`http://127.0.0.1:${first.port}/cc/v1/health`)).status).toBe(401);
-    const inherited = join(service.root, "owner-inheritance.txt");
-    await service.client.pty.create({
-      command: "/bin/sh",
-      args: [
-        "-c",
-        `printf '%s\\n%s' "\${PATH:+control}" "\${OPENCODE_IMPROVED_CC_PROXY_OWNER-absent}" > ${JSON.stringify(inherited)}`,
-      ],
-      cwd: service.directory,
-      location: { directory: service.directory },
-    });
-    await waitFor(async () => expect(await Bun.file(inherited).text()).toBe("control\nabsent"), {
-      timeout: 5000,
-    });
-    await service.client.location.reload();
-    expect(await call("state")).toEqual({ ...first, locations: 1 });
-    expect((await fetch(`http://127.0.0.1:${first.port}/cc/v1/health`)).status).toBe(401);
-    expect(await call("shutdown")).toMatchObject({ starts: 1, locations: 1, late: "failed" });
-    const replacement = Bun.serve({
-      hostname: "127.0.0.1",
-      port: first.port,
-      fetch: () => new Response(),
-    });
-    await replacement.stop(true);
-  } finally {
-    await service.stop();
-  }
+  const first = await call("state");
+  if (!isRecord(first) || typeof first.port !== "number") throw new Error("Missing proxy port");
+  expect(first.starts).toBe(1);
+  expect(first.overridePresentAtImport).toBe(false);
+  expect(first.pid).toBe(service.pid);
+  expect(first.port).not.toBe(7474);
+  expect((await fetch(`http://127.0.0.1:${first.port}/cc/v1/health`)).status).toBe(401);
+  const inherited = join(service.root, "owner-inheritance.txt");
+  await service.client.pty.create({
+    command: "/bin/sh",
+    args: [
+      "-c",
+      `printf '%s\\n%s' "\${PATH:+control}" "\${OPENCODE_IMPROVED_CC_PROXY_OWNER-absent}" > ${JSON.stringify(inherited)}`,
+    ],
+    cwd: service.directory,
+    location: { directory: service.directory },
+  });
+  await waitFor(async () => expect(await Bun.file(inherited).text()).toBe("control\nabsent"), {
+    timeout: 5000,
+  });
+  await service.client.location.reload();
+  expect(await call("state")).toEqual({ ...first, locations: 1 });
+  expect((await fetch(`http://127.0.0.1:${first.port}/cc/v1/health`)).status).toBe(401);
+  expect(await call("shutdown")).toMatchObject({ starts: 1, locations: 1, late: "failed" });
+  const replacement = Bun.serve({
+    hostname: "127.0.0.1",
+    port: first.port,
+    fetch: () => new Response(),
+  });
+  await replacement.stop(true);
 }, 30_000);

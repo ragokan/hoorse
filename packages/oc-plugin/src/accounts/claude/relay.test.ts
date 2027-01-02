@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { fakePool } from "cc-proxy/testing";
 import { shutdownPluginService } from "../../runtime/service";
 import { ensureRelay, stopRelay } from "./relay";
+import { closing } from "../../../test-utils/closing";
 
 const MB = 1024 * 1024;
 const encoder = new TextEncoder();
@@ -102,7 +103,7 @@ function poolHost() {
       next.resolve();
       next = Promise.withResolvers<void>();
     },
-    stop: () => server.stop(true),
+    [Symbol.asyncDispose]: () => server.stop(true),
   };
 }
 
@@ -138,136 +139,116 @@ async function snapshot(response: Response) {
 afterEach(stopRelay);
 
 test("the relay passes requests and the pool host's answers through unchanged", async () => {
-  const pool = poolHost();
-  try {
-    const relay = ensureRelay(pool.url)!;
-    expect(relay).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    for (const scenario of Object.keys(answers)) {
-      const direct = await snapshot(
-        await fetch(pool.url + "/v1/messages?beta=true", claude(scenario)),
-      );
-      const relayed = await snapshot(
-        await fetch(relay + "/v1/messages?beta=true", claude(scenario)),
-      );
-      expect({ scenario, ...relayed }).toEqual({ scenario, ...direct });
-      const [sent, forwarded] = pool.received.slice(-2).map((entry) => {
-        const { host: _host, ...headers } = entry.headers;
-        return { path: entry.path, body: entry.body, headers };
-      });
-      expect(forwarded).toEqual(sent);
-    }
-    const status = await fetch(relay + "/cc/v1/status", {
-      headers: { "x-cc-remote-key": "pool-key" },
+  await using pool = poolHost();
+  const relay = ensureRelay(pool.url)!;
+  expect(relay).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+  for (const scenario of Object.keys(answers)) {
+    const direct = await snapshot(
+      await fetch(pool.url + "/v1/messages?beta=true", claude(scenario)),
+    );
+    const relayed = await snapshot(await fetch(relay + "/v1/messages?beta=true", claude(scenario)));
+    expect({ scenario, ...relayed }).toEqual({ scenario, ...direct });
+    const [sent, forwarded] = pool.received.slice(-2).map((entry) => {
+      const { host: _host, ...headers } = entry.headers;
+      return { path: entry.path, body: entry.body, headers };
     });
-    expect(status.status).toBe(200);
-    expect(pool.received.at(-1)!.path).toBe("/cc/v1/status");
-  } finally {
-    await pool.stop();
+    expect(forwarded).toEqual(sent);
   }
+  const status = await fetch(relay + "/cc/v1/status", {
+    headers: { "x-cc-remote-key": "pool-key" },
+  });
+  expect(status.status).toBe(200);
+  expect(pool.received.at(-1)!.path).toBe("/cc/v1/status");
 });
 
 test("a streamed answer reaches Claude as the pool host sends it", async () => {
-  const pool = poolHost();
-  try {
-    const relay = ensureRelay(pool.url)!;
-    const response = await fetch(relay + "/v1/messages", claude("stream"));
-    expect(response.headers.get("content-type")).toBe("text/event-stream");
-    const reader = response.body!.getReader();
-    // The first event arrives while the pool host still holds the rest.
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain("message_start");
-    pool.release();
-    let rest = "";
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-      rest += new TextDecoder().decode(chunk.value);
-    expect(rest).toContain("message_stop");
-  } finally {
-    await pool.stop();
-  }
+  await using pool = poolHost();
+  const relay = ensureRelay(pool.url)!;
+  const response = await fetch(relay + "/v1/messages", claude("stream"));
+  expect(response.headers.get("content-type")).toBe("text/event-stream");
+  const reader = response.body!.getReader();
+  // The first event arrives while the pool host still holds the rest.
+  expect(new TextDecoder().decode((await reader.read()).value)).toContain("message_start");
+  pool.release();
+  let rest = "";
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
+    rest += new TextDecoder().decode(chunk.value);
+  expect(rest).toContain("message_stop");
 });
 
 test("a request over the image budget leaves the host with its oldest images as notes", async () => {
-  const pool = poolHost();
-  try {
-    const relay = ensureRelay(pool.url)!;
-    const image = {
-      type: "image",
-      source: { type: "base64", media_type: "image/png", data: "A".repeat(3 * MB) },
-    };
-    const messages: unknown[] = [{ role: "user", content: [{ type: "text", text: "Look" }] }];
-    for (const id of ["a", "b", "c", "d"])
-      messages.push(
-        {
-          role: "assistant",
-          content: [{ type: "tool_use", id, name: "mcp__opencode__shot", input: {} }],
-        },
-        { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [image] }] },
-      );
-    const response = await fetch(
-      relay + "/v1/messages?beta=true",
-      claude("ok", { model: "claude", messages }),
+  await using pool = poolHost();
+  const relay = ensureRelay(pool.url)!;
+  const image = {
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data: "A".repeat(3 * MB) },
+  };
+  const messages: unknown[] = [{ role: "user", content: [{ type: "text", text: "Look" }] }];
+  for (const id of ["a", "b", "c", "d"])
+    messages.push(
+      {
+        role: "assistant",
+        content: [{ type: "tool_use", id, name: "mcp__opencode__shot", input: {} }],
+      },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [image] }] },
     );
-    expect(response.status).toBe(200);
-    const sent = pool.received.at(-1)!;
-    expect(sent.body.match(/screenshot removed to keep the request small: shot;/g)).toHaveLength(2);
-    expect(sent.body.length).toBeLessThan(8 * MB);
-    expect(sent.headers["x-cc-remote-key"]).toBe("pool-key");
-  } finally {
-    await pool.stop();
-  }
+  const response = await fetch(
+    relay + "/v1/messages?beta=true",
+    claude("ok", { model: "claude", messages }),
+  );
+  expect(response.status).toBe(200);
+  const sent = pool.received.at(-1)!;
+  expect(sent.body.match(/screenshot removed to keep the request small: shot;/g)).toHaveLength(2);
+  expect(sent.body.length).toBeLessThan(8 * MB);
+  expect(sent.headers["x-cc-remote-key"]).toBe("pool-key");
 });
 
 test("the pool host this plugin runs in process takes an upload past 16 MiB", async () => {
   // The relay holds a request to about 8 MiB of images, but a client without it, or an old one,
   // uploads its whole history to the pool host, whose startApp runs from the pinned cc-proxy.
   const pool = fakePool({ accounts: 1 });
-  try {
-    const listener = await pool.client({ maxConcurrent: 1, requestsPerMinute: 1200 });
-    const body = JSON.stringify({
-      ...JSON.parse(pool.body()),
-      messages: [{ role: "user", content: [{ type: "text", text: "x".repeat(24 * MB) }] }],
-    });
-    const response = await fetch(listener.url + "/v1/messages?beta=true", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: "Bearer cc-proxy-remote-pool",
-        "x-cc-remote-key": listener.key,
-        "x-cc-session-id": "ses_remote",
-      },
-      body,
-    });
-    expect(response.status).toBe(200);
-    await response.arrayBuffer();
-  } finally {
-    await pool.cleanup();
-  }
+  await using _pool = closing({ close: () => pool.cleanup() });
+  const listener = await pool.client({ maxConcurrent: 1, requestsPerMinute: 1200 });
+  const body = JSON.stringify({
+    ...JSON.parse(pool.body()),
+    messages: [{ role: "user", content: [{ type: "text", text: "x".repeat(24 * MB) }] }],
+  });
+  const response = await fetch(listener.url + "/v1/messages?beta=true", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer cc-proxy-remote-pool",
+      "x-cc-remote-key": listener.key,
+      "x-cc-session-id": "ses_remote",
+    },
+    body,
+  });
+  expect(response.status).toBe(200);
+  await response.arrayBuffer();
 }, 30_000);
 
 test("through the relay, cc-proxy's real client listener admits only the pool key", async () => {
   const pool = fakePool({ accounts: 1 });
-  try {
-    const listener = await pool.client({ maxConcurrent: 4, requestsPerMinute: 1200 });
-    const relay = ensureRelay(listener.url)!;
-    const send = (base: string, key: string) =>
-      fetch(base + "/v1/messages?beta=true", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: "Bearer cc-proxy-remote-pool",
-          "x-cc-remote-key": key,
-          "x-cc-session-id": "ses_remote",
-        },
-        body: pool.body(),
-      });
-    for (const key of [listener.key, "wrong"]) {
-      const direct = await snapshot(await send(listener.url, key));
-      const relayed = await snapshot(await send(relay, key));
-      expect(relayed.status).toBe(key === "wrong" ? 401 : 200);
-      expect(relayed.status).toBe(direct.status);
-      if (key === "wrong") expect(relayed.body).toBe(direct.body);
-    }
-  } finally {
-    await pool.cleanup();
+  await using _pool = closing({ close: () => pool.cleanup() });
+  const listener = await pool.client({ maxConcurrent: 4, requestsPerMinute: 1200 });
+  const relay = ensureRelay(listener.url)!;
+  const send = (base: string, key: string) =>
+    fetch(base + "/v1/messages?beta=true", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer cc-proxy-remote-pool",
+        "x-cc-remote-key": key,
+        "x-cc-session-id": "ses_remote",
+      },
+      body: pool.body(),
+    });
+  for (const key of [listener.key, "wrong"]) {
+    const direct = await snapshot(await send(listener.url, key));
+    const relayed = await snapshot(await send(relay, key));
+    expect(relayed.status).toBe(key === "wrong" ? 401 : 200);
+    expect(relayed.status).toBe(direct.status);
+    if (key === "wrong") expect(relayed.body).toBe(direct.body);
   }
 });
 
@@ -285,13 +266,9 @@ test("a relay that cannot start leaves launches on the pool host and warns once"
     expect.objectContaining({ code: "cc-proxy.relay_unavailable", reason: "listen EADDRINUSE" }),
   ]);
   // A later start that works serves the process from then on.
-  const pool = poolHost();
-  try {
-    const relay = ensureRelay(pool.url);
-    expect(ensureRelay(pool.url)).toBe(relay);
-  } finally {
-    await pool.stop();
-  }
+  await using pool = poolHost();
+  const relay = ensureRelay(pool.url);
+  expect(ensureRelay(pool.url)).toBe(relay);
 });
 
 test("a relay drops a connection that has been silent for minutes, not never", async () => {
@@ -309,29 +286,25 @@ test("a relay drops a connection that has been silent for minutes, not never", a
 });
 
 test("a relay that stops mid-answer cuts the stream and refuses the next request", async () => {
-  const pool = poolHost();
-  try {
-    const relay = ensureRelay(pool.url)!;
-    const response = await fetch(relay + "/v1/messages", claude("stream"));
-    const reader = response.body!.getReader();
-    await reader.read();
-    await stopRelay();
-    pool.release();
-    const cut = await (async () => {
-      try {
-        for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read());
-        return "ended";
-      } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        return error.name;
-      }
-    })();
-    expect(cut).not.toBe("ended");
-    const next = await fetch(relay + "/v1/messages", claude("ok")).catch((error: Error) => error);
-    expect(next).toBeInstanceOf(Error);
-  } finally {
-    await pool.stop();
-  }
+  await using pool = poolHost();
+  const relay = ensureRelay(pool.url)!;
+  const response = await fetch(relay + "/v1/messages", claude("stream"));
+  const reader = response.body!.getReader();
+  await reader.read();
+  await stopRelay();
+  pool.release();
+  const cut = await (async () => {
+    try {
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read());
+      return "ended";
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      return error.name;
+    }
+  })();
+  expect(cut).not.toBe("ended");
+  const next = await fetch(relay + "/v1/messages", claude("ok")).catch((error: Error) => error);
+  expect(next).toBeInstanceOf(Error);
 });
 
 // Shuts the process's plugin service down for good, so it runs last.
