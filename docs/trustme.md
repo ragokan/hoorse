@@ -151,8 +151,8 @@ on change; none of Trustme's replies carries a key, and a provider's Test is a f
 `provider.list` replies do carry it: never print one. The app and members read opencode-improved's `catalog.*` instead,
 which leaves the settings out. Each person connects their own Google account
 for the plugin's Gmail and Calendar tools: the daemon starts the OAuth flow with the host's client
-(`<root>/google/client.json`, also used by `trustme/instance/google.ts`) and takes Google's answer at the client's
-redirect address on the tunnel host, from the same person's browser.
+(`<root>/google/client.json`) and takes Google's answer at the client's redirect address on the tunnel host, from the
+same person's browser.
 
 ### What an agent may use
 

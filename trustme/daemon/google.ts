@@ -1,8 +1,8 @@
 // Settings → Providers & Google (`trustme.google.{list,connect,disconnect}`): each person's own Google account, which the
 // Trustme plugin's Gmail and Calendar tools use in that person's turns. The connect flow is trustme/instance/google.ts's
-// (the same OAuth client in <root>/google/client.json, the same token file <root>/google/tokens/<person>.json, 0600);
-// here the daemon takes Google's answer itself: `connect` returns the consent address, and the browser comes back to the
-// client's redirect address on the tunnel host, where the person's Access identity must be the one who started it.
+// (which says where the OAuth client and the token files are); the daemon takes Google's answer itself: `connect`
+// returns the consent address, and the browser comes back to the client's redirect address on the tunnel host, where the
+// person's Access identity must be the one who started it.
 // No token reaches a reply or a log line.
 import { join } from "node:path";
 import type {
@@ -142,7 +142,7 @@ export class GoogleConnections {
       );
     this.pending.delete(states[0]);
     try {
-      const record = await finishConnect(this.googleDir, person.id, entry.begun, url.href, {
+      const record = await finishConnect(this.googleDir, person.id, entry.begun, url, {
         fetchImpl: this.fetch,
         now: this.now(),
       });

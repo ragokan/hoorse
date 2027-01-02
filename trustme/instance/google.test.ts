@@ -2,14 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pkceChallenge } from "../opencode-plugin/src/google/oauth";
-import {
-  beginConnect,
-  disconnectGoogle,
-  finishConnect,
-  parsePastedCode,
-  statusFor,
-} from "./google";
+import { pkceChallenge, readTokenRecord } from "../opencode-plugin/src/google/oauth";
+import { beginConnect, disconnectGoogle, finishConnect, redirectCode } from "./google";
 import {
   GoogleAuthError,
   parseClientConfig,
@@ -123,24 +117,20 @@ test("the consent URL asks for offline access with PKCE and the Gmail and Calend
   expect(requested).toContain("https://www.googleapis.com/auth/calendar.events");
 });
 
-test("parsePastedCode checks state, surfaces consent errors, and accepts a bare code", () => {
+test("redirectCode checks state and surfaces consent errors", () => {
   const state = "fixture-state";
-  expect(parsePastedCode("http://127.0.0.1:47811/cb?state=fixture-state&code=abc", state)).toBe(
-    "abc",
-  );
-  expect(parsePastedCode("abc-def_123", state)).toBe("abc-def_123");
-  expect(() => parsePastedCode("http://127.0.0.1:47811/cb?state=other&code=abc", state)).toThrow(
-    GoogleAuthError,
-  );
+  const code = (query: string) =>
+    redirectCode(new URL("http://127.0.0.1:47811/cb?" + query), state);
+  expect(code("state=fixture-state&code=abc")).toBe("abc");
+  expect(() => code("state=other&code=abc")).toThrow(GoogleAuthError);
   try {
-    parsePastedCode("http://127.0.0.1:47811/cb?state=fixture-state&error=access_denied", state);
+    code("state=fixture-state&error=access_denied");
     throw new Error("expected refusal");
   } catch (error) {
     expect(error).toBeInstanceOf(GoogleAuthError);
     expect(error).toMatchObject({ reason: "consent" });
   }
-  expect(() => parsePastedCode("   ", state)).toThrow(GoogleAuthError);
-  expect(() => parsePastedCode("not a code!", state)).toThrow(GoogleAuthError);
+  expect(() => code("state=fixture-state")).toThrow(GoogleAuthError);
 });
 
 test("finishing connect exchanges the code with PKCE and writes the person's token file at 0600", async () => {
@@ -148,8 +138,9 @@ test("finishing connect exchanges the code with PKCE and writes the person's tok
   tokenRequests = [];
   const config = await clientConfig();
   const begun = beginConnect(config);
-  const redirect =
-    "http://127.0.0.1:47811/google/callback?state=" + begun.state + "&code=fixture-code";
+  const redirect = new URL(
+    "http://127.0.0.1:47811/google/callback?state=" + begun.state + "&code=fixture-code",
+  );
   const record = await finishConnect(googleDir, "alex", begun, redirect, { now: 1000 });
   expect(record).toEqual({
     email: "alex@example.test",
@@ -176,20 +167,19 @@ test("a grant without a refresh token is refused as consent", async () => {
   serverVariant = "no-refresh";
   const config = await clientConfig();
   const begun = beginConnect(config);
-  await expect(finishConnect(googleDir, "sam", begun, "bare-code", {})).rejects.toMatchObject({
+  const redirect = new URL("http://127.0.0.1:47811/google/callback?code=c&state=" + begun.state);
+  await expect(finishConnect(googleDir, "sam", begun, redirect)).rejects.toMatchObject({
     reason: "consent",
   });
   serverVariant = "ok";
 });
 
-test("status lists connections without secrets, and disconnect revokes then removes the token", async () => {
-  expect((await statusFor(googleDir, "alex"))[0]?.record?.email).toBe("alex@example.test");
-  const all = await statusFor(googleDir);
-  expect(all.map((row) => row.personId)).toContain("alex");
+test("disconnect revokes then removes the token", async () => {
+  expect((await readTokenRecord(googleDir, "alex"))?.email).toBe("alex@example.test");
   revoked = [];
   expect(await disconnectGoogle(googleDir, "alex")).toBe("revoked");
   expect(revoked).toEqual(["fixture-refresh"]);
   expect(await disconnectGoogle(googleDir, "alex")).toBe("not_connected");
-  expect((await statusFor(googleDir, "alex"))[0]?.record).toBeUndefined();
+  expect(await readTokenRecord(googleDir, "alex")).toBeUndefined();
   await expect(disconnectGoogle(googleDir, "../alex")).rejects.toMatchObject({ reason: "config" });
 });
