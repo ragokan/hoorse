@@ -1,14 +1,12 @@
 # MCP servers
 
-Define servers in OpenCode's `mcp.servers` config. Settings edits global definitions through
-the plugin's [config writer](opencode.md#config-and-plugin); inherited definitions are read-only.
-It shows secret names with keep/replace edits and omits saved credentials, query parameters
-and fragments from URLs. Leaving a saved URL unchanged preserves the whole endpoint. Editing
-it replaces the endpoint; use the native config file to retain private URL parts while editing.
+Define servers in OpenCode's `mcp.servers` config. Settings changes a global definition's default
+or removes it through the plugin's [config writer](opencode.md#config-and-plugin); inherited
+definitions are read-only. A server's view holds its type, command or URL (without credentials,
+query and fragment) and default, so no saved secret leaves the host.
 
-Display names are plugin metadata. Renaming one keeps the server key and native endpoint
-unchanged. The Settings revision covers both the native file and saved display names;
-reload after a conflict before applying the draft again.
+Display names are plugin metadata that an earlier editor saved. They still show, nothing writes a
+new one, and removing a server forgets its name.
 
 ## Project settings
 

@@ -10,8 +10,8 @@ function chunk(type: string, data: Uint8Array) {
   return out;
 }
 
-/** An 8-bit RGBA PNG, one filter byte per row (Sub on odd rows, to exercise unfiltering). */
-export function encodePng(
+/** An 8-bit RGBA PNG, one filter byte per row (Sub on odd rows). */
+function encodePng(
   width: number,
   height: number,
   pixel: (x: number, y: number) => readonly [number, number, number, number],
@@ -34,7 +34,7 @@ export function encodePng(
 }
 
 /** An 8-bit RGBA PNG whose header says width x height and whose scanlines are `raw`, as given. */
-export function pngFromRaw(width: number, height: number, raw: Uint8Array) {
+function pngFromRaw(width: number, height: number, raw: Uint8Array) {
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
   view.setUint32(0, width);
@@ -50,24 +50,14 @@ export function pngFromRaw(width: number, height: number, raw: Uint8Array) {
   return Buffer.concat(parts);
 }
 
-/** An opaque single-colour PNG of any size, written without visiting its pixels. */
-export function flatPng(width: number, height: number, padding = 0) {
-  const stride = width * 4;
-  const raw = new Uint8Array((stride + 1) * height + padding);
-  const row = new Uint8Array(stride + 1);
-  for (let x = 0; x < width; x++) row.set([200, 200, 200, 255], 1 + x * 4);
-  for (let y = 0; y < height; y++) raw.set(row, y * (stride + 1));
-  return pngFromRaw(width, height, raw);
-}
-
 /** A screenshot-like opaque image: light background, dark "text" runs, a coloured bar. */
-export function screenshotPng(width: number, height: number, seed = 1, alpha = 255) {
+export function screenshotPng(width: number, height: number, seed = 1) {
   return encodePng(width, height, (x, y) => {
-    if (y < 24) return [40, 90 + (seed % 50), 200, alpha];
+    if (y < 24) return [40, 90 + (seed % 50), 200, 255];
     const line = Math.floor(y / 18);
     const glyph = ((x >> 3) * 31 + line * 17 + seed * 13) % 7;
     const ink = y % 18 > 3 && y % 18 < 14 && glyph < 4 && (x >> 2) % 3 !== 0;
-    return ink ? [30, 30, 30, alpha] : [248, 248, 246, alpha];
+    return ink ? [30, 30, 30, 255] : [248, 248, 246, 255];
   });
 }
 

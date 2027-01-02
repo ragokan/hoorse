@@ -9,7 +9,6 @@ import {
   MachineRemoteSnapshotRequest,
   MachineRemoteSnapshotResponse,
 } from "./machine.js";
-import { OpenDesignUsageRequest, OpenDesignUsageResponse } from "./opendesign.js";
 import { GitInboundSchemas, GitOutboundSchemas } from "./git.js";
 import { ProblemEntrySchema } from "./problem-log.js";
 import { OpenCodeInboundSchemas, OpenCodeOutboundSchemas } from "./opencode/index.js";
@@ -290,7 +289,6 @@ export const SessionInboundMessageSchema = type.or(
   MachineIconRequest,
   MachineListRequest,
   MachineRemoteSnapshotRequest,
-  OpenDesignUsageRequest,
   ...GitInboundSchemas,
   DaemonConfigReloadRequestSchema,
   DaemonLogsListRequestSchema,
@@ -552,7 +550,6 @@ export const SessionOutboundMessageSchema = type.or(
   MachineIconResponse,
   MachineListResponse,
   MachineRemoteSnapshotResponse,
-  OpenDesignUsageResponse,
   ...GitOutboundSchemas,
   DaemonConfigReloadResponseSchema,
   DaemonLogsListResponseSchema,

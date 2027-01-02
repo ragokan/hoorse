@@ -2,7 +2,14 @@
 // reading. Pure mapping is separate from the gh call so
 // recorded-fixture tests can check every state combination without a process.
 import { isRecord } from "../shared/record";
-import { runGh, type GhFailure, type GhOk } from "./gh";
+import {
+  errorText,
+  graphqlByGh,
+  type GhFailure,
+  type GhOk,
+  type GraphError,
+  type GraphResult,
+} from "./gh";
 import { workCache, type Cached } from "./cache";
 import {
   WORK_LIMITS,
@@ -118,16 +125,20 @@ export function quote(value: string): string {
   return JSON.stringify(value);
 }
 
-/** The `gh api graphql` query text for one repository. Numbers must be positive integers. */
-export function buildWorkQuery(target: QueryTarget, opts: { projects?: boolean } = {}): string {
+/** One repository's query: `nameWithOwner` and an alias `r<index>` per number, each reading `fields`. */
+export function repoQuery(target: QueryTarget, fields: string, root = ""): string {
   const slash = target.repo.indexOf("/");
   const owner = slash > 0 ? target.repo.slice(0, slash) : target.repo;
   const name = slash > 0 ? target.repo.slice(slash + 1) : "";
-  const fields = target.numbers.map(
-    (number, index) =>
-      `r${index}: issueOrPullRequest(number: ${number}) { ${refFields(opts.projects ?? true)} }`,
+  const aliases = target.numbers.map(
+    (number, index) => `r${index}: issueOrPullRequest(number: ${number}) { ${fields} }`,
   );
-  return `query { repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${fields.join(" ")} } }`;
+  return `query { ${root}repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${aliases.join(" ")} } }`;
+}
+
+/** The query text for one repository. Numbers must be positive integers. */
+export function buildWorkQuery(target: QueryTarget, opts: { projects?: boolean } = {}): string {
+  return repoQuery(target, refFields(opts.projects ?? true));
 }
 
 function text(value: unknown): string | null {
@@ -367,15 +378,27 @@ export async function completeChecks(
   return unread;
 }
 
-/** One query through gh, for a follow-up read; undefined when it gave no answer. */
+/** One query through gh, for a follow-up read; undefined when it gave no answer or an error. */
 export async function queryByGh(query: string, signal?: AbortSignal): Promise<unknown> {
-  const result = await runGh(["api", "graphql", "-f", `query=${query}`], { signal });
-  if (!result.ok) return undefined;
-  try {
-    return JSON.parse(result.value);
-  } catch {
-    return undefined;
-  }
+  const result = await graphqlByGh(query, {}, { signal });
+  return result.ok && result.value.errors.length === 0 ? result.value : undefined;
+}
+
+/** Whether a read's answer refused the project fields. */
+export const projectsRefused = (result: GraphResult) =>
+  result.ok && isProjectScopeError(result.value);
+
+/** A repository read that failed with its answer in hand: errors, or no repository. */
+export function repositoryFailure(errors: readonly GraphError[]): GhFailure {
+  const message = errorText(errors);
+  const missing = /could not resolve to|not found/i.test(message);
+  return {
+    ok: false,
+    reason: missing ? "not-found" : "failed",
+    message: missing
+      ? "That GitHub repository was not found"
+      : message || "GitHub returned an error",
+  };
 }
 
 /** Map a GitHub `reviewDecision` to the card's wording. */
@@ -542,52 +565,23 @@ export async function queryRepository(
 ): Promise<GhOk<RepoReading> | GhFailure> {
   const numbers = [...new Set(target.numbers.filter((n) => Number.isInteger(n) && n > 0))];
   if (numbers.length === 0) return { ok: true, value: { links: [] } };
-  const read = (projects: boolean) =>
-    runGh(
-      ["api", "graphql", "-f", `query=${buildWorkQuery({ ...target, numbers }, { projects })}`],
-      {
-        signal: opts.signal,
-      },
-    );
-  // gh exits 1 for a GraphQL error and still prints the answer: that is where a refused scope shows.
   const result = await withProjectFallback(
-    read,
-    (answer) => {
-      const printed = answer.ok ? answer.value : answer.stdout;
-      if (printed === undefined) return false;
-      try {
-        return isProjectScopeError(JSON.parse(printed));
-      } catch {
-        return false;
-      }
-    },
+    (projects) =>
+      graphqlByGh(
+        buildWorkQuery({ ...target, numbers }, { projects }),
+        {},
+        { signal: opts.signal },
+      ),
+    projectsRefused,
     opts.now,
   );
   if (!result.ok) return result;
-  let body: unknown;
-  try {
-    body = JSON.parse(result.value);
-  } catch {
-    return { ok: false, reason: "failed", message: "gh returned an unreadable GitHub response" };
-  }
+  const body = result.value;
+  // Any error fails the whole read: a partial answer must not stand for the repository.
+  if (body.errors.length) return repositoryFailure(body.errors);
   const unread = await completeChecks(body, (query) => queryByGh(query, opts.signal));
   const reading = parseRepoResponse(body, { ...target, numbers }, (opts.now ?? Date.now)(), unread);
-  if (!reading) {
-    const errors = isRecord(body) && Array.isArray(body.errors) ? body.errors : [];
-    const message = errors
-      .map((entry) => (isRecord(entry) && text(entry.message)) || "")
-      .filter(Boolean)
-      .join("; ");
-    const missing = /could not resolve to|not found/i.test(message);
-    return {
-      ok: false,
-      reason: missing ? "not-found" : "failed",
-      message: missing
-        ? "That GitHub repository was not found"
-        : message || "GitHub returned an error",
-    };
-  }
-  return { ok: true, value: reading };
+  return reading ? { ok: true, value: reading } : repositoryFailure([]);
 }
 
 function repoOf(ref: string): string {
@@ -650,9 +644,18 @@ export interface LiveAnswer {
   links: Map<string, Cached<LinkReading>>;
 }
 
-interface Wanted {
-  repo: string;
-  numbers: number[];
+/** The refs' targets, one per repository whatever the spelling's case, each number once. */
+export function byRepo(refs: Iterable<string>): QueryTarget[] {
+  const targets = new Map<string, QueryTarget>();
+  for (const ref of refs) {
+    const parsed = repoPart(ref);
+    if (!parsed) continue;
+    const key = parsed.repo.toLowerCase();
+    const target = targets.get(key) ?? { repo: parsed.repo, numbers: [] };
+    if (!target.numbers.includes(parsed.number)) target.numbers.push(parsed.number);
+    targets.set(key, target);
+  }
+  return [...targets.values()];
 }
 
 /** Read live state through the process-wide cache: one gh query per repository for what is due. */
@@ -661,41 +664,19 @@ export async function readLiveState(
   opts: { now?: () => number } = {},
 ): Promise<LiveAnswer> {
   const cache = workCache();
-  const byKey = new Map<string, { repo: string; number: number }>();
-  const wanted = new Map<string, Wanted>();
-  const want = (repo: string): Wanted => {
-    const lower = repo.toLowerCase();
-    let entry = wanted.get(lower);
-    if (!entry) {
-      entry = { repo, numbers: [] };
-      wanted.set(lower, entry);
-    }
-    return entry;
-  };
+  const byKey = new Map<string, string>();
   for (const ref of input.refs) {
-    const parsed = repoPart(ref);
-    if (!parsed) continue;
-    const target = want(parsed.repo);
-    if (!target.numbers.includes(parsed.number)) target.numbers.push(parsed.number);
-    byKey.set(linkCacheKey(ref)!, { repo: parsed.repo, number: parsed.number });
+    const key = linkCacheKey(ref);
+    if (key) byKey.set(key, ref);
   }
   const keys = [...byKey.keys()];
   const links = new Map<string, Cached<LinkReading>>();
   if (keys.length === 0) return { links };
   const read = await cache.read<LinkReading>(keys, async (missing) => {
-    const groups = new Map<string, { repo: string; numbers: number[] }>();
-    for (const key of missing) {
-      const info = byKey.get(key);
-      if (!info) continue;
-      const lower = info.repo.toLowerCase();
-      const group = groups.get(lower) ?? { repo: info.repo, numbers: [] };
-      group.numbers.push(info.number);
-      groups.set(lower, group);
-    }
     // A shared read is not tied to the caller that started it: its own gh timeout bounds it,
     // and a caller that times out stops waiting without cancelling the refresh for the others.
     const results = await Promise.all(
-      [...groups.values()].map(async (group) => ({
+      byRepo(missing.flatMap((key) => byKey.get(key) ?? [])).map(async (group) => ({
         group,
         result: await queryRepository(group, { now: opts.now }),
       })),

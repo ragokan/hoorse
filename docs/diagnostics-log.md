@@ -104,7 +104,7 @@ daemon-local timing also helps isolate expensive local work:
   both fields.
 
 `daemon.log` keeps these timing records at either level. Settings → Logs retains warnings and errors, not info.
-Machine reads wait on SSH to another Mac, and OpenDesign usage reads wait on their
+Machine reads wait on SSH to another Mac, and `opendesign.usage.get` waits on OpenDesign's
 own API. Their timing stays at info; each surface reports its own failures.
 
 When a client transition exposes `closeCode`, it is the last close code reported by the transport

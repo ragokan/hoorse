@@ -49,7 +49,8 @@ export function openCodeRequest(call: OpenCodeCall): OpenCodeRequest {
     if (missing && answer.status === 404) return undefined;
     if (answer.error !== undefined || answer.status < 200 || answer.status > 299)
       throw new Error(answer.error || `OpenCode answered ${answer.status} to ${method} ${path}`);
-    return record(answer.data);
+    // A route that answers a bare list (`/api/project`) reads as `{ data }`, like the ones that wrap it.
+    return record(Array.isArray(answer.data) ? { data: answer.data } : answer.data);
   };
 }
 
@@ -70,10 +71,10 @@ export function openCodeBackend(
   };
   return {
     async projects() {
-      const answer = await request("POST", `${RPC}projects.list`, { body: { input: null } });
-      const rows = Array.isArray(answer?.output) ? answer.output.map(record) : [];
+      const answer = await request("GET", "/api/project");
+      const rows = Array.isArray(answer?.data) ? answer.data.map(record) : [];
       return rows.flatMap((row) => {
-        // opencode-improved names a project's folder `canonical`, as OpenCode does.
+        // OpenCode names a project's folder `canonical`.
         if (typeof row?.canonical !== "string") return [];
         const icon = record(row.icon);
         return [

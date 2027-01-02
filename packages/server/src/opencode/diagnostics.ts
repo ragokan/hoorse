@@ -128,7 +128,9 @@ function latencyLevel(timing: NativeCallTiming, failed: boolean): SlowRequestRep
     timing.errorCode === "opencode_stopped"
   )
     return "info";
-  if (!failed && timing.durationMs < SLOW_RESPONSE_MS) return "info";
+  // OpenDesign's reading waits on its own API, and its card reports a failure.
+  const external = timing.operation === "rpc.opendesign.usage.get";
+  if (!failed && (external || timing.durationMs < SLOW_RESPONSE_MS)) return "info";
   return requestTimingLevel(timing.durationMs) ?? (failed ? "warn" : "info");
 }
 

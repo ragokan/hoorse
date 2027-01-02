@@ -8,21 +8,24 @@
 // only). `gh api graphql` exits 1 for a GraphQL error and still prints the answer, so a failure that printed
 // JSON is an answer with `errors`; over HTTP that answer comes back as it is.
 import { isRecord } from "../shared/record";
-import { runGh, type GhFailure, type GhOk } from "../work/gh";
-import { completeChecks, isProjectScopeError, withProjectFallback } from "../work/graphql";
+import {
+  answerOf,
+  errorText,
+  graphqlByGh,
+  runGh,
+  type GhFailure,
+  type GhOk,
+  type GraphError,
+  type GraphResult,
+  type GraphVars,
+} from "../work/gh";
+import { completeChecks, projectsRefused, withProjectFallback } from "../work/graphql";
 import type { WorkStorage } from "../work/writer";
 import { noteTokenSource, readBoardSettings, refuseFileToken } from "./env";
 import type { GhStatus } from "./shared";
 
-export interface GraphError {
-  type?: string;
-  message: string;
-}
-export interface GraphAnswer {
-  data: Record<string, unknown> | null;
-  errors: GraphError[];
-}
-export type GraphResult = GhOk<GraphAnswer> | GhFailure;
+export { errorText };
+export type { GraphAnswer, GraphError, GraphResult } from "../work/gh";
 
 /** A failure because GitHub's rate limit is spent: `retryAt` (epoch ms) is when it lets this account in again. */
 type RateLimited = GhFailure & { retryAt: number };
@@ -84,43 +87,10 @@ function dropToken(token: string) {
 /** One gh call is bounded; a project read holds up to thirty: ten pages of ids and twenty of cards. */
 export const GRAPH_TIMEOUT_MS = 25_000;
 
-/** Strings go through `-f` (never coerced: an owner named like a number stays text), numbers through `-F`. */
-function flags(vars: Record<string, string | number | undefined>): string[] {
-  const args: string[] = [];
-  for (const [name, value] of Object.entries(vars)) {
-    if (value === undefined) continue;
-    args.push(typeof value === "number" ? "-F" : "-f", `${name}=${value}`);
-  }
-  return args;
-}
-
-function answerOf(printed: string): GraphAnswer | undefined {
-  let body: unknown;
-  try {
-    body = JSON.parse(printed);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(body)) return undefined;
-  const data = isRecord(body.data) ? body.data : null;
-  const errors = Array.isArray(body.errors)
-    ? body.errors.flatMap((entry): GraphError[] => {
-        if (!isRecord(entry) || typeof entry.message !== "string") return [];
-        return [
-          typeof entry.type === "string"
-            ? { type: entry.type, message: entry.message }
-            : { message: entry.message },
-        ];
-      })
-    : [];
-  return data === null && errors.length === 0 ? undefined : { data, errors };
-}
-
 interface GraphOpts {
   signal?: AbortSignal;
   timeoutMs?: number;
 }
-type Vars = Record<string, string | number | undefined>;
 
 /** GH_HOST names a host other than github.com: gh carries the call with its own auth. */
 function onOtherHost(): boolean {
@@ -160,12 +130,12 @@ function withoutToken(result: GraphResult, token: string): GraphResult {
  */
 export async function graphql(
   query: string,
-  vars: Vars = {},
+  vars: GraphVars = {},
   opts: GraphOpts = {},
 ): Promise<GraphResult> {
   if (onOtherHost()) {
     noteTokenSource("gh");
-    return graphqlByGh(query, vars, opts);
+    return byGh(query, vars, opts);
   }
   const token = (await readBoardSettings()).token;
   if (token !== undefined) {
@@ -175,11 +145,11 @@ export async function graphql(
     else {
       noteTokenSource("file");
       if (sent !== "unreachable") return withoutToken(sent, token);
-      const byGh = await graphqlByGh(query, vars, opts, token);
+      const carried = await byGh(query, vars, opts, token);
       // gh was only the carrier of a token it was given: not having it is not a gh that is missing.
-      if (!byGh.ok && byGh.reason === "missing")
+      if (!carried.ok && carried.reason === "missing")
         return { ok: false, reason: "failed", message: "GitHub could not be reached" };
-      return withoutToken(byGh, token);
+      return withoutToken(carried, token);
     }
   }
   return graphqlWithGhToken(query, vars, opts);
@@ -188,15 +158,15 @@ export async function graphql(
 /** `graphql` with gh's own token, read once through `gh auth token`. */
 async function graphqlWithGhToken(
   query: string,
-  vars: Vars,
+  vars: GraphVars,
   opts: GraphOpts,
 ): Promise<GraphResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await ghToken();
-    if (!token.ok) return token.reason === "failed" ? graphqlByGh(query, vars, opts) : token;
+    if (!token.ok) return token.reason === "failed" ? byGh(query, vars, opts) : token;
     noteTokenSource("gh");
     const sent = await post(query, vars, token.value, opts);
-    if (sent === "unreachable") return graphqlByGh(query, vars, opts);
+    if (sent === "unreachable") return byGh(query, vars, opts);
     if (sent !== "refused") return withoutToken(sent, token.value);
     dropToken(token.value);
     // Let the drop land before reading again.
@@ -208,7 +178,7 @@ async function graphqlWithGhToken(
 /** One POST to GitHub's GraphQL: its answer, a failure, "refused" (401) or "unreachable" (no HTTP answer). */
 async function post(
   query: string,
-  vars: Vars,
+  vars: GraphVars,
   token: string,
   opts: GraphOpts,
 ): Promise<GraphResult | "refused" | "unreachable"> {
@@ -271,24 +241,18 @@ function messageOf(printed: string): string | undefined {
   }
 }
 
-/** `query` with `vars` through `gh api graphql`: with its own auth, or with `token` (`GH_TOKEN`, which gh prefers). */
-async function graphqlByGh(
+/** The Board's `gh api graphql` call: with gh's own auth, or with `token` (`GH_TOKEN`, which gh prefers). */
+function byGh(
   query: string,
-  vars: Vars,
+  vars: GraphVars,
   opts: GraphOpts,
   token?: string,
 ): Promise<GraphResult> {
-  const result = await runGh(["api", "graphql", "-f", `query=${query}`, ...flags(vars)], {
+  return graphqlByGh(query, vars, {
     signal: opts.signal,
     timeoutMs: opts.timeoutMs ?? GRAPH_TIMEOUT_MS,
     ...(token === undefined ? {} : { env: { GH_TOKEN: token } }),
   });
-  const printed = result.ok ? result.value : result.stdout;
-  const answer = printed === undefined ? undefined : answerOf(printed);
-  if (answer) return { ok: true, value: answer };
-  if (result.ok)
-    return { ok: false, reason: "failed", message: "gh returned an unreadable GitHub response" };
-  return result;
 }
 
 /** `graphql` that repeats once without the project fields when the token can't read them. */
@@ -301,7 +265,7 @@ export function graphqlWithProjects(
       const { query, vars } = build(projects);
       return graphql(query, vars, opts);
     },
-    (result) => result.ok && isProjectScopeError({ errors: result.value.errors }),
+    projectsRefused,
     opts.now,
   );
 }
@@ -312,11 +276,6 @@ export async function completeBoardChecks(data: unknown, signal?: AbortSignal): 
     const result = await graphql(query, {}, { signal });
     return result.ok ? result.value : undefined;
   });
-}
-
-/** What an answer's errors say, one line. */
-export function errorText(errors: readonly GraphError[]): string {
-  return [...new Set(errors.map((error) => error.message.trim()).filter(Boolean))].join("; ");
 }
 
 /** Whether any error is of GitHub's `type`. */

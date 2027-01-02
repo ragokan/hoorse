@@ -110,12 +110,12 @@ describe("settings catalog", () => {
       const config = hostMcp(host).catalog;
       const release = config.retain();
       await until(() => config.state().phase === "ready", "the config read");
-      ext.config.model = { value: "openai/gpt-5", source: "host", editable: true };
+      ext.config.mcp.github!.value = { ...ext.config.mcp.github!.value, disabled: true };
       ext.emit("config.updated");
-      await until(() => config.data()?.model?.value === "openai/gpt-5", "the re-read");
+      await until(() => config.data()?.mcp.github?.value.disabled === true, "the re-read");
       link.setStatus("offline");
       expect(config.state().phase).toBe("disconnected");
-      expect(config.data()?.model?.value).toBe("openai/gpt-5");
+      expect(config.data()?.mcp.github?.value.disabled).toBe(true);
       release();
     });
 

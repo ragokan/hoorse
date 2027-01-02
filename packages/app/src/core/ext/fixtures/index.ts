@@ -17,11 +17,12 @@ import type { MachineEntry, MachineSnapshot, MachineSort } from "@hoorse/protoco
 import type { ProblemEntry } from "@hoorse/protocol/problem-log";
 import { OpenDesignQuotaSchema, type OpenDesignQuota } from "@hoorse/protocol/opendesign";
 import type { Core } from "../../core";
-import { FakeCallError, FakeLink, FakeTransport, FIXTURE_CONTROL, FIXTURE_HOME, FOLDERS } from "../../fixtures";
+import { FakeCallError, FakeLink, FakeTransport, FIXTURE_CONTROL, FOLDERS } from "../../fixtures";
 import type { HostStore } from "../../stores/host-store";
+import type { McpEdit } from "../config";
 import type { OpenCodeCall, OpenCodeCallResult } from "../../transport";
 import type { Project } from "../../types";
-import { setExtDaemon, type DaemonStatus, type ExtDaemon, type HostLogsListing, type OpenDesignUsageReply, type RemoteMachineSnapshotReply } from "../daemon";
+import { setExtDaemon, type DaemonStatus, type ExtDaemon, type HostLogsListing, type RemoteMachineSnapshotReply } from "../daemon";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -49,7 +50,7 @@ export function fixtureOpenCodeLimits() {
     },
   };
 }
-/** A host's OpenDesign coding-plan reading (`usage.opendesign.get`): the 5-hour and 7-day windows in credits. */
+/** A host's OpenDesign coding-plan reading (`opendesign.usage.get`): the 5-hour and 7-day windows in credits. */
 export function fixtureOpenDesignQuota(): OpenDesignQuota {
   return OpenDesignQuotaSchema.assert({
     plan: "go",
@@ -62,6 +63,8 @@ export function fixtureOpenDesignQuota(): OpenDesignQuota {
   });
 }
 
+type OpenDesignUsageReply = { kind: "quota"; quota: OpenDesignQuota | null };
+
 /** A plugin policy refusal as the plugin answers it (`{ message, data: { code } }`). */
 export class FixtureRefusal extends Error {
   constructor(
@@ -73,43 +76,22 @@ export class FixtureRefusal extends Error {
   }
 }
 
-type Effective = { value: any; source: string; editable: boolean; displayName?: string };
 export interface FixtureConfig {
-  path: string;
   revision: string;
-  model: Effective | null;
-  defaultAgent: Effective | null;
-  agents: Record<string, Effective>;
-  mcp: Record<string, Effective>;
+  mcp: Record<string, { value: any; editable: boolean; displayName?: string }>;
 }
 
 export function fixtureConfig(): FixtureConfig {
   return {
-    path: `${FIXTURE_HOME}/.config/opencode/opencode.json`,
     revision: "rev_1",
-    model: { value: "anthropic/claude-sonnet-5-5#high", source: "host", editable: true },
-    defaultAgent: { value: "build", source: "host", editable: true },
-    agents: {
-      reviewer: {
-        value: { description: "Reviews diffs before merge", model: "anthropic/claude-opus-5-5#high", requestHeaders: [] },
-        source: "host",
-        editable: true,
-      },
-      legacy: { value: { description: "Old helper", disabled: true, requestHeaders: [] }, source: "host", editable: true },
-    },
     mcp: {
       github: {
         value: { type: "remote", url: "https://api.githubcopilot.com/mcp/" },
-        source: "host",
         editable: true,
         displayName: "GitHub",
       },
-      docs: { value: { type: "local", command: ["bunx", "docs-mcp"] }, source: "host", editable: true, displayName: "Docs" },
-      sentry: {
-        value: { type: "remote", url: "http://127.0.0.1:8123/mcp", disabled: true },
-        source: `${FOLDERS.aurora}/opencode.json`,
-        editable: false,
-      },
+      docs: { value: { type: "local", command: ["bunx", "docs-mcp"] }, editable: true, displayName: "Docs" },
+      sentry: { value: { type: "remote", url: "http://127.0.0.1:8123/mcp", disabled: true }, editable: false },
     },
   };
 }
@@ -279,8 +261,8 @@ export class FakeExtDaemon implements ExtDaemon {
   /** The destinations `machine.remote.snapshot` was asked for, in order. */
   readonly remoteCalls: string[] = [];
   /**
-   * `usage.opendesign.get` answers: `{ kind: "quota", quota }` (null: no OpenDesign account on the host)
-   * or `"error"` (the read fails, a refusal included, as the live boundary throws it).
+   * `opendesign.usage.get` answers: `{ kind: "quota", quota }` (null: no OpenDesign account on the host)
+   * or `"error"` (the read fails).
    */
   opendesign: OpenDesignUsageReply | "error";
   /** The plugin's cc-proxy pool (`ccproxy.quota.get`, answered by the ext's RPC handler). */
@@ -335,7 +317,7 @@ export class FakeExtDaemon implements ExtDaemon {
     if (!answer) throw Object.assign(new Error(`${remote} is not in this host's machines`), { code: "invalid_request" });
     return { snapshot: answer.snapshot ? clone(answer.snapshot) : null, reason: answer.reason };
   }
-  /** `usage.opendesign.get`: the daemon's own reading, or its refusals. */
+  /** The plugin's `opendesign.usage.get`, as the daemon answers it. */
   openDesignReads = 0;
   openDesignRefreshes = 0;
   async getOpenDesignUsage(options?: { refresh?: boolean }): Promise<OpenDesignUsageReply> {
@@ -456,31 +438,19 @@ export class ExtFixtureHost {
     this.emit("rpc.opencode-improved.config.changed");
   }
 
-  /** Applies `config.write` edits the way the plugin's writer merges them. */
-  private writeConfig(input: { expectedRevision?: string; edits?: Record<string, any>[] }) {
+  /** Applies a `config.write` edit the way the plugin's writer does. */
+  private writeConfig(input: { expectedRevision: string; edit: McpEdit }) {
     if (input.expectedRevision !== this.config.revision)
       throw new FixtureRefusal("stale_revision", "The config changed since it was read.");
-    for (const edit of input.edits ?? []) {
-      switch (edit.op) {
-        case "mcp.set": {
-          const current = this.config.mcp[edit.name] ?? { value: {}, source: "host", editable: true };
-          const server = { ...(edit.server as Record<string, any>) };
-          for (const [key, value] of Object.entries(server))
-            if (value && typeof value === "object" && (value as { keep?: unknown }).keep === true) delete server[key];
-          current.value = { ...current.value, ...server };
-          if (typeof edit.displayName === "string") current.displayName = edit.displayName;
-          this.config.mcp[edit.name] = current;
-          break;
-        }
-        case "mcp.remove":
-          delete this.config.mcp[edit.name];
-          break;
-        default:
-          throw new FixtureRefusal("invalid_edit", `Unknown edit ${String(edit.op)}`, 400);
-      }
+    const { edit } = input;
+    if (edit.op === "mcp.remove") delete this.config.mcp[edit.name];
+    else {
+      const server = this.config.mcp[edit.name];
+      if (!server) throw new FixtureRefusal("invalid_edit", `Unknown server ${edit.name}`, 400);
+      server.value = { ...server.value, disabled: edit.disabled };
     }
     this.bumpConfig();
-    return { applied: "now" };
+    return {};
   }
 
   /** `mcp.folder.get` for a folder. */
@@ -529,7 +499,7 @@ export class ExtFixtureHost {
         return { output: config };
       }
       case "config.write":
-        return { output: this.writeConfig(input ?? {}) };
+        return { output: this.writeConfig(input) };
       case "mcp.folder.get":
         return { output: this.mcpPolicy(directory ?? FIXTURE_CONTROL) };
       case "mcp.folder.set":
@@ -664,12 +634,15 @@ export function withExtFixtures(core: Core, options: { now?: number } = {}): Map
           throw error;
         }
       });
-      // Project edits show in the core fixture's `projects.list`; automations are ext routes.
+      // Project edits show in the core fixture's project list; OpenDesign and automations are ext routes.
       transport.addRoute(async (call, next) => {
-        if (call.method === "POST" && call.path === "/api/rpc/opencode-improved/projects.list") {
+        if (call.path === "/api/rpc/opencode-improved/opendesign.usage.get") {
+          const { quota } = await created.daemon.getOpenDesignUsage({ refresh: call.refresh });
+          return json({ output: { quota } });
+        }
+        if (call.method === "GET" && call.path === "/api/project") {
           const result = await next();
-          const data = result.body.encoding === "json" ? (result.body.data as { output: Project[] }) : null;
-          return data ? json({ output: created.editedProjects(data.output) }) : result;
+          return result.body.encoding === "json" ? json(created.editedProjects(result.body.data as Project[])) : result;
         }
         return created.automation(call);
       });

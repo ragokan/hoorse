@@ -4,7 +4,6 @@ import { join, resolve } from "node:path";
 import { ArkErrors } from "arktype/runtime";
 import * as claude from "#aot/src/accounts/claude/claude.schema.js";
 import * as annotations from "#aot/src/annotations/annotations.schema.js";
-import * as config from "#aot/src/config/config.schema.js";
 import * as delegation from "#aot/src/delegation/delegation.schema.js";
 import * as runtime from "#aot/src/runtime/runtime.schema.js";
 
@@ -23,10 +22,6 @@ const array = (keys: object) => Object.assign([], keys);
  * holds it. ProviderFailure keeps its narrow through its own `"+"`.
  */
 const allowed: Record<string, [Validator, refused: unknown[], accepted: unknown]> = {
-  ConfigDocument: [config.ConfigDocument, [[]], {}],
-  KeepSaved: [config.KeepSaved, [array({ keep: true })], { keep: true }],
-  SecretValue: [config.SecretValue, [array({ value: "s" })], { value: "s" }],
-  SecretRemove: [config.SecretRemove, [array({ remove: true })], { remove: true }],
   PluginStatuses: [runtime.PluginStatuses, [{ data: {} }], { data: [] }],
   DeclaredPlugin: [runtime.DeclaredPlugin, [{ id: 1 }], { id: "p" }],
   FailedImport: [

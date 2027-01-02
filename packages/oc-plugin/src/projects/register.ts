@@ -7,13 +7,9 @@ import { HiddenProjects } from "#aot/src/projects/projects.schema.js";
 import { locked } from "../runtime/locks";
 import { controlFolder, controlFolderReal } from "../shared/control-folder";
 import { answer, area, input } from "../runtime/rpc";
-import { ttlMemo } from "../shared/ttl-memo";
 import { ownService, OwnServiceError } from "../runtime/own-service";
-import { markTemporaryProjects } from "./projection";
 
 class ProjectsPolicyError extends Error {}
-// The app lists projects on every start and connect: the temp roots are worked out once a minute.
-const remember = ttlMemo(60_000);
 /** The hidden projects record, as `projects.hide` writes it. */
 export function parseHidden(value: unknown): Hidden {
   if (value === undefined) return { projectIDs: [], rev: 0 };
@@ -36,11 +32,6 @@ const errors = {
   },
 } as const;
 const methods = {
-  "projects.list": {
-    input: { type: "null" },
-    output: answer<readonly Project[]>(),
-    errors,
-  },
   "projects.update": {
     input: input<Pick<ProjectUpdateInput, "projectID" | "name" | "icon">>({
       type: "object",
@@ -112,21 +103,6 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
     return parseHidden(await ctx.storage.get(hiddenKey));
   }
   return area(methods, {
-    "projects.list": (_input, context) =>
-      policy(context, async () =>
-        locked(
-          "projects/list",
-          async () => {
-            const service = await ownService();
-            const rows = await service.project.list(undefined, { signal: context.signal });
-            // Icons and the archiving of a project whose folders are gone are OpenCode's own.
-            // Throwaway folders (temp roots, tmp/.tmp/temp segments) stay listed, marked, so the
-            // app's project lists leave them out while their sessions and folder routes still work.
-            return markTemporaryProjects(rows, remember);
-          },
-          context.signal,
-        ),
-      ),
     "projects.update": ({ projectID, name, icon }, context) =>
       policy(context, () =>
         locked(`projects/update/${projectID}`, async () => {

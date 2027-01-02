@@ -135,10 +135,5 @@ and a cancel has its own `requestId` and names the original call in `target`.
 executable paths, arguments or environment. Request icons by hash from the latest snapshot, never by path;
 a null PNG is retryable, so refresh the snapshot instead of caching the miss.
 
-`usage.opendesign.get.request` (`daemon.read`) makes the OpenDesign account API call in the daemon,
-so the key stays on the host and only credits and reset times travel. The app shows no card if the
-host has no account or no read has succeeded; a refusal counts as a failed read. See
-[accounts](accounts.md#opendesign).
-
 Git uses `git.*.request` / `git.*.response` (`packages/protocol/src/git.ts`): reads require `files.read`,
 mutations `files.write`. An expected git refusal is the reply's `error` field, not a transport failure.

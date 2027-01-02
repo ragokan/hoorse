@@ -13,14 +13,14 @@ const USER_AGENT = "vela-cli";
 /** The desktop app's config holds two keys and a profile; anything larger is not that file. */
 const CONFIG_CAP = 256 * 1024;
 
-/** What the daemon needs from ~/.amr/config.json, which the OpenDesign desktop app owns. */
+/** What a read needs from ~/.amr/config.json, which the OpenDesign desktop app owns. */
 export interface OpenDesignConfig {
   controlKey: string;
   /** The account API's origin, once it has been checked against OPENDESIGN_API_HOST. */
   apiUrl: string;
 }
 
-/** The feature is hidden, not broken: this host has no OpenDesign account the daemon may read. */
+/** The feature is hidden, not broken: this host has no OpenDesign account to read. */
 export class OpenDesignUnavailable extends Error {
   readonly reason: string;
   constructor(reason: string) {
@@ -39,7 +39,7 @@ export async function readOpenDesignConfig(
     text = await readSmallFile(path, CONFIG_CAP);
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-    // Unreadable for any reason (missing, or a permission the daemon lacks) hides the feature.
+    // Unreadable for any reason (missing, or a permission OpenCode lacks) hides the feature.
     throw new OpenDesignUnavailable(
       code === "ENOENT" ? "no config" : `cannot read config (${String(code)})`,
     );
@@ -222,24 +222,46 @@ export async function fetchOpenDesignQuota(
   return toOpenDesignQuota(plan, preflight, mode);
 }
 
+/**
+ * The Usage card's reading. `failed` says the account API could not be read: Hoorse's daemon then answers the
+ * reading it stored, and hides the card when it has none.
+ */
+export async function readOpenDesignCard(
+  warn: (message: string) => void,
+  readConfig = readOpenDesignConfig,
+): Promise<{ quota: OpenDesignQuota | null; failed?: true }> {
+  const config = await readConfig().catch((error: unknown) => {
+    if (error instanceof OpenDesignUnavailable) return null;
+    throw error;
+  });
+  if (!config) return { quota: null };
+  try {
+    return { quota: await fetchOpenDesignQuota(config) };
+  } catch (error) {
+    // Only these messages are known not to carry the key.
+    const known = /^OpenDesign account API (answered \d+|reply is too large)$/;
+    const reason =
+      error instanceof Error && known.test(error.message) ? error.message : "request failed";
+    warn(`opendesign quota read failed (${reason})`);
+    return { quota: null, failed: true };
+  }
+}
+
 /** One account read at a time. Only the current account may update or reuse its cached quota. */
 export function createOpenDesignReader<Quota extends { stale: boolean }>({
   readConfig = readOpenDesignConfig,
   fetchQuota,
   cacheMs,
   now = Date.now,
-  logger,
 }: {
   readConfig?: () => Promise<OpenDesignConfig>;
   fetchQuota: (config: OpenDesignConfig) => Promise<Quota>;
   cacheMs: number;
   now?: () => number;
-  logger?: { warn(message: string): void };
 }) {
   let account: string | undefined;
   let last: { quota: Quota; at: number } | undefined;
   let inFlight: Promise<Quota | null> | undefined;
-  let outage = false;
 
   return {
     async get(): Promise<Quota | null> {
@@ -265,20 +287,10 @@ export function createOpenDesignReader<Quota extends { stale: boolean }>({
         .then((quota) => {
           if (inFlight !== task) return null;
           last = { quota, at: now() };
-          outage = false;
           return quota;
         })
-        .catch((error: unknown) => {
+        .catch(() => {
           if (inFlight !== task) return null;
-          if (!outage) {
-            outage = true;
-            const known = /^OpenDesign account API (answered \d+|reply is too large)$/;
-            const reason =
-              error instanceof Error && known.test(error.message)
-                ? error.message
-                : "request failed";
-            logger?.warn(`opendesign quota read failed (${reason})`);
-          }
           return last ? { ...last.quota, stale: true } : null;
         })
         .finally(() => {

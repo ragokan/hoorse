@@ -8,6 +8,12 @@
       "catalog": 5000
     }
   },
+  "media": {
+    "image": {
+      "max_width": 1568,
+      "max_height": 1568
+    }
+  },
   "permissions": [
     {
       "action": "websearch",

@@ -247,7 +247,9 @@ The [checked-in config template](../scripts/opencode/opencode.jsonc.in) enables 
 `experimental.todo` and carries the [MCP timeouts](mcp-servers.md#applying-and-reconnecting). Released
 OpenCode otherwise omits `todowrite` for every provider. Claude uses that same native tool through
 its OpenCode MCP allowlist, not Claude Code's built-in TodoWrite. Explicit Agent restrictions still
-apply. The template does not select Agents and models; follow the
+apply. It also sets `media.image` to 1568 px, which replaces the plugin's
+[downscaler](../packages/oc-plugin/README.md#image-budget); a host without it stores images at up to
+2000 px. The template does not select Agents and models; follow the
 [nested config merge rules](../UPDATE.md#opencode-provisioning) to preserve server definitions.
 Automations and MCP event support need no experimental flags; to disable Automations, set top-level
 `automations: false`. Background compaction and timed-out-shell backgrounding are native defaults.
@@ -291,9 +293,10 @@ needed. Agent-specific restrictions, saved session overrides such as Ask mode, a
 policies still apply; do not bypass them in the plugin. See
 [native search configuration](https://opencode.ai/docs/websearch).
 
-Settings edits use `config.read` / `config.write`: source-aware, redacted views and revisioned
-edits to the global JSONC file. Keep comments, file mode and symlink targets. A write reports
-`live` or `next_load`; it never forces a Location reload. Re-add app edits to your dotfiles
+Settings uses `config.read` / `config.write` for MCP servers: redacted, source-aware views, and
+one revisioned edit of the global JSONC file (a server's default, or its removal). Keep comments,
+file mode and symlink targets. A write answers once OpenCode has loaded it, or after 1.5 s; it
+never forces a Location reload. Re-add app edits to your dotfiles
 through the usual sync; never apply an older dotfiles copy over them blindly.
 
 The plugin calls its own server's HTTP API for subagents, annotations, side chats and

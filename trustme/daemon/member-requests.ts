@@ -63,7 +63,6 @@ export const MEMBER_REQUESTS: Readonly<Record<SessionInboundMessage["type"], Rul
   "machine.list.request": "never",
   "machine.remote.snapshot.request": "never",
   "machine.snapshot.request": "never",
-  "usage.opendesign.get.request": "never",
 };
 
 /** Whether a call is a member's: always, never, or as far as its body allows. */
@@ -183,11 +182,11 @@ export const MEMBER_CALLS: Readonly<Record<string, CallRule>> = {
   "rpc.annotations.apply": true,
   "rpc.ccproxy.quota.get": true,
   "rpc.openkodo.usage.get": true,
-  "rpc.projects.list": true,
   "rpc.projects.hidden.list": true,
   // The maintainer's: configuration, accounts, MCP servers, and the coding tools Trustme's chrome leaves out.
   "rpc.config.read": false,
   "rpc.config.write": false,
+  "rpc.opendesign.usage.get": false,
   "rpc.ccproxy.accounts.check": false,
   "rpc.mcp.folder.get": false,
   "rpc.mcp.folder.set": false,

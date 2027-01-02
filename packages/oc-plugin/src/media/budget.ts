@@ -1,5 +1,5 @@
 /**
- * The image budget for what models are sent. Stored parts and blobs keep every image; only the
+ * The image budget for what Claude is sent. Stored parts and blobs keep every image; only the
  * request forgets older ones. Sizes are base64 characters, as requests carry them.
  */
 

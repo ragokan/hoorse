@@ -1,51 +1,19 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isRecord } from "@hoorse/protocol/guards";
-import type { LogMethod, Logger } from "../server/logger.js";
-import { fetchOpenDesignQuota, OpenDesignUnavailable, readOpenDesignConfig } from "./quota.js";
-import { OpenDesignQuotaService } from "./service.js";
-import { UsageCache } from "../utils/usage-cache.js";
+import { isRecord } from "../shared/record";
+import {
+  fetchOpenDesignQuota,
+  OpenDesignUnavailable,
+  readOpenDesignCard,
+  readOpenDesignConfig,
+} from "./opendesign";
 
 // A fake control key. The real one starts the same way; no fixture holds a real key.
 const KEY = "vela_ctrl_0123456789abcdef0123456789abcdef";
 const REAL_ORIGIN = "https://amr-api.open-design.ai";
 const WORKSPACE = "/api/v1/workspaces/ws_1/billing/preflight";
-
-// A logger whose warnings go to `warn`; the other levels are silent.
-function fakeLogger(warn: LogMethod): Logger {
-  const silent: LogMethod = () => {};
-  const logger: Logger = {
-    trace: silent,
-    debug: silent,
-    info: silent,
-    warn,
-    error: silent,
-    fatal: silent,
-    child: () => logger,
-    isLevelEnabled: () => false,
-    flush: () => {},
-    level: "silent",
-  };
-  return logger;
-}
-
-// Each service gets its own usage cache file, in a temp dir that goes with the test.
-const cacheDirs: string[] = [];
-const openCaches: UsageCache[] = [];
-function cacheIn(dir = mkdtempSync(join(tmpdir(), "opendesign-cache-"))) {
-  cacheDirs.push(dir);
-  const cache = new UsageCache(join(dir, "usage-cache.sqlite"));
-  openCaches.push(cache);
-  return cache;
-}
-afterEach(async () => {
-  for (const cache of openCaches.splice(0)) cache.close();
-  for (const dir of cacheDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 const WINDOWS = [
   {
@@ -307,9 +275,9 @@ describe("fetchOpenDesignQuota against a fake account API", () => {
   });
 });
 
-/** The daemon requests with a string URL; anything else is a test bug, not a request to serve. */
+/** The reader requests with a string URL; anything else is a test bug, not a request to serve. */
 function requestedUrl(input: string | URL | Request): string {
-  if (typeof input !== "string") throw new Error("The daemon must request with a string URL");
+  if (typeof input !== "string") throw new Error("The reader must request with a string URL");
   return input;
 }
 
@@ -392,21 +360,52 @@ describe("the real chain: config file, host check and request", () => {
   });
 });
 
+/** The card's reading from a server standing in for the account API, and what it logged. */
+async function card(apiUrl: string) {
+  const lines: string[] = [];
+  const reading = await readOpenDesignCard(
+    (line) => lines.push(line),
+    async () => ({ controlKey: KEY, apiUrl }),
+  );
+  return { reading, lines };
+}
+
+it("answers the card with no quota, without asking the account API, when the config is missing", async () => {
+  const lines: string[] = [];
+  const reading = await readOpenDesignCard(
+    (line) => lines.push(line),
+    async () => {
+      throw new OpenDesignUnavailable("no config");
+    },
+  );
+  expect({ reading, lines }).toEqual({ reading: { quota: null }, lines: [] });
+});
+
 it("times out a server that never answers, without logging the key", async () => {
   await using api = fakeAccountApi(() => {});
-  const lines: unknown[] = [];
-  const logger = fakeLogger((line: unknown) => {
-    lines.push(line);
-  });
-  const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
-    controlKey: KEY,
-    apiUrl: api.origin,
-  }));
   const started = Date.now();
-  expect(await service.read()).toEqual({ kind: "hidden" });
+  const { reading, lines } = await card(api.origin);
+  expect(reading).toEqual({ quota: null, failed: true });
   expect(Date.now() - started).toBeLessThan(15_000);
   expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
   expect(lines.join()).not.toContain(KEY);
+}, 20_000);
+
+it("never writes the key to the log, even when an error message carries it", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    async () => {
+      throw new Error(`request failed with Authorization: Bearer ${KEY}`);
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  try {
+    expect((await card(REAL_ORIGIN)).lines).toEqual([
+      "opendesign quota read failed (request failed)",
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 it("refuses a body over the size cap", async () => {
@@ -441,159 +440,9 @@ it("follows no redirect: the second server gets nothing and the log stays free o
     port: 0,
     fetch: () => Response.redirect(`${second.origin}/elsewhere`, 302),
   });
-  const lines: unknown[] = [];
-  const logger = fakeLogger((line: unknown) => {
-    lines.push(line);
-  });
-  const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
-    controlKey: KEY,
-    apiUrl: first.url.origin,
-  }));
-  expect(await service.read()).toEqual({ kind: "hidden" });
+  const { reading, lines } = await card(first.url.origin);
+  expect(reading).toEqual({ quota: null, failed: true });
   expect(second.seen.length).toBe(0);
   expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
   expect(lines.join()).not.toContain(KEY);
-});
-
-const realNow = Date.now.bind(Date);
-
-describe("OpenDesignQuotaService", () => {
-  const quiet = fakeLogger(() => {});
-
-  it("answers hidden, without asking the network, when the config is missing", async () => {
-    const asked: string[] = [];
-    const service = new OpenDesignQuotaService(
-      quiet,
-      cacheIn(),
-      async () => {
-        asked.push("fetched");
-        throw new Error("must not run");
-      },
-      async () => {
-        throw new OpenDesignUnavailable("no config");
-      },
-    );
-    expect(await service.read()).toEqual({ kind: "hidden" });
-    expect(asked).toEqual([]);
-  });
-
-  it("never writes the key to the log, even when an error message carries it", async () => {
-    const lines: unknown[] = [];
-    const logger = fakeLogger((value: unknown) => lines.push(value));
-    const service = new OpenDesignQuotaService(
-      logger,
-      cacheIn(),
-      async () => {
-        throw new Error(`request failed with Authorization: Bearer ${KEY}`);
-      },
-      async () => ({ controlKey: KEY, apiUrl: REAL_ORIGIN }),
-    );
-    await service.read();
-    expect(lines).toEqual(["opendesign quota read failed (request failed)"]);
-  });
-
-  it("hides the feature while the config is missing, and serves the account's stored reading when it returns", async () => {
-    let present = true;
-    let fails = false;
-    const service = new OpenDesignQuotaService(
-      fakeLogger(() => {}),
-      cacheIn(),
-      async () => {
-        if (fails) throw new Error("down");
-        return { plan: "go", observedAt: 1, windows: [], stale: false };
-      },
-      async () => {
-        if (!present) throw new OpenDesignUnavailable("no config");
-        return { controlKey: KEY, apiUrl: REAL_ORIGIN };
-      },
-    );
-    await service.read();
-    present = false;
-    expect(await service.read()).toEqual({ kind: "hidden" });
-    present = true;
-    fails = true;
-    // The account came back: the reading stored for it answers, and the API is not asked.
-    expect(await service.read()).toMatchObject({
-      kind: "ready",
-      quota: { plan: "go", stale: false },
-    });
-  });
-
-  it("never serves one account's windows after the control key changes", async () => {
-    let key = KEY;
-    let fails = false;
-    const service = new OpenDesignQuotaService(
-      fakeLogger(() => {}),
-      cacheIn(),
-      async () => {
-        if (fails) throw new Error("down");
-        return { plan: "go", observedAt: 1, windows: [], stale: false };
-      },
-      async () => ({ controlKey: key, apiUrl: REAL_ORIGIN }),
-    );
-    await service.read();
-    key = "vela_ctrl_someone_else";
-    fails = true;
-    expect(await service.read()).toEqual({ kind: "hidden" });
-  });
-
-  const account = { controlKey: KEY, apiUrl: REAL_ORIGIN };
-  const quotaOf = (plan: string) => ({ plan, observedAt: 1, windows: [], stale: false });
-
-  it("answers a card's Refresh from the store under a minute old, and a plain read under five", async () => {
-    let fetches = 0;
-    const service = new OpenDesignQuotaService(
-      quiet,
-      cacheIn(),
-      async () => {
-        fetches++;
-        return quotaOf("go");
-      },
-      async () => account,
-    );
-    let offset = 0;
-    using _clock = spyOn(Date, "now").mockImplementation(() => realNow() + offset);
-    await service.read();
-    offset = 59_000;
-    await service.read(true);
-    await service.read(true);
-    expect(fetches).toBe(1);
-    offset = 61_000;
-    await service.read(true);
-    expect(fetches).toBe(2);
-    // The modal opening is a plain read: it waits for the stored reading to be five minutes old.
-    offset = 61_000 + 4 * 60_000;
-    await service.read();
-    expect(fetches).toBe(2);
-    offset = 61_000 + 5 * 60_000;
-    await service.read();
-    expect(fetches).toBe(3);
-  });
-
-  it("answers from the store after a daemon restart, and keeps the control key out of the file", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "opendesign-restart-"));
-    const first = new OpenDesignQuotaService(
-      quiet,
-      cacheIn(dir),
-      async () => quotaOf("go"),
-      async () => account,
-    );
-    expect(await first.read()).toEqual({ kind: "ready", quota: quotaOf("go") });
-    openCaches.pop()!.close();
-    const restarted = new OpenDesignQuotaService(
-      quiet,
-      cacheIn(dir),
-      async () => {
-        throw new Error("a stored reading under five minutes old needs no call");
-      },
-      async () => account,
-    );
-    expect(await restarted.read()).toEqual({ kind: "ready", quota: quotaOf("go") });
-    openCaches.pop()!.close();
-    const db = new Database(join(dir, "usage-cache.sqlite"), { readonly: true });
-    const rows = db.query("SELECT * FROM usage_cache").all();
-    db.close();
-    expect(rows).toHaveLength(1);
-    expect(JSON.stringify(rows)).not.toContain(KEY);
-  });
 });

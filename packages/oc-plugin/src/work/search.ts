@@ -7,7 +7,7 @@ import { isSessionNotFound } from "../delegation/native-errors";
 import { mapBounded } from "../shared/bounded";
 import { isRecord } from "../shared/record";
 import { workCache, type Cached } from "./cache";
-import { resolveRef, runGh, type ResolvedRef } from "./gh";
+import { graphqlByGh, resolveRef, type ResolvedRef } from "./gh";
 import { githubRemote } from "./git";
 import { isGuardedFolder, scanCheckouts } from "./repo-scan";
 import { workTreeRoot } from "./repo-state";
@@ -194,27 +194,13 @@ function newestFirst(a: Row, b: Row): number {
 async function readOpen(repo: string): Promise<RepoOpen | undefined> {
   const slash = repo.indexOf("/");
   if (slash <= 0) return undefined;
-  const result = await runGh([
-    "api",
-    "graphql",
-    "-f",
-    `query=${LIST_QUERY}`,
-    "-f",
-    `owner=${repo.slice(0, slash)}`,
-    "-f",
-    `name=${repo.slice(slash + 1)}`,
-    "-F",
-    `n=${HASH_SEARCH.listPerKind}`,
-  ]);
-  if (!result.ok) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(result.value);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed) || !isRecord(parsed.data)) return undefined;
-  const found = parsed.data.repository;
+  const result = await graphqlByGh(LIST_QUERY, {
+    owner: repo.slice(0, slash),
+    name: repo.slice(slash + 1),
+    n: HASH_SEARCH.listPerKind,
+  });
+  if (!result.ok || result.value.errors.length) return undefined;
+  const found = result.value.data?.repository;
   if (!isRecord(found)) return undefined;
   const name = typeof found.nameWithOwner === "string" ? found.nameWithOwner : repo;
   const items = [...rowsOf(found.issues, "issue", name), ...rowsOf(found.pullRequests, "pr", name)];

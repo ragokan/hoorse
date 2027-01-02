@@ -332,6 +332,26 @@ test("a repository that does not exist is one not-found read, not a miss for eac
   expect(gh.calls()).toHaveLength(2);
 });
 
+test("an item GitHub refused is not read as deleted through gh's answer", async () => {
+  const forbidden = {
+    type: "FORBIDDEN",
+    path: ["repository", "r0"],
+    message: "Resource protected by organization SAML enforcement.",
+  };
+  const gh = installScriptedGh(dir, [
+    {
+      stdout: JSON.stringify(recordedRepo("a/b", [[1, null]], "ragokan", [forbidden])),
+      stderr: `gh: ${forbidden.message}\n`,
+      code: 1,
+    },
+  ]);
+  process.env.PATH = gh.env.PATH;
+  expect(await queryWatchRepository({ repo: "a/b", numbers: [1] })).toMatchObject({
+    ok: true,
+    value: { missing: [], readings: [] },
+  });
+});
+
 test("only a not-found alias is a miss: a null one GitHub refused for another reason is not", () => {
   const forbidden = {
     type: "FORBIDDEN",

@@ -478,11 +478,10 @@ void Promise.all([
     const fake = fixtureTransport(core);
     const failure = new Error("projects offline (probe)");
     fake.failures.set("GET /api/project", failure);
-    fake.failures.set("POST /api/rpc/opencode-improved/projects.list", failure);
     let reads = 0;
     const call = fake.call.bind(fake);
     fake.call = async (input) => {
-      if (input.path === "/api/project" || input.path.endsWith("projects.list")) {
+      if (input.path === "/api/project") {
         reads += 1;
         void Storage.setItem(PROJECTS_FAIL_RECORD_KEY, JSON.stringify({ reads }));
       }

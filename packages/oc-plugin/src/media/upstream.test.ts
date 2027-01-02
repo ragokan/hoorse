@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { TRIM_ABOVE } from "./budget";
-import { photoPng } from "./fixtures/png";
 import { isRecord } from "../shared/record";
 import { imageBudgetFetch } from "./upstream";
 
@@ -261,38 +260,3 @@ test("a body that is not JSON, not UTF-8 or compressed passes through, noted onc
   expect(sent).toEqual(inputs.map(([body]) => body));
   expect(skipped.map((entry) => entry.reason)).toEqual(["not-json", "compressed"]);
 });
-
-test("a Claude request's screenshots are downscaled in the transport, the same at every step", async () => {
-  const big = Buffer.from(photoPng(1700, 300)).toString("base64");
-  const shot = (id: string) =>
-    shotPair(id, [
-      { type: "image", source: { type: "base64", media_type: "image/png", data: big } },
-    ]);
-  const { sent, fetch } = upstream();
-  const first = {
-    method: "POST",
-    body: encode({ messages: [{ role: "user", content: "go" }, ...shot("a")] }),
-  };
-  const second = {
-    method: "POST",
-    body: encode({ messages: [{ role: "user", content: "go" }, ...shot("a"), ...shot("b")] }),
-  };
-  await fetch(MESSAGES, first);
-  await fetch(MESSAGES, second);
-  interface ImageBlock {
-    source: { media_type: string; data: string };
-  }
-  interface Parsed {
-    messages: { content: { content: ImageBlock[] }[] }[];
-  }
-  const [one, two] = sent.map((entry): Parsed => JSON.parse(entry.body));
-  const image = (parsed: Parsed, at: number) => parsed.messages[at].content[0].content[0];
-  expect(image(one, 2).source.media_type).toBe("image/jpeg");
-  const { width } = await new Bun.Image(
-    Buffer.from(image(one, 2).source.data, "base64"),
-  ).metadata();
-  expect(width).toBe(1568);
-  // The earlier screenshot goes out byte for byte as it did a step before.
-  expect(image(two, 2).source.data).toBe(image(one, 2).source.data);
-  expect(image(two, 4).source.data).toBe(image(one, 2).source.data);
-}, 30_000);

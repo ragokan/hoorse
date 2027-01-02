@@ -2,7 +2,6 @@ import { nativeFolderList } from "./file-explorer/native-list.js";
 import type { FileDeleteEnvironment } from "./file-explorer/trash.js";
 import { MachineIconCache, MACHINE_ICON_RETRY } from "../machine/icons.js";
 import { RemoteMachines } from "../machine/remote.js";
-import type { OpenDesignQuotaService } from "../opendesign/service.js";
 import { localMachine, MachineConnection } from "../machine/snapshot.js";
 import { OWNER_PERMISSIONS } from "./authorization/index.js";
 import {
@@ -43,7 +42,6 @@ export interface ConnectedClientsSource {
 export interface SessionOptions {
   machineIcons?: MachineIconCache;
   remoteMachines?: RemoteMachines;
-  openDesignQuota?: OpenDesignQuotaService;
   opencodeBridge?: Pick<OpenCodeBridge, "call" | "detach" | "handle">;
   // What this client may see through the tunnel when the daemon serves several people; absent sees everything.
   opencodeScope?: OpenCodeScope;
@@ -340,8 +338,6 @@ export class Session {
         return this.handleMachineList(msg.requestId);
       case "machine.remote.snapshot.request":
         return this.handleRemoteMachine(msg);
-      case "usage.opendesign.get.request":
-        return this.handleOpenDesignUsage(msg);
       case "daemon.clients.subscribe.request":
         return this.handleConnectedClients(msg.requestId);
       case "daemon.get_status.request":
@@ -384,17 +380,6 @@ export class Session {
     this.emit({
       type: "machine.remote.snapshot.response",
       payload: { requestId: msg.requestId, ...result },
-    });
-  }
-  private async handleOpenDesignUsage(msg: {
-    requestId: string;
-    refresh?: boolean;
-  }): Promise<void> {
-    const reading = await this.options.openDesignQuota?.read(msg.refresh);
-    const quota = reading?.kind === "ready" ? reading.quota : null;
-    this.emit({
-      type: "usage.opendesign.get.response",
-      payload: { requestId: msg.requestId, quota },
     });
   }
   private async handleGit(msg: GitRequestMessage): Promise<void> {

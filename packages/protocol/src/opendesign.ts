@@ -20,20 +20,3 @@ export const OpenDesignQuotaSchema = type({
   stale: "boolean",
 });
 export type OpenDesignQuota = typeof OpenDesignQuotaSchema.infer;
-
-/**
- * The daemon reads OpenDesign's account API with the control key in ~/.amr/config.json, so only
- * this reading leaves it: credits and reset times, never the key or anything naming the account.
- * A new request name, because an older daemon would not know a field on another usage request.
- * `refresh` is a card's Refresh: the daemon calls the account API if its stored quota is over a minute old.
- */
-export const OpenDesignUsageRequest = type({
-  type: "'usage.opendesign.get.request'",
-  requestId: "string",
-  "refresh?": "boolean",
-});
-export const OpenDesignUsageResponse = type({
-  type: "'usage.opendesign.get.response'",
-  // Null when this host has no OpenDesign control key: the feature is hidden there.
-  payload: { requestId: "string", quota: OpenDesignQuotaSchema.or("null") },
-});

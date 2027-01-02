@@ -164,8 +164,7 @@ export function describeSlowRequest(input: {
   // These wait on SSH or an external usage API and report their own failures.
   if (
     input.requestType === "machine.list.request" ||
-    input.requestType === "machine.remote.snapshot.request" ||
-    input.requestType === "usage.opendesign.get.request"
+    input.requestType === "machine.remote.snapshot.request"
   )
     return { level: "info", fields };
   const level = requestTimingLevel(input.durationMs);

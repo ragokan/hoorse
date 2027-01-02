@@ -1,8 +1,6 @@
 import type { JsonValue } from "@opencode/client";
 import { poolRetryDelay } from "../../accounts/claude/quota-delay";
 import { readAnnotation, readSideChats } from "../../annotations/record";
-import { agent, keepSaved, secret, selection, server } from "../../config/validate";
-import { modelName } from "../../config/values";
 import { readEdge } from "../../delegation/state";
 import { mutations, roots, values } from "cc-proxy/testing/golden";
 import type { Probe } from "../probe";
@@ -29,34 +27,6 @@ const annotation = {
   rev: 4,
   sideChats: ["ses_2", "ses_3"],
   unread: { at: NOW },
-};
-const agentEdit = {
-  model: { providerID: "anthropic", model: "claude-opus-5-5", variant: "high" },
-  system: "Be brief.",
-  description: "Reviewer",
-  mode: "subagent",
-  hidden: false,
-  color: "#A0b1C2",
-  steps: 12,
-  disabled: false,
-  permissions: [{ action: "edit", resource: "*", effect: "ask" }],
-  requestHeaders: { "x-a": "1" },
-};
-const localServer = {
-  type: "local",
-  command: ["node", "server.js"],
-  cwd: "/tmp",
-  environment: { A: "1" },
-  disabled: false,
-  timeout: { startup: 1000, catalog: 2000, execution: 3000 },
-};
-const remoteServer = {
-  type: "remote",
-  url: "https://mcp.example.invalid/sse",
-  headers: { Authorization: { keep: true } },
-  oauth: true,
-  disabled: true,
-  timeout: { startup: 5 },
 };
 const rateLimited = {
   type: "provider.rate-limit",
@@ -109,65 +79,6 @@ export const storageProbes: Record<string, Probe> = {
   "annotations.sideChats": {
     cases: () => [...mutations("full", annotation, 4, "none"), ...roots],
     run: (value: JsonValue | undefined) => readSideChats(annotationSession(value)),
-  },
-  "config.agent": {
-    cases: () => [
-      ...mutations("agent", agentEdit, 4, "types"),
-      ...roots,
-      ...values("agent", agentEdit, ["mode"], ["primary", "all", "other"]),
-      ...values("agent", agentEdit, ["color"], ["#abc", "#GGGGGG", "abcdef"]),
-      ...values("agent", agentEdit, ["steps"], [1, 0]),
-      ...values("agent", agentEdit, ["model"], ["a/b", "a/b#c", "ab", "a/b#c#d", "/b", "a#b/c"]),
-      ...values("agent", agentEdit, ["permissions", 0, "effect"], ["allow", "deny", "never"]),
-    ],
-    run: (value) => agent(value),
-  },
-  "config.selection": {
-    cases: () => [
-      ...mutations("object", { providerID: "openai", model: "gpt-5", variant: "high" }, 4, "none"),
-      ...mutations("id form", { providerID: "openai", id: "gpt-5" }, 4, "none"),
-      ...roots,
-      ...values("string", "x", [], ["a/b", "a/b#c", "a/b/c", "a", "a/b#", "a/#c"]),
-    ],
-    run: (value) => selection(value),
-  },
-  "config.modelName": {
-    cases: () => [
-      ...mutations("object", { providerID: "openai", model: "gpt-5", variant: "high" }, 4, "none"),
-      ...mutations("id form", { providerID: "openai", id: "gpt-5" }, 4, "none"),
-      ...roots,
-    ],
-    run: (value) => modelName(value),
-  },
-  "config.secret": {
-    cases: () => [
-      ...mutations("keep", { keep: true }),
-      ...mutations("value", { value: "s3cret" }),
-      ...mutations("remove", { remove: true }),
-      ...roots,
-    ],
-    run: async (value) => ({
-      saved: await secret(value, "old"),
-      unsaved: await Promise.resolve()
-        .then(() => secret(value, undefined))
-        .catch((error: Error) => `throws ${error.message}`),
-      keep: keepSaved(value),
-    }),
-  },
-  "config.server": {
-    cases: () => [
-      ...mutations("local", localServer, 4, (path) => (/[.[]/.test(path) ? "none" : "types")),
-      ...mutations("remote", remoteServer, 4, (path) => (/[.[]/.test(path) ? "none" : "types")),
-      ...roots,
-      ...values(
-        "remote",
-        remoteServer,
-        ["url"],
-        ["ftp://x", "http://x", "not a url", { keep: true }],
-      ),
-      ...values("local", localServer, ["timeout", "startup"], [1, 0, 1.5]),
-    ],
-    run: (value) => server(value),
   },
   "claude.poolRetryDelay": {
     cases: () => [

@@ -4,7 +4,7 @@
 import { signal, type Accessor } from "nsh";
 import { projectHidden } from "../../model/projects";
 import type { HostStore } from "../../stores/host-store";
-import { pluginRpc, readConfig, writeConfig, type ConfigWrite, type HostConfig, type JsonValue } from "../config";
+import { pluginRpc, readConfig, writeConfig, type ConfigWrite, type HostConfig, type McpEdit } from "../config";
 import { perHost, type ReadState, type Retainable } from "../resource";
 import { SettingsResource } from "../settings-resource";
 import { connectionStatus } from "./connection-failure";
@@ -61,12 +61,8 @@ export function mcpCatalogRow(name: string, definition: HostConfig["mcp"][string
     editable: definition.editable,
     hint,
     /** The `mcp.set` edit for a default on/off toggle; null for a local server without a valid command. */
-    toggleEdit(nextEnabled: boolean): Record<string, JsonValue> | null {
-      if (!remote && !command) return null;
-      const server: Record<string, JsonValue> = remote
-        ? { type: "remote", url: { keep: true }, disabled: !nextEnabled }
-        : { type: "local", command: command!, disabled: !nextEnabled };
-      return { op: "mcp.set", name, server };
+    toggleEdit(nextEnabled: boolean): McpEdit | null {
+      return !remote && !command ? null : { op: "mcp.set", name, disabled: !nextEnabled };
     },
   };
 }
@@ -133,14 +129,14 @@ export class HostMcp implements Retainable {
     if (!config || !definition) throw new Error("The MCP catalog has not loaded.");
     const edit = mcpCatalogRow(name, definition).toggleEdit(enabled);
     if (!edit) throw new Error("Invalid command; fix it in OpenCode's config");
-    return this.write({ expectedRevision: config.revision, edits: [edit] });
+    return this.write({ expectedRevision: config.revision, edit });
   }
 
   /** Removes a catalog server (confirm first: running agents keep it until they reload). */
   async remove(name: string) {
     const config = this.catalog.data();
     if (!config) throw new Error("The MCP catalog has not loaded.");
-    return this.write({ expectedRevision: config.revision, edits: [{ op: "mcp.remove", name }] });
+    return this.write({ expectedRevision: config.revision, edit: { op: "mcp.remove", name } });
   }
 
   /** The folder controls of one project (shared per directory). */

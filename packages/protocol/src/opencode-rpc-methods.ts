@@ -31,6 +31,7 @@ export const openCodeRpcMethods = {
 
   "ccproxy.quota.get": { permissions: ["daemon.read"], folder: "control" },
   "openkodo.usage.get": { permissions: ["daemon.read"], folder: "control" },
+  "opendesign.usage.get": { permissions: ["daemon.read"], folder: "control" },
   // Check can renew a login, so it needs manage. cc-proxy itself bounds it at about a minute.
   "ccproxy.accounts.check": {
     permissions: ["daemon.manage"],
@@ -49,7 +50,6 @@ export const openCodeRpcMethods = {
     timeoutMs: 60_000,
   },
   "projects.update": { permissions: ["session.manage"], folder: "control" },
-  "projects.list": { permissions: ["session.read"], folder: "control" },
   "projects.hide": { permissions: ["session.manage"], folder: "control" },
   "projects.hidden.list": { permissions: ["session.read"], folder: "control" },
   // The Work card's live state: gh and git reads, cached in the plugin.

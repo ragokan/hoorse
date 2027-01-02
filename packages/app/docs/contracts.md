@@ -29,7 +29,7 @@ hoorse-oc-plugin (oc-plugin) keeps up to 20 shared pins per OpenCode database ([
 ## Usage
 
 - **Claude:** Show one usage-limit warning per outage and use the pool's named reset time when supplied.
-- **OpenDesign:** Only the daemon reads the control key from `~/.amr/config.json`; the app receives quota through `usage.opendesign.get`, not credentials. It reads while shown and participates in **Refresh all**. A stale daemon reply or failed refresh shows the last known quota; without a reading the section stays hidden. The daemon prefers `profiles.prod`, skips profiles for another host, uses one read at a time, reuses readings for 15 seconds and caps the read at 10 seconds and 256 KiB.
+- **OpenDesign:** Only the host (oc-plugin, and the daemon to name the account) reads the control key from `~/.amr/config.json`; the app receives quota through `opendesign.usage.get`, not credentials. It reads while shown and participates in **Refresh all**. A stale daemon reply or failed refresh shows the last known quota; without a reading the section stays hidden. The plugin prefers `profiles.prod`, skips profiles for another host and caps each request at 10 seconds and 256 KiB; the daemon's usage cache decides when it reads.
 
 ## Desktop daemon and wire
 

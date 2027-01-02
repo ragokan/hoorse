@@ -1,6 +1,5 @@
 import { MachineIconCache } from "../machine/icons.js";
 import { RemoteMachines } from "../machine/remote.js";
-import { OpenDesignQuotaService } from "../opendesign/service.js";
 import { UsageCache } from "../utils/usage-cache.js";
 import type { Server, WebSocketHandler } from "bun";
 import { extractWsBearerProtocol } from "./auth.js";
@@ -277,7 +276,6 @@ class MissingDaemonVersionError extends Error {
 export class HoorseWebSocketServer {
   private readonly machineIcons: MachineIconCache;
   private readonly remoteMachines: RemoteMachines;
-  private readonly openDesignQuota: OpenDesignQuotaService;
   private readonly usageCache: UsageCache;
   private readonly logger: Logger;
   private readonly originRejections = new OriginRejections();
@@ -330,7 +328,6 @@ export class HoorseWebSocketServer {
     let machines: readonly string[] = [];
     this.usageCache = new UsageCache(join(hoorseHome, "usage-cache.sqlite"));
     if (wsConfig.opencodeBridge) wsConfig.opencodeBridge.usageCache = this.usageCache;
-    this.openDesignQuota = new OpenDesignQuotaService(this.logger, this.usageCache);
     this.remoteMachines = new RemoteMachines({
       // Reread on each list, so an edit applies without a restart; a broken file keeps the last list.
       destinations: () => {
@@ -713,7 +710,6 @@ export class HoorseWebSocketServer {
     return new Session({
       machineIcons: this.machineIcons,
       remoteMachines: this.remoteMachines,
-      openDesignQuota: this.openDesignQuota,
       opencodeBridge: this.wsConfig.opencodeBridge,
       ...(opencodeScope ? { opencodeScope } : {}),
       clientId,

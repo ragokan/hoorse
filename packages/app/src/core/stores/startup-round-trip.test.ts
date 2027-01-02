@@ -20,14 +20,14 @@ describe("startup round-trip depth", () => {
     const held = () => gate.promise.then(() => undefined);
     fake.addRoute(async (call) => {
       if (call.method !== "GET") return undefined;
-      if (call.path === "/api/session/active" || call.path === "/api/location" || call.path === "/api/worktree") {
+      if (["/api/session/active", "/api/location", "/api/project", "/api/worktree"].includes(call.path)) {
         await held();
         return undefined;
       }
       return undefined;
     });
     fake.addRpcHandler(async (method) => {
-      if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get" || method === "sessions.pending.list") {
+      if (method === "projects.hidden.list" || method === "info.get" || method === "sessions.pending.list") {
         await held();
         return undefined;
       }
@@ -53,7 +53,7 @@ describe("startup round-trip depth", () => {
       expect([...new Set(locations.map((call) => call.query?.["location[directory]"]))].sort()).toEqual(expectedDirs);
       expect(calls.indexOf(locations[0]!)).toBeGreaterThan(listIndex);
       expect(calls.indexOf(pending)).toBeGreaterThan(listIndex);
-      // Worktrees still wait for the project ids from projects.list (held here).
+      // Worktrees still wait for the project ids from /api/project (held here).
       expect(calls.some((call) => call.method === "GET" && call.path === "/api/worktree")).toBe(false);
       // None of the held replies has been delivered: the phase is still syncing and no project arrived.
       expect(host.projects()).toEqual([]);

@@ -34,11 +34,6 @@ test.each(["machine.list.request", "machine.remote.snapshot.request"])(
     expect(describeSlowRequest({ requestType, durationMs: 5200 })?.level).toBe("info");
   },
 );
-test("the OpenDesign account API has its own failure signal and never warns about connection time", () => {
-  const requestType = "usage.opendesign.get.request";
-  expect(describeSlowRequest({ requestType, durationMs: 600 })?.level).toBe("info");
-  expect(describeSlowRequest({ requestType, durationMs: 10_010 })?.level).toBe("info");
-});
 test("native calls own their phase/outcome diagnostics instead of a second opaque warning", () => {
   expect(
     describeSlowRequest({ requestType: "opencode.call.request", durationMs: 30000 }),

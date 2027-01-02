@@ -1,11 +1,9 @@
 import { imageCut, toolImageNote, attachedImageNote } from "./budget";
-import { downscale } from "./downscale";
 import {
   applySpans,
   member,
   readSpans,
   stringMember,
-  stringValue,
   type Edit,
   type Node,
   type Span,
@@ -14,50 +12,43 @@ import {
 interface Slot {
   /** The image block, which a note replaces. */
   readonly block: Span;
-  readonly data: Span;
-  readonly media: Span | undefined;
   readonly cacheControl: Span | undefined;
   readonly note: string;
   readonly protected: boolean;
-  /** Base64 characters before and after the downscale. */
-  readonly original: number;
-  bytes: number;
-  /** Replacement for the `data` and `media_type` values, when the downscale changed them. */
-  resized?: { readonly base64: string; readonly mime: string };
+  /** Base64 characters. */
+  readonly bytes: number;
 }
 
 export interface TrimResult {
   /** Images replaced with a note. */
   readonly removed: number;
-  /** Image base64 characters before and after the downscale and the cut. */
+  /** Image base64 characters before and after the cut. */
   readonly before: number;
   readonly after: number;
 }
 
 const items = (node: Node | undefined) => (node?.kind === "array" ? node.items : []);
 
-function imageBlock(text: string, block: Node) {
+function imageData(text: string, block: Node) {
   if (stringMember(text, block, "type") !== "image") return undefined;
   const source = member(block, "source");
   if (stringMember(text, source, "type") !== "base64") return undefined;
   const data = member(source, "data");
-  if (data?.kind !== "string") return undefined;
-  return { data, media: member(source, "media_type") };
+  return data?.kind === "string" ? data : undefined;
 }
 
 /**
- * Applies the image budget to an Anthropic Messages request body: every image is downscaled (a
- * large screenshot goes as a smaller JPEG), and images behind the cut become a one-line text block
- * that keeps the image's cache_control. The newest user message and the prompt that started the
+ * Applies the image budget to an Anthropic Messages request body: images behind the cut become a
+ * one-line text block that keeps the image's cache_control. The newest user message and the prompt that started the
  * turn (the newest user message without tool results) are protected. Images in a conversation
  * checkpoint's documents, claude-agent's way of replaying older history, are history and never
  * protected. Only the replaced spans change; every other byte of the body stays as it came.
  * Returns undefined when nothing changed, and throws NotJson for a body that is not JSON.
  */
-export async function budgetBody(
+export function budgetBody(
   text: string,
   options: { hard?: boolean } = {},
-): Promise<{ text: string; result: TrimResult } | undefined> {
+): { text: string; result: TrimResult } | undefined {
   if (!text.includes('"image"')) return undefined;
   const messages = member(readSpans(text), "messages");
   if (messages?.kind !== "array") return undefined;
@@ -80,19 +71,14 @@ export async function budgetBody(
   });
   const slots: Slot[] = [];
   const add = (block: Node, note: string, protect: boolean) => {
-    const image = imageBlock(text, block);
-    if (!image) return;
-    const cacheControl = member(block, "cache_control");
-    const original = image.data.end - image.data.start - 2;
+    const data = imageData(text, block);
+    if (!data) return;
     slots.push({
       block,
-      data: image.data,
-      media: image.media?.kind === "string" ? image.media : undefined,
-      cacheControl,
+      cacheControl: member(block, "cache_control"),
       note,
       protected: protect,
-      original,
-      bytes: original,
+      bytes: data.end - data.start - 2,
     });
   };
   messages.items.forEach((message, index) => {
@@ -113,43 +99,24 @@ export async function budgetBody(
       }
     }
   });
-  if (slots.length === 0) return undefined;
-  for (const slot of slots) {
-    const mime = slot.media && stringValue(text, slot.media);
-    const base64 = text.slice(slot.data.start + 1, slot.data.end - 1);
-    // An escape in the base64 is nothing an encoder writes; leave such an image as it is.
-    if (!mime || base64.includes("\\")) continue;
-    const input = { mime, base64 };
-    const smaller = await downscale(input);
-    if (smaller === input) continue;
-    slot.resized = { base64: smaller.base64, mime: smaller.mime };
-    slot.bytes = smaller.base64.length;
-  }
-  const removed = imageCut(
-    slots.map((slot) => ({ bytes: slot.bytes, protected: slot.protected })),
-    options.hard,
-  );
+  const removed = imageCut(slots, options.hard);
+  if (removed.size === 0) return undefined;
   const edits: Edit[] = [];
+  let before = 0;
   let after = 0;
   slots.forEach((slot, position) => {
-    if (removed.has(position)) {
-      const cache = slot.cacheControl
-        ? `,"cache_control":${text.slice(slot.cacheControl.start, slot.cacheControl.end)}`
-        : "";
-      edits.push({
-        ...slot.block,
-        text: `{"type":"text","text":${JSON.stringify(slot.note)}${cache}}`,
-      });
+    before += slot.bytes;
+    if (!removed.has(position)) {
+      after += slot.bytes;
       return;
     }
-    after += slot.bytes;
-    if (!slot.resized || !slot.media) return;
-    edits.push(
-      { ...slot.data, text: `"${slot.resized.base64}"` },
-      { ...slot.media, text: JSON.stringify(slot.resized.mime) },
-    );
+    const cache = slot.cacheControl
+      ? `,"cache_control":${text.slice(slot.cacheControl.start, slot.cacheControl.end)}`
+      : "";
+    edits.push({
+      ...slot.block,
+      text: `{"type":"text","text":${JSON.stringify(slot.note)}${cache}}`,
+    });
   });
-  if (edits.length === 0) return undefined;
-  const before = slots.reduce((total, slot) => total + slot.original, 0);
   return { text: applySpans(text, edits), result: { removed: removed.size, before, after } };
 }

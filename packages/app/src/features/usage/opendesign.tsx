@@ -7,7 +7,7 @@
 // OpenDesign account, or whose reads have all failed (the daemon answers null until one has succeeded; a
 // refused request throws from the client (unknown_schema) and takes the same failed-read path) shows nothing here,
 // never an empty card or an error. The quota comes from the daemon
-// (`usage.opendesign.get`): the app never reads the account key. The read follows whether the surface is shown, so reopening Usage reads again.
+// (`opendesign.usage.get`): the app never reads the account key. The read follows whether the surface is shown, so reopening Usage reads again.
 import { effect, untracked, type JSX, View } from "nsh";
 import { retainWhileAppDataActive } from "../../app";
 import type { OpenDesignQuota, OpenDesignWindow } from "@hoorse/protocol/opendesign";

@@ -1678,8 +1678,6 @@ export class FakeTransport implements HostTransport {
 
   private rpc(method: string, input: any, directory: string | undefined): unknown {
     switch (method) {
-      case "projects.list":
-        return this.data.projects;
       case "projects.hidden.list":
         return { projectIDs: [...this.hiddenProjectIDs], rev: this.hiddenRev };
       case "openkodo.usage.get":

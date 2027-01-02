@@ -35,17 +35,17 @@ The Claude pool reads cc-proxy through OpenCode's plugin (`ccproxy.quota.get`, `
 OpenCode and OpenDesign share these rules.
 
 - A host without the source reads as `hidden` and shows nothing: no card, no strip entry, no error.
-  - OpenDesign: no account (`quota: null`), or every read failed so far (the daemon answers null until one succeeded).
+  - OpenDesign: no account (`quota: null`), or every read failed so far (the quota is null until one succeeded).
   - OpenCode: `data: null` (not signed in to an OpenCode Console workspace) or no `go`.
-- A failed read keeps the last reading; with no earlier reading nothing shows. For OpenDesign, a request the daemon refuses throws at the daemon boundary and takes the same failed-read path.
+- A failed read keeps the last reading; with no earlier reading nothing shows. For OpenDesign, a refused `opendesign.usage.get` takes the same failed-read path.
 - After a failed read the OpenCode and OpenDesign cards stay with "Showing last known quota" (OpenDesign also when the daemon marks the reading `stale`); the strip keeps its figure with no extra mark.
 
 ## OpenDesign quota
 
 The host's OpenDesign coding-plan quota shows in the Usage modal and the strip (`opendesign.tsx`, over `core/ext/usage/opendesign.ts`).
 
-- **The daemon reads it**: `DaemonClient.getOpenDesignUsage()` sends `usage.opendesign.get.request`. The app gets quota data, never the control key; it does not read `~/.amr/config.json` or call amr-api.
-- **Account API** (`packages/server/src/opendesign/`): the daemon uses the control key as a Bearer token to look up `/api/v1/workspaces/current`, then reads the workspace's `billing/preflight` (`funding-check` returns the same `codingPlan`). A missing or invalid key gets 401. The daemon sends a `User-Agent`, though the documented GETs succeeded without it, contrary to OpenDesign issue #8674.
+- **oc-plugin reads it**: the app calls `opendesign.usage.get` through the tunnel, answered from the daemon's usage cache. It gets quota data, never the control key; it does not read `~/.amr/config.json` or call amr-api.
+- **Account API** (`packages/oc-plugin/src/usage-sidebar/opendesign.ts`): the reader uses the control key as a Bearer token to look up `/api/v1/workspaces/current`, then reads the workspace's `billing/preflight` (`funding-check` returns the same `codingPlan`). A missing or invalid key gets 401. It sends a `User-Agent`, though the documented GETs succeeded without it, contrary to OpenDesign issue #8674.
 - **Credits, never dollars**: the API has no dollar rate; the estimate in OpenDesign issue #9727 isn't an API conversion.
 - **Windows**: pins use sourceId `opendesign` and windowId `5h` or `7d` by duration; the strip defaults to the weekly (7d) window when no pin is stored. OpenDesign and OpenCode rows show a reset countdown and the exact local reset time. OpenDesign also lists used, remaining, and limit credits.
 - **Mark**: if the `opendesign` icon isn't registered, only the mark is omitted; quota and pins still work.
@@ -74,7 +74,7 @@ OpenDesign's quota, OpenCode Go's limits and the Claude pool's quota are stored 
 - **Refresh**: a request with `refresh: true` accepts a stored reading under a minute old, and calls the upstream only past that.
 - **Failure**: a failed call serves the last stored reading (OpenDesign marks it `stale`), and with none stored the OpenDesign card hides.
 - **OpenCode Go's 503**: a host with no OpenCode Console answers the limits 503 each time, which is normal there. The daemon asks again after 10 minutes (a minute for a card's Refresh), answers the 503 as it came in between, logs one info line when that changes, and writes no warning or problem entry for it. The card shows nothing while no reading has succeeded.
-- **Through the tunnel**: OpenCode Go's `GET /api/experimental/usage/limits` and the Claude pool's `ccproxy.quota.get` keep these rules inside the daemon's OpenCode bridge (`OpenCodeBridge.call`), so they stay ordinary tunnel calls and every client's read, a restart included, is served from the file. A call carries `refresh: true` for a card's Refresh. A successful `ccproxy.accounts.check` drops the stored pool quota, so the read after a Check asks OpenCode. Only a 200 answer is stored; any other answer reaches the app as it came, and a read that fails after a good one serves the stored answer. A client without `daemon.read` is refused as before.
+- **Through the tunnel**: OpenCode Go's `GET /api/experimental/usage/limits`, the Claude pool's `ccproxy.quota.get` and `opendesign.usage.get` keep these rules inside the daemon's OpenCode bridge (`OpenCodeBridge.call`), so they stay ordinary tunnel calls and every client's read, a restart included, is served from the file. A call carries `refresh: true` for a card's Refresh. A successful `ccproxy.accounts.check` drops the stored pool quota, so the read after a Check asks OpenCode. Only a 200 answer is stored; any other answer reaches the app as it came, and a read that fails after a good one serves the stored answer. A client without `daemon.read` is refused as before.
 
 ## Card Refresh
 

@@ -1761,11 +1761,6 @@ export class DaemonClient {
     const { machines } = await this.call({ type: "machine.list.request" });
     return { kind: "machines", machines } as const;
   }
-  /** This host's OpenDesign quota, or null where the host has no OpenDesign account. */
-  async getOpenDesignUsage({ refresh = false }: { refresh?: boolean } = {}) {
-    const { quota } = await this.call({ type: "usage.opendesign.get.request", refresh });
-    return { kind: "quota", quota } as const;
-  }
   async getRemoteMachineSnapshot(remote: string, sort: MachineSort) {
     return this.callPayload({ type: "machine.remote.snapshot.request", remote, sort });
   }

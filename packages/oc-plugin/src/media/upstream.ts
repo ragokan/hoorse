@@ -44,14 +44,13 @@ function logRetry(result: TrimResult) {
 
 /**
  * cc-proxy's upstream transport with the image budget: each Messages request goes upstream with
- * its images downscaled and the oldest past the budget replaced by a note, and a request upstream
- * refuses with 413 is sent once more keeping only the newest images. Every other request passes
+ * the images past the budget, oldest first, replaced by a note, and a request upstream refuses
+ * with 413 is sent once more keeping only the newest images. Every other request passes
  * through, and so does any request the budget cannot read or fails on: the body is then sent
  * exactly as it came, with one warning for a failure and one debug line for a skip, per reason.
  *
- * The downscale lives here, and not in the context hook, because claude-agent resumes a Claude
- * session only while the history it hashes is the one it hashed before: images edited in the hook
- * would restart every existing session once.
+ * The budget lives here, and not in a context hook, because claude-agent resumes a Claude session
+ * only while the history it hashes is the one it hashed before.
  */
 export function imageBudgetFetch(
   base: Transport = (input, init) => fetch(input, init),
@@ -66,7 +65,7 @@ export function imageBudgetFetch(
     tell({ reason, ...entry });
   };
 
-  async function prepared(init: RequestInit, body: Uint8Array, hard: boolean) {
+  function prepared(init: RequestInit, body: Uint8Array, hard: boolean) {
     const encoding = new Headers(init.headers).get("content-encoding");
     if (encoding && encoding.toLowerCase() !== "identity") {
       once("compressed", debug, {
@@ -83,7 +82,7 @@ export function imageBudgetFetch(
         // Re-encoding would not give the same bytes back.
         throw new NotJson("not UTF-8");
       }
-      const done = await budgetBody(text, { hard });
+      const done = budgetBody(text, { hard });
       return done && { result: done.result, body: new TextEncoder().encode(done.text) };
     } catch (error) {
       if (error instanceof NotJson)
@@ -104,10 +103,10 @@ export function imageBudgetFetch(
   const wrapped = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const body = messagesBody(input, init);
     if (!body) return base(input, init);
-    const budget = await prepared(init!, body, false);
+    const budget = prepared(init!, body, false);
     const response = await base(input, budget ? sending(init!, budget.body) : init);
     if (response.status !== 413) return response;
-    const hard = await prepared(init!, body, true);
+    const hard = prepared(init!, body, true);
     if (!hard || hard.body.length >= (budget?.body ?? body).length) return response;
     await response.body?.cancel().catch(() => {});
     logRetry(hard.result);

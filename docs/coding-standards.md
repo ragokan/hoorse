@@ -158,10 +158,10 @@ Treat those contacts as one gesture: lock the operation at first contact and dis
 - In NSH, a right-aligned child in an `items-end` column can keep its intrinsic width even when the column is capped.
   Cap the child against the column when its content must wrap, as with pasted text in a user message.
 - A plugin RPC runs inside OpenCode, so its latency is its awaits times the event loop's delay, and a
-  busy host (about ten running sessions) makes each await tens to hundreds of milliseconds. A handler
-  that probes per project (`projects.list`: a stat each, and about a dozen filesystem calls for every
-  icon-less one) idles at a few ms and took 10 to 14 s there. Measure the idle cost, then the same code with an event-loop
-  hog beside it, and keep per-project answers in `ttlMemo` ([data model](data-model.md#plugin-storage)).
+  busy host (about ten running sessions) makes each await tens to hundreds of milliseconds. A project
+  list handler that probed per project (a stat each, and about a dozen filesystem calls for every
+  icon-less one) idled at a few ms and took 10 to 14 s there. Measure the idle cost, then the same code with an event-loop
+  hog beside it ([data model](data-model.md#plugin-storage)).
 - Reserve disclosure geometry before paint ([stream disclosure state](agent-stream-disclosure.md#state-that-survives-a-remount)).
   For a virtualized picker, check the keyboard target against the viewport: `scrollToIndex` can
   use estimates before the row mounts. Stop retries without progress. Allow one late-mount

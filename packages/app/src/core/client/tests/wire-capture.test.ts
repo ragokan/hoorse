@@ -557,12 +557,6 @@ const MACHINES = [
   { id: null, name: "This Mac", remote: null },
   { id: MACHINE_ID, name: "Studio", remote: "studio.local" },
 ];
-const QUOTA = {
-  plan: "Pro",
-  observedAt: 1700000000000,
-  stale: false,
-  windows: [{ durationSeconds: 3600, used: 10, limit: 100, remaining: 90, resetsAt: 1700003600000 }],
-};
 const GIT_STATUS = {
   isRepo: true,
   branch: "main",
@@ -648,20 +642,6 @@ const CALLS: Call[] = [
     response: "machine.icon.response",
     reply: { png: "aGVsbG8=", retryable: true },
     result: { png: "aGVsbG8=", retryable: true },
-  },
-  {
-    call: (client) => client.getOpenDesignUsage(),
-    request: { type: "usage.opendesign.get.request", refresh: false },
-    response: "usage.opendesign.get.response",
-    reply: { quota: QUOTA },
-    result: { kind: "quota", quota: QUOTA },
-  },
-  {
-    call: (client) => client.getOpenDesignUsage({ refresh: true }),
-    request: { type: "usage.opendesign.get.request", refresh: true },
-    response: "usage.opendesign.get.response",
-    reply: { quota: QUOTA },
-    result: { kind: "quota", quota: QUOTA },
   },
   {
     call: (client) => client.getGitStatus("/work/repo"),
@@ -812,23 +792,21 @@ for (const { call, request, response, reply, ...expected } of CALLS) {
   });
 }
 
-test("rpc_error kinds: a refused usage read and an unknown_schema machine snapshot", async () => {
+test("rpc_error kinds: a refused machine list and an unknown_schema machine snapshot", async () => {
   const harness = new Harness();
   const client = await connectedClient(harness);
 
   const refused = await rpcError(
     harness,
-    () => client.getOpenDesignUsage(),
-    { type: "usage.opendesign.get.request", refresh: false },
-    { requestType: "usage.opendesign.get.request", error: "OpenDesign usage unavailable", code: "opendesign_unavailable" },
+    () => client.listMachines(),
+    { type: "machine.list.request" },
+    { requestType: "machine.list.request", error: "Machines unavailable", code: "machines_unavailable" },
   );
   expect(refused.error.name).toBe("DaemonRpcError");
-  expect(refused.error.message).toBe(
-    "OpenDesign usage unavailable requestType=usage.opendesign.get.request code=opendesign_unavailable",
-  );
-  expect(refused.error.code).toBe("opendesign_unavailable");
-  expect(refused.error.requestType).toBe("usage.opendesign.get.request");
-  expect(refused.error.userMessage).toBe("OpenDesign usage unavailable");
+  expect(refused.error.message).toBe("Machines unavailable requestType=machine.list.request code=machines_unavailable");
+  expect(refused.error.code).toBe("machines_unavailable");
+  expect(refused.error.requestType).toBe("machine.list.request");
+  expect(refused.error.userMessage).toBe("Machines unavailable");
   expect(refused.error.requestId).toBe(requestIdOf(refused.frame));
 
   // An older daemon answers an unknown request type with unknown_schema; the

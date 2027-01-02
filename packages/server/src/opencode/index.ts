@@ -48,6 +48,7 @@ export type { OpenCodeScope } from "./scope.js";
 import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
 import { field, isRecord } from "@hoorse/protocol/guards";
 import { readRegisteredMarks } from "hoorse-oc-plugin/src/annotations/marks-local.js";
+import { readOpenDesignConfig } from "hoorse-oc-plugin/opendesign-usage";
 import { markTemporaryProjects } from "hoorse-oc-plugin/project-projection";
 import { Registration } from "../opencode-service/discovery.js";
 import { privateRegistration } from "../opencode-service/external.js";
@@ -82,6 +83,7 @@ export interface OpenCodeHandleOptions {
 const OPENCODE_GO = "GET /api/experimental/usage/limits";
 const CLAUDE_QUOTA = "POST /api/rpc/opencode-improved/ccproxy.quota.get";
 const CLAUDE_CHECK = "POST /api/rpc/opencode-improved/ccproxy.accounts.check";
+const OPENDESIGN = "POST /api/rpc/opencode-improved/opendesign.usage.get";
 const DEFAULT_TIMEOUT_MS = 30_000;
 // Host routes that name one automation by id (get, pause, resume, delete, run).
 const AUTOMATION_ROUTE = "/api/experimental/automation/{automationID}";
@@ -95,6 +97,14 @@ const DELETE_DRAIN_MS = 8_000;
 const MAX_REMEMBERED = 4_096;
 // Sockets that open closer together than this share one warm-up of the control folder.
 const WARM_INTERVAL_MS = 5_000;
+
+/** Names the host's OpenDesign account, so one account's stored reading never answers another's. */
+const openDesignAccount = () =>
+  readOpenDesignConfig().then(
+    ({ controlKey }) =>
+      new Bun.CryptoHasher("sha256").update(controlKey).digest("hex").slice(0, 16),
+    () => "",
+  );
 
 function nativeSessionRead({ route, folder }: PreparedCall): true | undefined {
   // Folder-wide forms resolve a location.
@@ -126,8 +136,9 @@ export class OpenCodeBridge {
     this.diagnostics = new NativeCallDiagnostics(options.logger);
   }
 
-  /** Keeps OpenCode Go's limits and the Claude pool's quota; without it they always reach OpenCode. */
+  /** Keeps the usage readings (`answerCall`); without it they always reach OpenCode. */
   usageCache?: UsageCache;
+  openDesignAccount = openDesignAccount;
 
   /**
    * Starts the control folder's plugin activation before a call needs it. An app that just opened
@@ -161,13 +172,13 @@ export class OpenCodeBridge {
   }
 
   /**
-   * The app's call. An RPC read asked with `if-none-match` gets an `etag` or, unchanged, a 304 (`revalidated`).
+   * The app's call. A read asked with `if-none-match` may get an `etag` or, unchanged, a 304 (`revalidated`).
    */
   async call(...args: Parameters<OpenCodeBridge["forward"]>): Promise<OpenCodeCallResponse> {
     return revalidated(args[1], await this.answerCall(...args));
   }
 
-  /** OpenCode Go's limits and the Claude pool's quota come from the usage cache. */
+  /** OpenCode Go's limits and the Claude pool's and OpenDesign's quotas come from the usage cache. */
   private async answerCall(
     ...args: Parameters<OpenCodeBridge["forward"]>
   ): Promise<OpenCodeCallResponse> {
@@ -179,20 +190,24 @@ export class OpenCodeBridge {
     const route = `${input.method} ${input.path}`;
     const cache = this.usageCache;
     const cached =
-      [OPENCODE_GO, CLAUDE_QUOTA].includes(route) && permissions.includes("daemon.read");
+      [OPENCODE_GO, CLAUDE_QUOTA, OPENDESIGN].includes(route) &&
+      permissions.includes("daemon.read");
     if (!cache || !cached) {
       const response = await this.forward(...args);
       // A Claude account check that ran changes the quota, so the next read asks again.
       if (route === CLAUDE_CHECK && response.payload.status === 200) cache?.forget(CLAUDE_QUOTA);
       return response;
     }
-    const key = route + (input.query?.["location[directory]"] ?? "");
+    const account = route === OPENDESIGN ? await this.openDesignAccount() : "";
+    const key = route + (input.query?.["location[directory]"] ?? "") + account;
     const reading = await cache
       .read(
         key,
         async () => {
           const { payload } = await this.forward(permissions, input, undefined, clientId, scope);
-          if (payload.status === 200) {
+          // The plugin answers 200 when the OpenDesign account API failed, marked `failed`.
+          const output = field(field(payload.body, "data"), "output");
+          if (payload.status === 200 && field(output, "failed") !== true) {
             if (this.limitsUnavailable.delete(key))
               this.say("OpenCode usage limits are available again");
             return payload;
@@ -219,7 +234,13 @@ export class OpenCodeBridge {
       )
       .catch(async (error: { payload?: OpenCodeCallResponse["payload"] }) => ({
         value: error.payload ?? (await this.forward(...args)).payload,
+        stale: false,
       }));
+    // The OpenDesign card says "last known" for a stored reading that answers a failed call.
+    if (route === OPENDESIGN && reading!.stale) {
+      const quota = field(field(field(reading!.value.body, "data"), "output"), "quota");
+      if (isRecord(quota)) quota.stale = true;
+    }
     return {
       type: "opencode.call.response",
       payload: { ...reading!.value, requestId: input.requestId },
@@ -815,7 +836,7 @@ export class OpenCodeBridge {
 }
 
 /**
- * An RPC answer the app can keep (packages/app/src/core/api.ts `REVALIDATED`): when the call carries
+ * An RPC read or project list the app can keep (packages/app/src/core/api.ts `revalidate`): when the call carries
  * `if-none-match`, a JSON 200 gets an `etag`, the hash of what this daemon sends after its projections and the
  * scope's filter, and a tag that still matches gets a 304 without a body, so a return visit's unchanged lists cost a
  * few bytes. Calls without the header and every other answer are left as they are.
@@ -826,8 +847,10 @@ function revalidated(
 ): OpenCodeCallResponse {
   const tag = input.headers?.["if-none-match"];
   const payload = response.payload;
-  if (typeof tag !== "string" || input.method !== "POST" || !input.path.startsWith("/api/rpc/"))
-    return response;
+  const kept =
+    (input.method === "POST" && input.path.startsWith("/api/rpc/")) ||
+    (input.method === "GET" && input.path === "/api/project");
+  if (typeof tag !== "string" || !kept) return response;
   if (payload.status !== 200 || payload.error !== null || payload.body.encoding !== "json")
     return response;
   const hash = new Bun.CryptoHasher("sha256")
@@ -843,8 +866,8 @@ function revalidated(
 }
 
 /**
- * Rows of native `/api/project` in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's
- * fallback to it (a slow `projects.list`) stays clean. The plugin marks its own `projects.list` rows.
+ * Rows of native `/api/project` in a throwaway folder come back `temporary: true`, so the app's project lists
+ * leave them out (oc-plugin's rule, `project-projection`).
  * OpenCode archives the project whose folders are gone, so nothing else is projected.
  */
 async function projectResponse(
