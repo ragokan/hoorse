@@ -42,7 +42,7 @@ export function repoBranchTotals(input: {
   files: readonly GitFileStatus[];
   commits: readonly GitCommit[];
   baseRef: string | null;
-  /** The daemon's net lines since the base; without it (an older daemon) the commits' lines are summed. */
+  /** The daemon's net lines since the base; without them (no base, or a diff too big to count) the commits' lines are summed. */
   total?: { additions: number; deletions: number };
 }): RepoBranchTotals {
   const uncommitted = uncommittedTotals(input.files);

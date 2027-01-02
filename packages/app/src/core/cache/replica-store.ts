@@ -38,7 +38,7 @@ export interface CachedReplica {
   folders?: Readonly<Record<string, SidebarFolderIdentity | null>>;
   hiddenProjectIDs?: readonly string[];
   controlFolder?: string | null;
-  /** When it was saved: the "last updated" an offline launch shows (absent in an envelope an older build wrote). */
+  /** When it was saved: the "last updated" an offline launch shows. */
   at?: number;
   /** Who the host's answers were for (Trustme's signed-in person): a replica is only shown to that person. */
   person?: string;

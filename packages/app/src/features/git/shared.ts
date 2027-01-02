@@ -36,13 +36,12 @@ const FILE_CHANGE: Record<GitFileChangeKind, readonly [label: string, letter: st
   untracked: ["Untracked", "?"],
 };
 
-// A kind this app doesn't know (from a newer daemon) reads as undefined.
 export function fileChangeLabel(status: GitFileChangeKind): string {
-  return FILE_CHANGE[status]?.[0];
+  return FILE_CHANGE[status][0];
 }
 
 export function fileChangeLetter(status: GitFileChangeKind): string {
-  return FILE_CHANGE[status]?.[1];
+  return FILE_CHANGE[status][1];
 }
 
 /** A size for shared Buttons: 44 pt on touch, 32 pt on a pointer. */
@@ -150,21 +149,6 @@ export function agentWorkedIn(
   return at === folder || at === root || at.startsWith(`${root}/`) || root.startsWith(`${at}/`);
 }
 
-/**
- * Hosts whose daemon reads the history with one `git log`: their commits answer carries `total`,
- * which arrived together with it. An older daemon runs three git processes a commit.
- */
-const cheapHistory = new WeakSet<HostStore>();
-
-export function noteHistoryAnswer(host: HostStore, answer: { total?: unknown }): void {
-  if (answer.total !== undefined) cheapHistory.add(host);
-}
-
-/** False for a tool that succeeded on such an older daemon: its history is read again when the run ends. */
-export function readsHistoryAfter(host: HostStore, eventType: string): boolean {
-  return eventType !== "session.tool.success" || cheapHistory.has(host);
-}
-
 /** A reader of the working tree (status) waits this long for quiet after file writes, at most this long in a stream. */
 export const WORKTREE_REFRESH: CoalesceTiming = { delayMs: 1_000, maxWaitMs: 5_000 };
 /**
@@ -183,7 +167,7 @@ export const HISTORY_REFRESH: CoalesceTiming = { delayMs: 5_000, maxWaitMs: 30_0
  * they bump the tick only for a reader that asks for them (`writes`: how long to coalesce a burst),
  * and then once per burst. A branch tab or a commit diff asks for none.
  */
-export function useGitEvents(ctx: GitReadContext, options: { writes?: CoalesceTiming; history?: boolean } = {}): () => number {
+export function useGitEvents(ctx: GitReadContext, options: { writes?: CoalesceTiming } = {}): () => number {
   const tick = signal(0);
   effect(() => {
     const host = ctx.host();
@@ -196,7 +180,7 @@ export function useGitEvents(ctx: GitReadContext, options: { writes?: CoalesceTi
       if (frame.type === "event") {
         const event = frame.event;
         if (options.writes && untracked(() => agentWorkedIn(host, event, root, ctx.scope?.folder))) {
-          if (!options.history || readsHistoryAfter(host, event.type)) writes.poke();
+          writes.poke();
           return;
         }
         const directory = (event as { location?: { directory?: string } }).location?.directory;
