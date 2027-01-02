@@ -1,7 +1,11 @@
 import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { scorePathMatch, type MatchScore } from "@hoorse/protocol/search/text-match";
+import {
+  compareMatchScores,
+  scorePathMatch,
+  type MatchScore,
+} from "@hoorse/protocol/search/text-match";
 import { createLimit } from "./limit.js";
 import { isPathInsideRoot } from "./path.js";
 
@@ -26,7 +30,6 @@ export interface SearchDirectoriesOptions {
 interface QueryPlan {
   isPathQuery: boolean;
   parentPart: string;
-  searchTerm: string;
   normalizedQuery: string;
   browseExactPath?: boolean;
 }
@@ -54,27 +57,18 @@ interface TraversedEntry extends ChildEntry {
   depth: number;
 }
 
-interface RankedEntry extends RankFields {
+interface RankedEntry {
   path: string;
   depth: number;
-}
-
-interface RankFields {
-  matchTier: number;
-  segmentIndex: number;
-  matchOffset: number;
-  fuzzyScore: number;
+  score: MatchScore;
 }
 
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
 const DEFAULT_MAX_DEPTH = 12;
 const DEFAULT_MAX_ENTRIES_SCANNED = 20_000;
-const MAX_CONFIDENT_FUZZY_SKIPS_PER_CHARACTER = 2;
-const NO_SEGMENT_INDEX = Number.MAX_SAFE_INTEGER;
-const NO_MATCH_OFFSET = Number.MAX_SAFE_INTEGER;
-const NO_FUZZY_SCORE = Number.MAX_SAFE_INTEGER;
-const NO_MATCH_TIER = 5;
+// A match spread over at most this much of the path per typed character ends a broad walk early.
+const MAX_CONFIDENT_SPREAD_PER_CHARACTER = 3;
 
 // Each pending fs call holds one of the threads in Bun's shared work pool (one per core), and a read on
 // a hung mount or a protected folder never returns. Searches pile up while the user types, so they
@@ -391,9 +385,7 @@ async function searchTree(
     if (input.signal?.aborted) break;
     if (
       scanned >= input.maxEntriesScanned ||
-      (threshold &&
-        scanned >= threshold &&
-        hasConfidentResult(ranked, input.plan.normalizedQuery || input.plan.searchTerm))
+      (threshold && scanned >= threshold && hasConfidentResult(ranked, input.plan.normalizedQuery))
     )
       break;
   }
@@ -490,157 +482,18 @@ function isInsideExcludedPath(absolutePath: string, input: SearchInput): boolean
   return false;
 }
 
+// The shared scorer over the path from the root, with a folder named as typed ahead of every other
+// match. An empty query scores every folder the same.
 function rankSuggestion(entry: TraversedEntry, input: SearchInput): RankedEntry | null {
   if (entry.name.startsWith(".")) return null;
-  const ranked = rank(entry, input);
-  if (input.plan.normalizedQuery && ranked.matchTier === NO_MATCH_TIER) return null;
-  return ranked;
-}
-
-function rank(entry: TraversedEntry, input: SearchInput): RankedEntry {
+  const query = input.plan.normalizedQuery.toLowerCase();
   const relativePath = normalizeRelativePath(input.root, entry.visiblePath);
-  const query = getRankQuery(input);
-  // Every match tier needs the query's alphanumeric characters in order in the path (the
-  // compact subsequence scorePathMatch ends at), so a path without them cannot match.
-  // Skipping the full scoring for the many non-matches keeps a broad scan affordable.
-  if (query && !canMatchCompactSubsequence(query, relativePath)) {
-    return {
-      path: entry.visiblePath,
-      matchTier: NO_MATCH_TIER,
-      segmentIndex: NO_SEGMENT_INDEX,
-      matchOffset: NO_MATCH_OFFSET,
-      fuzzyScore: NO_FUZZY_SCORE,
-      depth: relativePath === "." ? 0 : relativePath.split("/").length,
-    };
-  }
-  const lowerPath = relativePath.toLowerCase();
-  const segments = lowerPath === "." ? [] : lowerPath.split("/");
-  const pathScore = input.plan.isPathQuery && query ? scorePathMatch(query, relativePath) : null;
-  const rankFields = input.plan.isPathQuery
-    ? rankPathMatch(pathScore)
-    : rankTextMatch({ query, lowerPath, relativePath, segments });
-  return {
-    path: entry.visiblePath,
-    ...rankFields,
-    depth: relativePath === "." ? 0 : segments.length,
-  };
-}
-
-function getRankQuery(input: SearchInput): string {
-  return (
-    input.plan.isPathQuery ? input.plan.normalizedQuery : input.plan.searchTerm
-  ).toLowerCase();
-}
-
-function rankPathMatch(pathScore: MatchScore | null): RankFields {
-  return {
-    matchTier: pathScore ? Math.min(pathScore.tier, 4) : NO_MATCH_TIER,
-    segmentIndex: NO_SEGMENT_INDEX,
-    matchOffset: pathScore?.offset ?? NO_MATCH_OFFSET,
-    fuzzyScore: pathScore?.spread ?? NO_FUZZY_SCORE,
-  };
-}
-
-function canMatchCompactSubsequence(query: string, candidatePath: string): boolean {
-  let queryIndex = 0;
-  const alnum = (code: number): number => {
-    const lower = code >= 65 && code <= 90 ? code + 32 : code;
-    return (lower >= 97 && lower <= 122) || (lower >= 48 && lower <= 57) ? lower : -1;
-  };
-  while (queryIndex < query.length && alnum(query.charCodeAt(queryIndex)) < 0) queryIndex += 1;
-  for (let index = 0; index < candidatePath.length && queryIndex < query.length; index += 1) {
-    // Non-ASCII letters can lower-case to ASCII (and scorePathMatch lower-cases first),
-    // so let the full scoring decide those paths.
-    if (candidatePath.charCodeAt(index) > 127) return true;
-    if (alnum(candidatePath.charCodeAt(index)) === alnum(query.charCodeAt(queryIndex))) {
-      queryIndex += 1;
-      while (queryIndex < query.length && alnum(query.charCodeAt(queryIndex)) < 0) queryIndex += 1;
-    }
-  }
-  return queryIndex >= query.length;
-}
-
-function rankTextMatch(input: {
-  query: string;
-  lowerPath: string;
-  relativePath: string;
-  segments: string[];
-}): RankFields {
-  const { query, lowerPath, relativePath, segments } = input;
-  const offset = lowerPath.indexOf(query);
-  const fuzzyScore = scoreFuzzySubsequence(query, segments.at(-1) ?? "");
-  if (!query) {
-    return {
-      matchTier: 3,
-      segmentIndex: NO_SEGMENT_INDEX,
-      matchOffset: NO_MATCH_OFFSET,
-      fuzzyScore: NO_FUZZY_SCORE,
-    };
-  }
-  const segmentRank = rankSegmentMatch({ query, segments, offset, fuzzyScore });
-  if (segmentRank) return segmentRank;
-  if (offset >= 0) {
-    return {
-      matchTier: 3,
-      segmentIndex: NO_SEGMENT_INDEX,
-      matchOffset: offset,
-      fuzzyScore: fuzzyScore ?? NO_FUZZY_SCORE,
-    };
-  }
-  if (fuzzyScore !== null) {
-    return {
-      matchTier: 4,
-      segmentIndex: NO_SEGMENT_INDEX,
-      matchOffset: offset >= 0 ? offset : NO_MATCH_OFFSET,
-      fuzzyScore,
-    };
-  }
-  // Scored only here: a segment, substring or fuzzy hit above never needs the path score.
-  const pathScore = scorePathMatch(query, relativePath);
-  return {
-    matchTier: pathScore ? Math.min(pathScore.tier, 4) : NO_MATCH_TIER,
-    segmentIndex: NO_SEGMENT_INDEX,
-    matchOffset: pathScore?.offset ?? NO_MATCH_OFFSET,
-    fuzzyScore: pathScore?.spread ?? NO_FUZZY_SCORE,
-  };
-}
-
-function rankSegmentMatch(input: {
-  query: string;
-  segments: string[];
-  offset: number;
-  fuzzyScore: number | null;
-}): RankFields | null {
-  const { query, segments, offset, fuzzyScore } = input;
-  const matchOffset = offset >= 0 ? offset : NO_MATCH_OFFSET;
-  const exact = segments.findIndex((segment) => segment === query);
-  if (exact >= 0) {
-    return {
-      matchTier: 0,
-      segmentIndex: exact,
-      matchOffset,
-      fuzzyScore: fuzzyScore ?? NO_FUZZY_SCORE,
-    };
-  }
-  const prefix = segments.findIndex((segment) => segment.startsWith(query));
-  if (prefix >= 0) {
-    return {
-      matchTier: 1,
-      segmentIndex: prefix,
-      matchOffset,
-      fuzzyScore: fuzzyScore ?? NO_FUZZY_SCORE,
-    };
-  }
-  const substring = segments.findIndex((segment) => segment.includes(query));
-  if (substring >= 0) {
-    return {
-      matchTier: 2,
-      segmentIndex: substring,
-      matchOffset,
-      fuzzyScore: fuzzyScore ?? NO_FUZZY_SCORE,
-    };
-  }
-  return null;
+  const score =
+    entry.name.toLowerCase() === query
+      ? { tier: 0, offset: 0 }
+      : scorePathMatch(query, relativePath);
+  if (!score) return null;
+  return { path: entry.visiblePath, depth: relativePath.split("/").length, score };
 }
 
 function sortAndFormat(entries: RankedEntry[]): string[] {
@@ -654,20 +507,15 @@ function sortAndFormat(entries: RankedEntry[]): string[] {
 
 function compareRank(left: RankedEntry, right: RankedEntry): number {
   return (
-    left.matchTier - right.matchTier ||
-    left.segmentIndex - right.segmentIndex ||
-    left.matchOffset - right.matchOffset ||
-    left.fuzzyScore - right.fuzzyScore ||
+    compareMatchScores(left.score, right.score) ||
     left.depth - right.depth ||
     left.path.localeCompare(right.path)
   );
 }
 
 function hasConfidentResult(entries: RankedEntry[], query: string): boolean {
-  const maxFuzzyScore = query.length * MAX_CONFIDENT_FUZZY_SKIPS_PER_CHARACTER;
-  return entries.some(
-    (entry) => entry.matchTier < 4 || (entry.matchTier === 4 && entry.fuzzyScore <= maxFuzzyScore),
-  );
+  const maxSpread = query.length * MAX_CONFIDENT_SPREAD_PER_CHARACTER;
+  return entries.some((entry) => (entry.score.spread ?? 0) <= maxSpread);
 }
 
 function parseQuery(input: {
@@ -684,13 +532,12 @@ function parseQuery(input: {
   if (!normalized) {
     const explicitlyBrowseRoot = rooted || typed === ".";
     if (!explicitlyBrowseRoot) return null;
-    return { isPathQuery: true, parentPart: "", searchTerm: "", normalizedQuery: "" };
+    return { isPathQuery: true, parentPart: "", normalizedQuery: "" };
   }
   if (normalizedInput.isAbsolute && isFilesystemRoot(input.root) && !normalized.includes("/")) {
     return {
       isPathQuery: true,
       parentPart: normalized,
-      searchTerm: "",
       normalizedQuery: normalized,
       browseExactPath: true,
     };
@@ -700,7 +547,6 @@ function parseQuery(input: {
   return {
     isPathQuery,
     parentPart: isPathQuery && slash >= 0 ? normalized.slice(0, slash) : "",
-    searchTerm: isPathQuery && slash >= 0 ? normalized.slice(slash + 1) : normalized,
     normalizedQuery: normalized,
   };
 }
@@ -800,19 +646,4 @@ function normalizeLimit(limit: number | undefined): number {
 function normalizeRelativePath(root: string, absolutePath: string): string {
   const relative = path.relative(root, absolutePath);
   return relative ? relative.split(path.sep).join("/") : ".";
-}
-
-function scoreFuzzySubsequence(query: string, candidate: string): number | null {
-  let queryIndex = 0;
-  let first = -1;
-  let previous = -1;
-  let gaps = 0;
-  for (let index = 0; index < candidate.length && queryIndex < query.length; index += 1) {
-    if (candidate[index] !== query[queryIndex]) continue;
-    if (first < 0) first = index;
-    if (previous >= 0) gaps += index - previous - 1;
-    previous = index;
-    queryIndex += 1;
-  }
-  return queryIndex === query.length && first >= 0 ? first + gaps : null;
 }
