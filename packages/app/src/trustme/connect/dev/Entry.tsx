@@ -197,15 +197,15 @@ async function start(scenario: string): Promise<void> {
   fixtureTransport(base).addRpcHandler(async (method, input) => {
     switch (method) {
       case "trustme.people.list":
-        return { output: { payload: { me: "alex", people: [{ id: "alex", name: "Alex", seesAll: false }, { id: "sam", name: "Sam", seesAll: false }] } } };
+        return { output: { payload: { me: "alex", people: [{ id: "alex", name: "Alex" }, { id: "sam", name: "Sam" }] } } };
       case "trustme.agents.list":
         return {
           output: {
             payload: {
               agents: [
-                { directory: FOLDERS.aurora, name: "Aurora Helper", private: false, sharedWith: [] },
-                { directory: FOLDERS.notes, name: "Household notes", private: false, sharedWith: ["sam"] },
-                { directory: FOLDERS.lab, name: "Signal Lab", private: true, sharedWith: [] },
+                { directory: FOLDERS.aurora, name: "Aurora Helper", sharedWith: [] },
+                { directory: FOLDERS.notes, name: "Household notes", sharedWith: ["sam"] },
+                { directory: FOLDERS.lab, name: "Signal Lab", sharedWith: [] },
               ],
             },
           },

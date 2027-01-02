@@ -1,8 +1,8 @@
 // The agents' computers at a glance (docs/trustme.md#agent-computers): whether they are on and with what budget, each
-// computer's state, its memory on the host and its last command, and the end of their log. Reads only; it starts and
+// computer's state, its memory on the host and its last command, and the end of their log, as one line of JSON. Reads only; it starts and
 // stops nothing. Turning computers off is `"enabled": false` in <root>/computers.json. With --pull it pulls the image new
 // computers start from instead (bootstrap.ts runs that last).
-//   bun trustme/install/computers.ts [--root DIR] [--json] [--pull [--dry-run]]
+//   bun trustme/install/computers.ts [--root DIR] [--pull [--dry-run]]
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -14,7 +14,6 @@ import {
 import { computersLogPath, readComputers } from "../opencode-plugin/src/sandbox/config";
 import {
   Args,
-  emitResult,
   errorMessage,
   EXIT_FAIL,
   EXIT_OK,
@@ -139,50 +138,25 @@ export async function pullComputerImage(root: string, dryRun = false): Promise<I
   }
 }
 
-export function formatStatus(status: ComputersStatus): string {
-  const lines = [
-    status.on
-      ? `Computers on: at most ${status.budget!.maxRunning} at once, ${status.budget!.memoryMiB} MiB and ${status.budget!.cpus} CPUs each, stopped after ${status.budget!.idleMinutes} idle minutes, network ${status.budget!.network}.`
-      : `Computers off (${status.reason}): every agent's shell is denied.`,
-    `${status.running} running, ${status.hostMiB} MiB on the host.`,
-  ];
-  for (const computer of status.computers)
-    lines.push(
-      [
-        `  ${computer.agent.padEnd(24)} ${computer.state.padEnd(8)}`,
-        computer.hostMiB === undefined ? "" : `${computer.hostMiB} MiB`,
-        computer.idleSeconds === undefined
-          ? "never used"
-          : `last command ${computer.idleSeconds} s ago`,
-        computer.busy ? "busy" : "",
-      ]
-        .filter(Boolean)
-        .join("  "),
-    );
-  if (status.log.length > 0) lines.push("Log:", ...status.log.map((line) => `  ${line}`));
-  return lines.join("\n");
-}
-
 if (import.meta.main) {
   try {
     const args = new Args(process.argv.slice(2), {
       values: ["root"],
-      switches: ["json", "pull", "dry-run"],
+      switches: ["pull", "dry-run"],
     });
     const root = resolve(expandHome(args.get("root", join(homeDir(), ".trustme"))!));
     if (args.has("pull")) {
       const pull = await pullComputerImage(root, args.has("dry-run"));
-      const code = pull.ok ? EXIT_OK : EXIT_FAIL;
-      emitResult({ code, lines: [pull.line] }, { json: args.has("json") });
-      process.exit(code);
+      console.log(pull.line);
+      process.exit(pull.ok ? EXIT_OK : EXIT_FAIL);
     }
     const status = await computersStatus(root);
-    console.log(args.has("json") ? JSON.stringify(status) : formatStatus(status));
+    console.log(JSON.stringify(status));
     process.exit(EXIT_OK);
   } catch (error) {
     if (error instanceof UsageError) {
       console.error(
-        `${error.message}\nusage: bun trustme/install/computers.ts [--root DIR] [--json] [--pull [--dry-run]]`,
+        `${error.message}\nusage: bun trustme/install/computers.ts [--root DIR] [--pull [--dry-run]]`,
       );
       process.exit(EXIT_USAGE);
     }

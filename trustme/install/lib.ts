@@ -269,23 +269,10 @@ export function fail(line: string): void {
   console.error(line);
 }
 
-/** Prints a script's result: --json as one envelope, otherwise one line per result (dry-run prefixed). */
-export function emitResult(
-  result: { code: number; lines: string[] },
-  options: { json: boolean; dryRun?: boolean },
-): void {
-  if (options.json) {
-    log(
-      JSON.stringify(
-        { ok: result.code === EXIT_OK, code: result.code, lines: result.lines },
-        null,
-        2,
-      ),
-    );
-    return;
-  }
-  for (const line of result.lines) {
-    const prefix = options.dryRun && !line.startsWith("[dry-run]") ? "[dry-run] " : "";
+/** Prints a script's result, one line each (a dry run's prefixed). */
+export function emitResult(lines: string[], dryRun: boolean): void {
+  for (const line of lines) {
+    const prefix = dryRun && !line.startsWith("[dry-run]") ? "[dry-run] " : "";
     log(`${prefix}${line}`);
   }
 }

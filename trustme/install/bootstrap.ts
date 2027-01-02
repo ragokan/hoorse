@@ -5,7 +5,7 @@
 //
 //   bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
 //        [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID]
-//        [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run] [--json]
+//        [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run]
 //
 // What the installed files name stays when a run doesn't name it: the OpenCode, cc-proxy and claude binaries, the PATH, the
 // pool's address and the browser settings. Every other value that differs is printed before it is replaced. An OpenCode
@@ -87,7 +87,6 @@ export interface BootstrapOptions {
   poolKeySource: string;
   restart: boolean;
   dryRun: boolean;
-  json?: boolean;
   home: string;
   launchAgentsDir: string;
   env?: NodeJS.ProcessEnv;
@@ -99,7 +98,7 @@ export interface BootstrapResult {
 }
 
 const USAGE =
-  "usage: bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN] [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run] [--json]";
+  "usage: bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN] [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE] [--from DIR] [--restart] [--dry-run]";
 
 export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptions {
   const args = new Args(argv, {
@@ -114,7 +113,7 @@ export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptio
       "pool-key-source",
       "from",
     ],
-    switches: ["restart", "dry-run", "json"],
+    switches: ["restart", "dry-run"],
   });
   if (args.has("help")) throw new UsageError(USAGE);
   if (args.positionals.length) throw new UsageError(`unexpected argument ${args.positionals[0]}`);
@@ -138,7 +137,6 @@ export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptio
     ),
     restart: args.has("restart"),
     dryRun: args.has("dry-run"),
-    json: args.has("json"),
     home,
     launchAgentsDir: join(home, "Library/LaunchAgents"),
   };
@@ -472,7 +470,7 @@ if (import.meta.main) {
   try {
     const options = parseBootstrapArgs(process.argv.slice(2), home);
     const result = await bootstrapInstance(options);
-    emitResult(result, { json: options.json ?? false, dryRun: options.dryRun });
+    emitResult(result.lines, options.dryRun);
     process.exit(result.code);
   } catch (error) {
     if (error instanceof UsageError) {

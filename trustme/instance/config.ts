@@ -3,15 +3,11 @@
 // opencode-improved and Trustme's plugin, both from Trustme's own Hoorse checkout. It never owns a Claude pool: it reaches the host's
 // pool as a remote client.
 //
-//   bun trustme/instance/config.ts --root <dir> --checkout <Trustme's Hoorse checkout> [--oc-plugin <dir>] [--opencode <binary>]
-//     [--browser-person <person id>] [--ardia-binary <path>] [--ardia-home <dir>]
-//
-// writes the files (folders 0700, files 0600), keeps the password of an existing service.json, and prints how to load the
-// launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Gemini AI and the image
+// bootstrap.ts writes them with writeInstance (folders 0700, files 0600), which keeps the password of an existing
+// service.json. The optional <root>/providers.json (host config, 0600) connects Gemini AI and the image
 // model: { "google": { "apiKey": "..." }, "aigateway": { "baseURL": "https://aigateway.example.test/v1", "apiKey": "..." } }.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { ACTING_TOOLS } from "../opencode-plugin/src/google/names";
 
 export const TRUSTME_OPENCODE_PORT = 49375;
@@ -96,9 +92,9 @@ export interface InstanceOptions {
   claudePath?: string;
   /** Person id of the browser's owner; Ardia tools run only in turns by this person. */
   browserPerson?: string;
-  /** The ardia command; the CLI defaults it to <login home>/.local/bin/ardia. */
+  /** The ardia command; the plugin defaults it to <ardiaHome>/.local/bin/ardia. */
   ardiaBinary?: string;
-  /** The login home Ardia children use as HOME; the CLI defaults it to the login home. */
+  /** The login home Ardia children use as HOME. */
   ardiaHome?: string;
   /** Default model for OpenCode's generate_image tool (default aigateway/mai-image-2.7). */
   imageModel?: string;
@@ -395,52 +391,4 @@ export function readImageProvider(root: string): ImageProviderOptions | undefine
     ...(optional("package") ? { package: optional("package") } : {}),
     ...(optional("name") ? { name: optional("name") } : {}),
   };
-}
-
-if (import.meta.main) {
-  const args = process.argv.slice(2);
-  const flag = (name: string) => {
-    const at = args.indexOf(`--${name}`);
-    return at >= 0 ? args[at + 1] : undefined;
-  };
-  const home = homedir();
-  const root = flag("root");
-  const checkout = flag("checkout");
-  if (!root || !checkout) {
-    console.error(
-      "usage: bun trustme/instance/config.ts --root <dir> --checkout <Trustme's Hoorse checkout> [--oc-plugin <dir>] [--opencode <binary>]",
-    );
-    process.exit(2);
-  }
-  const ocPlugin = flag("oc-plugin");
-  const browserPerson = flag("browser-person");
-  const ardiaHome = resolve(flag("ardia-home") ?? home);
-  const ardiaBinary = resolve(flag("ardia-binary") ?? join(ardiaHome, ".local", "bin", "ardia"));
-  const imageProvider = readImageProvider(resolve(root)) ?? undefined;
-  const opencode = resolve(flag("opencode") ?? instancePaths(resolve(root)).binary);
-  const neon = readNeonProvider(resolve(root));
-  const files = writeInstance({
-    root: resolve(root),
-    checkout: resolve(checkout),
-    ocPlugin: resolve(ocPlugin ?? join(checkout, "packages", "oc-plugin")),
-    opencode,
-    path: [
-      join(home, ".local/bin"),
-      dirname(opencode),
-      join(home, ".bun/bin"),
-      join(home, ".cargo/bin"),
-    ]
-      .concat(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
-      .join(":"),
-    ...(browserPerson ? { browserPerson } : {}),
-    ardiaBinary,
-    ardiaHome,
-    ...(imageProvider ? { imageProvider } : {}),
-    ...(neon ? { neon } : {}),
-  });
-  for (const path of Object.keys(files)) console.log(`wrote ${path}`);
-  const plist = instancePaths(resolve(root)).plist;
-  console.log(
-    `load: cp ${plist} ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/${TRUSTME_OPENCODE_LABEL}.plist`,
-  );
 }

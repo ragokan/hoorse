@@ -7,7 +7,7 @@
 //
 //   bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE]
 //        [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password]
-//        [--restart] [--dry-run] [--json]
+//        [--restart] [--dry-run]
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the daemon is running, or a
 // password hash exists without its plain file).
@@ -55,7 +55,6 @@ export interface DaemonOptions {
   resetPassword: boolean;
   restart: boolean;
   dryRun: boolean;
-  json?: boolean;
   home: string;
   launchAgentsDir: string;
   launchdSourceDir: string;
@@ -71,12 +70,12 @@ export interface DaemonResult {
 }
 
 const USAGE =
-  "usage: bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE] [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]";
+  "usage: bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE] [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run]";
 
 export function parseDaemonArgs(argv: string[], home: string): DaemonOptions {
   const args = new Args(argv, {
     values: ["hostname", "root", "checkout", "entry", "bun", "binary", "port", "password-file"],
-    switches: ["network", "reset-password", "restart", "dry-run", "json"],
+    switches: ["network", "reset-password", "restart", "dry-run"],
   });
   if (args.has("help")) throw new UsageError(USAGE);
   if (args.positionals.length) throw new UsageError(`unexpected argument ${args.positionals[0]}`);
@@ -99,7 +98,6 @@ export function parseDaemonArgs(argv: string[], home: string): DaemonOptions {
     resetPassword: args.has("reset-password"),
     restart: args.has("restart"),
     dryRun: args.has("dry-run"),
-    json: args.has("json"),
     home,
     launchAgentsDir: join(home, "Library/LaunchAgents"),
     launchdSourceDir: join(root, "launchd"),
@@ -506,7 +504,7 @@ if (import.meta.main) {
   try {
     const options = parseDaemonArgs(process.argv.slice(2), home);
     const result = await installDaemon(options);
-    emitResult(result, { json: options.json ?? false, dryRun: options.dryRun });
+    emitResult(result.lines, options.dryRun);
     process.exit(result.code);
   } catch (error) {
     if (error instanceof UsageError) {

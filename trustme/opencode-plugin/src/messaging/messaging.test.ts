@@ -67,8 +67,8 @@ beforeAll(async () => {
     agentsFile,
     JSON.stringify({
       agents: {
-        [targetDir]: { private: true, sharedWith: ["alex"], mainSessionId: "ses_mail_main" },
-        [otherDir]: { private: false, sharedWith: [] },
+        [targetDir]: { sharedWith: ["alex"], mainSessionId: "ses_mail_main" },
+        [otherDir]: { sharedWith: [] },
       },
     }),
   );
