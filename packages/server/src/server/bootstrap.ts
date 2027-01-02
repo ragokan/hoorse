@@ -108,7 +108,7 @@ export interface HoorseDaemon {
 }
 
 export interface HoorseDaemonDependencies {
-  opencodeDiscovery?: { environment?: NodeJS.ProcessEnv; port?: number };
+  opencodeDiscovery?: { environment?: NodeJS.ProcessEnv };
   opencodeBridge?: OpenCodeBridgeOptions;
   problemLog?: DaemonProblemStore;
   autoListen?: Pick<AutoListenersOptions, "readInterfaces" | "schedule">;
@@ -530,12 +530,9 @@ export async function createHoorseDaemon(
         unlinkSync(listenTarget.path);
       boundListenTarget = bindListeners();
       const serviceConfig = config.opencode?.service;
-      const discoveryOverrides = dependencies.opencodeDiscovery ?? {};
-      const nativeEnvironment = discoveryOverrides.environment ?? process.env;
       const connection = openCodeConnection(
         serviceConfig,
-        nativeEnvironment,
-        discoveryOverrides.port,
+        dependencies.opencodeDiscovery?.environment ?? process.env,
       );
       openCodeBridge = new OpenCodeBridge({
         logger: rootLogger.child({ module: "opencode" }),

@@ -78,8 +78,6 @@ export interface OpenCodeConnectionOptions {
   endpoint?: OpenCodeEndpoint;
   // Observation-only native discovery, resolved on each new connection/request.
   endpointProvider?: () => Promise<OpenCodeEndpoint>;
-  // Passive, non-secret metadata for a sustained outage; never used to authorize a connection.
-  unavailableContext?: () => Promise<Record<string, unknown>>;
   // Managed discovery record; also protects the private native path when a provider owns discovery.
   serviceFile?: string;
   logger?: OpenCodeLogger;
@@ -156,11 +154,6 @@ export class OpenCodeConnection {
   constructor(private readonly options: OpenCodeConnectionOptions) {
     this.logger = options.logger;
     this.serviceFile = options.serviceFile;
-  }
-  async unavailableContext(): Promise<Record<string, unknown>> {
-    return (
-      this.options.unavailableContext?.().catch(() => ({ reason: "diagnosis_unavailable" })) ?? {}
-    );
   }
   /**
    * The service's endpoint. A registration is proven with file reads and an authenticated request, so

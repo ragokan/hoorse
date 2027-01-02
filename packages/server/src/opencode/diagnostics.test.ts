@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { EventStreamDiagnostics, NativeCallDiagnostics } from "./diagnostics.js";
 import { OpenCodeConnection } from "./connection.js";
 
-test("1386 event-stream failures retain two ongoing warnings and one complete recovery, then rearm", async () => {
+test("1386 event-stream failures retain two ongoing warnings and one complete recovery, then rearm", () => {
   const warnings: Record<string, unknown>[] = [];
   let now = 0;
   using _clock = spyOn(Date, "now").mockImplementation(() => now);
@@ -19,7 +19,7 @@ test("1386 event-stream failures retain two ongoing warnings and one complete re
     }),
   );
   for (let attempt = 1; attempt <= 1386; attempt++) {
-    await diagnostics.failed("opencode_unavailable");
+    diagnostics.failed("opencode_unavailable");
     now += 3000;
   }
   expect(warnings).toHaveLength(2);
@@ -31,15 +31,15 @@ test("1386 event-stream failures retain two ongoing warnings and one complete re
     status: "recovered",
   });
   const incident = warnings[0].incidentId;
-  await diagnostics.failed("opencode_unavailable");
+  diagnostics.failed("opencode_unavailable");
   now += 61_000;
-  await diagnostics.failed("opencode_unavailable");
+  diagnostics.failed("opencode_unavailable");
   expect(warnings).toHaveLength(4);
   expect(warnings[3].incidentId).not.toBe(incident);
   expect(warnings[3]).toMatchObject({ attempts: 2, downtimeMs: 61_000 });
 });
 
-test("OpenCode stopped from Settings raises no outage warning, and its outage clock starts at Start", async () => {
+test("OpenCode stopped from Settings raises no outage warning, and its outage clock starts at Start", () => {
   const warnings: Record<string, unknown>[] = [];
   const outcomes: string[] = [];
   let now = 0;
@@ -54,11 +54,11 @@ test("OpenCode stopped from Settings raises no outage warning, and its outage cl
   };
   const diagnostics = new EventStreamDiagnostics(new OpenCodeConnection({ logger }));
   for (let attempt = 0; attempt < 400; attempt++) {
-    await diagnostics.failed("opencode_stopped");
+    diagnostics.failed("opencode_stopped");
     now += 3000;
   }
   // Start lifts the hold; a brief gap before the new server answers is not a 20-minute outage.
-  await diagnostics.failed("opencode_unavailable");
+  diagnostics.failed("opencode_unavailable");
   expect(warnings).toEqual([]);
   const calls = new NativeCallDiagnostics(
     { ...logger, warn: (fields) => outcomes.push(String(fields.errorCode)) },

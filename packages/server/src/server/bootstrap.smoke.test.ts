@@ -7,7 +7,7 @@ import http from "node:http";
 import path from "node:path";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createLogger } from "./logger.js";
-import { describe, expect, test, vi } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createHoorseDaemon, type HoorseDaemonConfig } from "./bootstrap.js";
 import { parseListenString } from "@hoorse/protocol/listen-address";
 import type { HostnamesConfig } from "./hostnames.js";
@@ -18,51 +18,9 @@ import { daemonLaunchEnvironment } from "./config-environment.js";
 import { createTestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 
 import { waitFor } from "../../../../test-utils/bun.js";
-import { createIsolatedService } from "../opencode-service/test-instance.js";
-import * as listenerLookup from "../opencode-service/listener.js";
 import { removeAfter } from "../../../../test-utils/remove-after.js";
 import { closing } from "../../../../test-utils/closing.js";
 import { resolveDaemonVersion } from "./daemon-version.js";
-
-test("external daemon outage milestones inspect only the injected native port", async () => {
-  const fixture = await createIsolatedService();
-  // No native launch settings or registration: diagnosis must use bootstrap's injected fallback.
-  await rm(path.join(fixture.root, "config/opencode/service.json"));
-  const lookup = vi.spyOn(listenerLookup, "loopbackListener").mockResolvedValue(undefined);
-  const wallTime = Date.now;
-  let elapsed = 0;
-  const clock = vi.spyOn(Date, "now").mockImplementation(() => wallTime() + elapsed);
-  const lines: Array<{ msg: string; port?: number }> = [];
-  const logger = createLogger(
-    { level: "debug" },
-    { write: (line: string) => lines.push(JSON.parse(line)) },
-  );
-  let daemon: Awaited<ReturnType<typeof createTestHoorseDaemon>> | undefined;
-  try {
-    daemon = await createTestHoorseDaemon({
-      logger,
-      opencode: { service: { mode: "external", passwordSource: "native" } },
-      opencodeDiscovery: { environment: fixture.environment, port: fixture.port },
-    });
-    await waitFor(() =>
-      expect(lines.some((line) => line.msg === "OpenCode event stream disconnected")).toBe(true),
-    );
-    elapsed = 61_000;
-    await waitFor(() => expect(lookup).toHaveBeenCalled());
-    expect(lookup.mock.calls).toEqual([[fixture.port]]);
-    expect(lines).toContainEqual(
-      expect.objectContaining({
-        msg: "OpenCode event stream remains unavailable",
-        port: fixture.port,
-      }),
-    );
-  } finally {
-    await daemon?.close();
-    clock.mockRestore();
-    lookup.mockRestore();
-    await fixture.close();
-  }
-});
 
 test("loopback origins stay forbidden without becoming retained warnings", async () => {
   const lines: Array<{ level: number; msg: string }> = [];

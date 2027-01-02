@@ -636,7 +636,7 @@ export class OpenCodeEvents {
           this.gap(subscription, "upstream_down");
       }
       if (signal.aborted) break;
-      const failures = await diagnostics.failed(reason);
+      const failures = diagnostics.failed(reason);
       await delay(Math.min(250 * 2 ** (failures - 1), 3_000), signal);
     }
   }

@@ -63,8 +63,6 @@ Logs keeps sustained OpenCode event-stream incidents after recovery so their tot
 attempt count remain visible. Brief outages and per-call transport transitions stay INFO.
 A 60-second warning, one ten-minute ongoing milestone and the completed incident share an
 `incidentId`. Recovery's warning level preserves that history and does not signal a new failure.
-Passive [native service diagnosis](opencode.md#persistent-shared-service) is captured at the ongoing
-milestones; recovery carries the last observation, not a fresh health verdict.
 Incidents are process-local: after a daemon restart, its absent interval has no observations to
 continue. Retained warnings are historical evidence rather than persistent health state.
 
