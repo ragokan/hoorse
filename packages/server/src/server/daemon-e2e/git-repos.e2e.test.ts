@@ -157,19 +157,15 @@ describe("git.repos discovery", () => {
     await writeFile(join(one, "new.txt"), "new\n");
     expect((await list("c2"))[0]).toEqual(["one", "main", 0]);
     const now = Date.now();
-    const clock = spyOn(Date, "now").mockReturnValue(now + 16_000);
-    try {
-      expect(await list("c3")).toEqual([
-        ["one", "feature", 1],
-        ["two", "main", 0],
-      ]);
-      // A detached head is not shown under the branch it was on.
-      await git(one, ["switch", "-q", "--detach"]);
-      clock.mockReturnValue(now + 32_000);
-      expect((await list("c4"))[0]).toEqual(["one", null, 1]);
-    } finally {
-      clock.mockRestore();
-    }
+    using clock = spyOn(Date, "now").mockReturnValue(now + 16_000);
+    expect(await list("c3")).toEqual([
+      ["one", "feature", 1],
+      ["two", "main", 0],
+    ]);
+    // A detached head is not shown under the branch it was on.
+    await git(one, ["switch", "-q", "--detach"]);
+    clock.mockReturnValue(now + 32_000);
+    expect((await list("c4"))[0]).toEqual(["one", null, 1]);
   });
 
   test("lists shallower repositories first, and a linked worktree beside its repository", async () => {

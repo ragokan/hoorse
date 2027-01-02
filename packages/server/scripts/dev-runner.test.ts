@@ -40,7 +40,7 @@ async function devRunnerFixture(daemonSource: (marker: (name: string) => string)
     root,
     child,
     stderr,
-    async dispose() {
+    async [Symbol.asyncDispose]() {
       signalGroup(child.pid, "SIGKILL");
       await Promise.allSettled([child.exited, stdout, stderr]);
       await rm(root, { recursive: true, force: true });
@@ -49,10 +49,8 @@ async function devRunnerFixture(daemonSource: (marker: (name: string) => string)
 }
 
 test("the dev runner forwards shutdown, waits for drain and returns the daemon's status using its own Bun", async () => {
-  let fixture: Awaited<ReturnType<typeof devRunnerFixture>> | undefined;
-  try {
-    fixture = await devRunnerFixture(
-      (marker) => `
+  await using fixture = await devRunnerFixture(
+    (marker) => `
       import { existsSync, writeFileSync } from "node:fs";
       process.on("SIGTERM", async () => {
         writeFileSync(${marker("signal")}, "SIGTERM");
@@ -62,52 +60,44 @@ test("the dev runner forwards shutdown, waits for drain and returns the daemon's
       writeFileSync(${marker("ready")}, JSON.stringify({ args: process.argv.slice(2), preloaded: globalThis.preloaded === true }));
       setInterval(() => {}, 1000);
     `,
-    );
-    const { root, child } = fixture;
-    await waitFor(
-      async () => {
-        expect(child.exitCode).toBeNull();
-        expect(JSON.parse(await readFile(join(root, "ready"), "utf8"))).toEqual({
-          args: ["--probe"],
-          preloaded: true,
-        });
-      },
-      { timeout: 3000 },
-    );
-    child.kill("SIGTERM");
-    await waitFor(async () => expect(await readFile(join(root, "signal"), "utf8")).toBe("SIGTERM"));
-    expect(child.exitCode).toBeNull();
-    await writeFile(join(root, "release"), "drained");
-    expect(await child.exited).toBe(37);
-    expect(await fixture.stderr).toBe("");
-  } finally {
-    await fixture?.dispose();
-  }
+  );
+  const { root, child } = fixture;
+  await waitFor(
+    async () => {
+      expect(child.exitCode).toBeNull();
+      expect(JSON.parse(await readFile(join(root, "ready"), "utf8"))).toEqual({
+        args: ["--probe"],
+        preloaded: true,
+      });
+    },
+    { timeout: 3000 },
+  );
+  child.kill("SIGTERM");
+  await waitFor(async () => expect(await readFile(join(root, "signal"), "utf8")).toBe("SIGTERM"));
+  expect(child.exitCode).toBeNull();
+  await writeFile(join(root, "release"), "drained");
+  expect(await child.exited).toBe(37);
+  expect(await fixture.stderr).toBe("");
 });
 
 // launchd relaunches the installed daemon when it exits to restart; the dev runner does the same.
 test("the dev runner relaunches a daemon that exits to restart", async () => {
-  let fixture: Awaited<ReturnType<typeof devRunnerFixture>> | undefined;
-  try {
-    const runs = join(tmpdir(), `hoorse-dev-runner-runs-${crypto.randomUUID()}`);
-    fixture = await devRunnerFixture(
-      () => `
+  const runs = join(tmpdir(), `hoorse-dev-runner-runs-${crypto.randomUUID()}`);
+  await using fixture = await devRunnerFixture(
+    () => `
       import { appendFileSync, readFileSync } from "node:fs";
       appendFileSync(${JSON.stringify(runs)}, "run\\n");
       if (readFileSync(${JSON.stringify(runs)}, "utf8").split("\\n").length < 3) process.exit(75);
       process.on("SIGTERM", () => process.exit(0));
       setInterval(() => {}, 1000);
     `,
-    );
-    const { child } = fixture;
-    await waitFor(async () => expect(await readFile(runs, "utf8")).toBe("run\nrun\n"), {
-      timeout: 5000,
-    });
-    expect(child.exitCode).toBeNull();
-    child.kill("SIGTERM");
-    expect(await child.exited).toBe(0);
-    await rm(runs, { force: true });
-  } finally {
-    await fixture?.dispose();
-  }
+  );
+  const { child } = fixture;
+  await waitFor(async () => expect(await readFile(runs, "utf8")).toBe("run\nrun\n"), {
+    timeout: 5000,
+  });
+  expect(child.exitCode).toBeNull();
+  child.kill("SIGTERM");
+  expect(await child.exited).toBe(0);
+  await rm(runs, { force: true });
 });

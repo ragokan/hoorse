@@ -49,22 +49,18 @@ test("groups helpers, extensions, aliases and macOS services", () => {
 });
 
 test("memoizes bundle ids for the same bundle path", () => {
-  const digest = spyOn(Bun.CryptoHasher.prototype, "digest");
-  try {
-    const bundle = "/Applications/Memoized.app";
-    const first = processIdentity(
-      { name: "Memoized", path: bundle + "/Contents/MacOS/Memoized" },
-      noOwner,
-    );
-    const second = processIdentity(
-      { name: "Helper", path: bundle + "/Contents/Frameworks/Helper.app/Contents/MacOS/Helper" },
-      noOwner,
-    );
-    expect(second?.id).toBe(first?.id);
-    expect(digest).toHaveBeenCalledTimes(1);
-  } finally {
-    digest.mockRestore();
-  }
+  using digest = spyOn(Bun.CryptoHasher.prototype, "digest");
+  const bundle = "/Applications/Memoized.app";
+  const first = processIdentity(
+    { name: "Memoized", path: bundle + "/Contents/MacOS/Memoized" },
+    noOwner,
+  );
+  const second = processIdentity(
+    { name: "Helper", path: bundle + "/Contents/Frameworks/Helper.app/Contents/MacOS/Helper" },
+    noOwner,
+  );
+  expect(second?.id).toBe(first?.id);
+  expect(digest).toHaveBeenCalledTimes(1);
 });
 
 test("uses one-core process percentages, including when PID identity changes", () => {

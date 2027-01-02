@@ -30,7 +30,10 @@ export function json<T>(response: Awaited<ReturnType<OpenCodeBridge["call"]>>): 
 export async function slowActivation(setup: string) {
   const plugin = await mkdtemp(join(tmpdir(), "hoorse-slow-plugin-"));
   await Bun.write(join(plugin, "server.mjs"), `export default { id: "slow", setup: ${setup} };\n`);
-  return { href: Bun.pathToFileURL(plugin).href, remove: () => rm(plugin, { recursive: true }) };
+  return {
+    href: Bun.pathToFileURL(plugin).href,
+    [Symbol.asyncDispose]: () => rm(plugin, { recursive: true }),
+  };
 }
 
 /** The native events among a subscription's messages. */

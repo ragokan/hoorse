@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { waitFor } from "../../../../test-utils/bun.js";
+import { closing } from "../../../../test-utils/closing.js";
 import { awaitLocationActivation } from "../../../../test-utils/opencode.js";
 import { OpenCodeBridge } from "./index.js";
 import { isolatedOpenCode } from "./test-utils/isolated.js";
@@ -15,29 +16,25 @@ import type { OpenCodeOutbound } from "@hoorse/protocol/opencode";
 // that file instead of after it.
 
 test("a Location that never finishes activating ends the wait with a named, bounded error", async () => {
-  const hung = await slowActivation(`() => new Promise(() => {})`);
-  const cold = await isolatedOpenCode({ plugins: [hung.href] });
-  const coldBridge = new OpenCodeBridge({ serviceFile: cold.serviceFile, activationWaitMs: 500 });
-  try {
-    const limits = await coldBridge.call(OWNER, {
-      type: "opencode.call.request",
-      requestId: randomUUID(),
-      method: "GET",
-      path: "/api/experimental/usage/limits",
-      query: { "location[directory]": cold.directory },
-    });
-    expect(limits.payload).toMatchObject({
-      status: 0,
-      error: {
-        code: "location_not_ready",
-        message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
-      },
-    });
-  } finally {
-    await coldBridge.close();
-    await cold.close();
-    await hung.remove();
-  }
+  await using hung = await slowActivation(`() => new Promise(() => {})`);
+  await using cold = await isolatedOpenCode({ plugins: [hung.href] });
+  await using coldBridge = closing(
+    new OpenCodeBridge({ serviceFile: cold.serviceFile, activationWaitMs: 500 }),
+  );
+  const limits = await coldBridge.call(OWNER, {
+    type: "opencode.call.request",
+    requestId: randomUUID(),
+    method: "GET",
+    path: "/api/experimental/usage/limits",
+    query: { "location[directory]": cold.directory },
+  });
+  expect(limits.payload).toMatchObject({
+    status: 0,
+    error: {
+      code: "location_not_ready",
+      message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
+    },
+  });
 }, 60_000);
 
 test("two Hoorse clients share OpenCode marks and recover them only on the same database", async () => {

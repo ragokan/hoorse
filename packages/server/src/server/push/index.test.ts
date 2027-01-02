@@ -6,6 +6,7 @@ import { createLogger, type Logger } from "../logger.js";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { waitFor } from "../../../../../test-utils/bun";
+import { closing, stopping } from "../../../../../test-utils/closing.js";
 import { Session } from "../session.js";
 import { DaemonConfigStore } from "../daemon-config-store.js";
 import { DownloadTokenStore } from "../file-download/token-store.js";
@@ -547,41 +548,38 @@ describe("push notifications", () => {
   test("a finish only spends the phone notification when Expo accepts it", async () => {
     let requests = 0;
     let idle = 0;
-    const expo = Bun.serve({
-      development: true,
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch() {
-        switch (++requests) {
-          case 1:
-            return Response.json({ errors: [] }, { status: 503 });
-          case 2:
-            return Response.json({ data: [{ status: "error" }] });
-          default:
-            return Response.json({ data: [{ status: "ok" }] });
-        }
-      },
-    });
-    const push = slowPush(undefined, {
+    await using expo = stopping(
+      Bun.serve({
+        development: true,
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch() {
+          switch (++requests) {
+            case 1:
+              return Response.json({ errors: [] }, { status: 503 });
+            case 2:
+              return Response.json({ data: [{ status: "error" }] });
+            default:
+              return Response.json({ data: [{ status: "ok" }] });
+          }
+        },
+      }),
+    );
+    await using push = slowPush(undefined, {
       idle: () => idle,
       expo: { baseUrl: `http://127.0.0.1:${expo.port}` },
     });
-    try {
-      for (const expectedRequests of [1, 2, 3, 3]) {
-        const reads = push.readCount("root");
-        idle += 10;
-        push.emit("session.execution.succeeded", "root");
-        await waitFor(() => {
-          expect(push.readCount("root")).toBeGreaterThan(reads);
-          expect(
-            JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
-          ).toEqual([]);
-        });
-        expect(requests).toBe(expectedRequests);
-      }
-    } finally {
-      await push.notifications.close();
-      await expo.stop(true);
+    for (const expectedRequests of [1, 2, 3, 3]) {
+      const reads = push.readCount("root");
+      idle += 10;
+      push.emit("session.execution.succeeded", "root");
+      await waitFor(() => {
+        expect(push.readCount("root")).toBeGreaterThan(reads);
+        expect(
+          JSON.parse(readFileSync(path.join(push.home, "pending-completions.json"), "utf8")),
+        ).toEqual([]);
+      });
+      expect(requests).toBe(expectedRequests);
     }
   });
 
@@ -627,12 +625,12 @@ describe("push notifications", () => {
       first.emit("session.execution.succeeded", "A");
       await waitFor(() => expect(first.proofs()).toBe(1));
       first.emit("session.execution.succeeded", "B");
-      const closing = first.notifications.close();
+      const shutdown = first.notifications.close();
       const promptClose = await Promise.race([
-        closing.then(() => true),
+        shutdown.then(() => true),
         Bun.sleep(200).then(() => false),
       ]);
-      await closing;
+      await shutdown;
       expect(
         JSON.parse(readFileSync(path.join(first.home, "pending-completions.json"), "utf8")),
       ).toContainEqual(expect.objectContaining({ sessionID: "B", turn: "evt_test-1" }));
@@ -1116,15 +1114,11 @@ describe("push notifications", () => {
     first.release();
     first.emit("session.execution.succeeded", "root");
     await first.notifications.close();
-    const next = slowPush(undefined, { home: first.home, tokens: false });
+    await using next = slowPush(undefined, { home: first.home, tokens: false });
     next.release();
     desktop(next);
-    try {
-      await waitFor(() => expect(next.desktop).toHaveLength(1), { timeout: 2_000 });
-      expect(next.deliveries).toEqual([]);
-    } finally {
-      await next.notifications.close();
-    }
+    await waitFor(() => expect(next.desktop).toHaveLength(1), { timeout: 2_000 });
+    expect(next.deliveries).toEqual([]);
   });
 
   test("completion waits for the next parent finish with settled descendants; input still notifies", async () => {
@@ -2314,43 +2308,37 @@ describe("a device's Board alerts choice", () => {
 
   test("register_push_token stores what the device asked for; a missing answer is a no", async () => {
     const { instance, renewals } = session();
-    try {
-      for (const boardAlerts of [true, false, undefined])
-        await instance.handleMessage({
-          type: "register_push_token",
-          token: "ExponentPushToken[phone]",
-          boardAlerts,
-        });
-      expect(renewals).toEqual([
-        ["ExponentPushToken[phone]", undefined, true],
-        ["ExponentPushToken[phone]", undefined, false],
-        ["ExponentPushToken[phone]", undefined, false],
-      ]);
-    } finally {
-      await instance.close();
-    }
+    await using _session = closing(instance);
+    for (const boardAlerts of [true, false, undefined])
+      await instance.handleMessage({
+        type: "register_push_token",
+        token: "ExponentPushToken[phone]",
+        boardAlerts,
+      });
+    expect(renewals).toEqual([
+      ["ExponentPushToken[phone]", undefined, true],
+      ["ExponentPushToken[phone]", undefined, false],
+      ["ExponentPushToken[phone]", undefined, false],
+    ]);
   });
 
   test("a heartbeat renews the token without answering for the device, and carries boardNotifications to the presence", async () => {
     const { instance, renewals, heartbeats } = session();
-    try {
-      await instance.handleMessage({
-        type: "register_push_token",
-        token: "ExponentPushToken[phone]",
-        boardAlerts: true,
-      });
-      await instance.handleMessage({
-        type: "client_heartbeat",
-        deviceType: "web",
-        appVisible: true,
-        lastActivityAt: new Date().toISOString(),
-        completionNotifications: true,
-        boardNotifications: true,
-      });
-      expect(renewals.at(-1)).toEqual(["ExponentPushToken[phone]", undefined, undefined]);
-      expect(heartbeats).toEqual([expect.objectContaining({ boardNotifications: true })]);
-    } finally {
-      await instance.close();
-    }
+    await using _session = closing(instance);
+    await instance.handleMessage({
+      type: "register_push_token",
+      token: "ExponentPushToken[phone]",
+      boardAlerts: true,
+    });
+    await instance.handleMessage({
+      type: "client_heartbeat",
+      deviceType: "web",
+      appVisible: true,
+      lastActivityAt: new Date().toISOString(),
+      completionNotifications: true,
+      boardNotifications: true,
+    });
+    expect(renewals.at(-1)).toEqual(["ExponentPushToken[phone]", undefined, undefined]);
+    expect(heartbeats).toEqual([expect.objectContaining({ boardNotifications: true })]);
   });
 });
