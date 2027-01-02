@@ -9,7 +9,7 @@
 //
 // Storage also backs the files when they refuse a call (no grant, or no files on the platform): the
 // rest of the session keeps its pages in Storage with a phone's budget, so the 5 MB is never filled by
-// pages it cannot hold. The pages Storage kept before move to the files on first use.
+// pages it cannot hold.
 import fs from "fs/promises";
 import { platform, Storage } from "nsh";
 import process from "process";
@@ -76,8 +76,6 @@ export function storageTailStorage(): TailStorage {
 const missing = (error: unknown) => (error as { code?: string } | null)?.code === "ENOENT";
 const refused = (error: unknown) =>
   ["ERR_FEATURE_UNAVAILABLE_ON_PLATFORM", "ERR_ACCESS_DENIED"].includes((error as { code?: string } | null)?.code ?? "");
-// The keys the tail and replica stores write (their prefixes), the only ones the migration moves.
-const CACHE_KEY = /^opencode-(tails|replica|kept):/;
 
 /** The `fs/promises` calls a file store makes. */
 export type TailFiles = Pick<typeof fs, "mkdir" | "readFile" | "writeFile" | "readdir" | "unlink">;
@@ -93,7 +91,6 @@ export function fileTails(options: { dir: string; storage: TailStorage; files?: 
   const files = options.files ?? fs;
   let onStorage = false;
   let last: Promise<unknown> = Promise.resolve();
-  let moved: Promise<void> | undefined;
   let made: Promise<unknown> | undefined;
   const ready = () =>
     (made ??= files.mkdir(dir, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
@@ -132,20 +129,6 @@ export function fileTails(options: { dir: string; storage: TailStorage; files?: 
       }
     },
   };
-  // Storage's pages move to the files, key by key. A key that does not move stays in Storage (the next
-  // launch tries again), and a refused call rethrows so the session falls back.
-  async function move() {
-    const keys = await storage.getAllKeys().catch(() => [] as readonly string[]);
-    for (const key of keys.filter((name) => CACHE_KEY.test(name))) {
-      try {
-        const value = await storage.getItem(key);
-        if (value !== null) await onFiles.setMany({ [key]: value });
-        await storage.removeMany([key]);
-      } catch (error) {
-        if (refused(error)) throw error;
-      }
-    }
-  }
   function run<Value>(call: (backend: TailStorage) => Promise<Value>): Promise<Value> {
     if (!options.oneAtATime) return attempt(call);
     const next = last.then(() => attempt(call));
@@ -155,13 +138,10 @@ export function fileTails(options: { dir: string; storage: TailStorage; files?: 
   async function attempt<Value>(call: (backend: TailStorage) => Promise<Value>): Promise<Value> {
     if (onStorage) return call(storage);
     try {
-      moved ??= move();
-      await moved;
       return await call(onFiles);
     } catch (error) {
       if (!refused(error)) throw error;
       onStorage = true;
-      moved = undefined;
       return call(storage);
     }
   }

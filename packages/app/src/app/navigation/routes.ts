@@ -91,40 +91,6 @@ export const DEFAULT_SETTINGS_PAGE = "hosts";
  */
 export const SETTINGS_ROOT_PAGE = "";
 
-/**
- * This device's sections that were merged into another page or removed: their addresses still open a
- * page. General is gone: its settings are fixed at their defaults, so its addresses open Saved hosts.
- */
-const MERGED_SETTINGS_PAGES: Readonly<Record<string, string>> = {
-  general: "hosts",
-  chat: "hosts",
-  terminal: "hosts",
-  sidebar: "appearance",
-};
-
-/** A host's pages that were merged into its Saved hosts page or removed: their addresses open that page. */
-const MERGED_HOST_PAGES: Readonly<Record<string, string>> = {
-  connections: "hosts",
-  host: "hosts",
-  accounts: "hosts",
-  agents: "hosts",
-};
-
-/**
- * A settings route with a merged or moved page replaced by where it went: `general`, `chat` and `terminal` open
- * Saved hosts, `sidebar` Appearance, and a host's `connections` its Saved hosts page. Other routes come back as
- * they are.
- */
-export function normalizeSettingsRoute<R extends Route>(route: R): R | RouteOf<"settings"> {
-  if (route.kind !== "settings") return route;
-  if (route.hostId) {
-    const moved = Object.hasOwn(MERGED_HOST_PAGES, route.page) ? MERGED_HOST_PAGES[route.page] : undefined;
-    return moved ? { kind: "settings", page: moved, hostId: route.hostId } : route;
-  }
-  const merged = Object.hasOwn(MERGED_SETTINGS_PAGES, route.page) ? MERGED_SETTINGS_PAGES[route.page] : undefined;
-  return merged ? { kind: "settings", page: merged } : route;
-}
-
 /** The route's host, for routes under `/h/[serverId]` and host settings pages. */
 export function routeHostId(route: Route): string | null {
   return "hostId" in route && route.hostId ? route.hostId : null;
@@ -287,10 +253,10 @@ export function parseRoute(value: unknown): Route | null {
     case "settings": {
       if (r.page === SETTINGS_ROOT_PAGE && !nonEmpty(r.hostId)) return { kind: "settings", page: SETTINGS_ROOT_PAGE };
       if (!nonEmpty(r.page)) return null;
-      if (!nonEmpty(r.hostId)) return normalizeSettingsRoute({ kind: "settings", page: r.page });
+      if (!nonEmpty(r.hostId)) return { kind: "settings", page: r.page };
       const route: RouteOf<"settings"> = { kind: "settings", page: r.page, hostId: r.hostId };
       if (nonEmpty(r.directory)) route.directory = r.directory;
-      return normalizeSettingsRoute(route);
+      return route;
     }
     case "startup":
     case "welcome":

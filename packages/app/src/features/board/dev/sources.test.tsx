@@ -238,16 +238,6 @@ test("with no host that keeps the Board fresh the local host reads, and the line
   expect(app.texts().some((text) => text.includes("keeps the Board fresh"))).toBe(false);
 });
 
-test("a reader picked in an earlier Beta is ignored and dropped from the saved record, which keeps the rest", async () => {
-  using app = await start(
-    { twoHosts: true, refreshing: true },
-    { storage: { [PREFS_KEY]: JSON.stringify({ readerHostId: "local", projectLayout: "table" }) } },
-  );
-  await app.waitUntil(() => app.texts().includes("Read on Build box · keeps the Board fresh every 5 minutes"));
-  await app.waitUntil(() => prefs(app) !== null && !("readerHostId" in prefs(app)));
-  expect(prefs(app).projectLayout).toBe("table");
-});
-
 test("each host is asked once per connection, not per opening of the sheet", async () => {
   using app = await start({ twoHosts: true, refreshing: true });
   await app.waitUntil(() => app.texts().includes("Read on Build box · keeps the Board fresh every 5 minutes"));

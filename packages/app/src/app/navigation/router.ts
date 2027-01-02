@@ -16,7 +16,6 @@ import {
   DEFAULT_SETTINGS_PAGE,
   SETTINGS_ROOT_PAGE,
   isSettingsRoute,
-  normalizeSettingsRoute,
   parseRoute,
   type Route,
   routeHostId,
@@ -99,9 +98,7 @@ function setEntries(list: readonly Route[]): void {
 }
 
 /** Shows `to`. Pushes a history entry unless `replace`; going to the current route does nothing. */
-export function navigate(target: Route, options: NavigateOptions = {}): void {
-  // An old Settings link still opens the page its section moved to.
-  const to = normalizeSettingsRoute(target);
+export function navigate(to: Route, options: NavigateOptions = {}): void {
   const from = route();
   if (sameRoute(from, to)) return;
   const restored = untracked(restoredRoute);
@@ -147,8 +144,7 @@ export function dismissAll(): void {
 }
 
 /** Pops back to the newest earlier entry of the current stack that is `target`, else replaces the current one. */
-export function dismissTo(target: Route): void {
-  const to = normalizeSettingsRoute(target);
+export function dismissTo(to: Route): void {
   const list = entries();
   for (let i = list.length - 2; i >= stackStart(list); i--) {
     if (sameRoute(list[i]!, to)) {
