@@ -20,6 +20,7 @@ import {
 import { ArkErrors } from "arktype/runtime";
 
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-limit";
+import { describeReleaseMismatch, releaseOf } from "@hoorse/protocol/release";
 
 import {
   parseServerInfoStatusPayload,
@@ -696,7 +697,7 @@ export class DaemonClient {
   private destinationServerId: string | undefined;
   private connectionFailure: Error | undefined;
   private authFailureReasonValue: DaemonAuthFailureReason | null = null;
-  private incompatibleProtocolValue = false;
+  private refusedDaemonVersionValue: string | null = null;
   /** The daemon a saved host's client must reach; see `expectServerId`. */
   private expectedServerId: string | undefined;
   private serverMismatchValue = false;
@@ -831,7 +832,7 @@ export class DaemonClient {
       this.helloAuth = selected;
       this.lastServerInfoMessage = null;
       this.authFailureReasonValue = null;
-      this.incompatibleProtocolValue = false;
+      this.refusedDaemonVersionValue = null;
       this.helloSent = false;
       this.resetConnectTimeout();
       this.raceRoutes(
@@ -999,7 +1000,7 @@ export class DaemonClient {
       return false;
     const evidence = attempt.routes[entry.index];
     if (evidence) attempt.routes[entry.index] = { ...evidence, outcome, failure };
-    if (this.authFailureReasonValue || this.incompatibleProtocolValue) return false;
+    if (this.authFailureReasonValue || this.refusedDaemonVersionValue) return false;
     const remaining = this.routes
       .map((route, index) => ({ route, index }))
       .filter(({ index }) => {
@@ -1062,7 +1063,7 @@ export class DaemonClient {
     ): { cause: Omit<ReconnectCause, "event" | "reasonCode">; code: string } => {
       const fixed = describeRouteFailure(kind, event, own);
       const admitted = this.connectionState.status === "connected";
-      if (this.authFailureReasonValue || admitted)
+      if (this.authFailureReasonValue || this.refusedDaemonVersionValue || admitted)
         return {
           cause: { reason: own, failure: event instanceof Error ? event : undefined },
           code: fixed.code,
@@ -1102,9 +1103,11 @@ export class DaemonClient {
           clearTimeout(this.pendingGenericTransportErrorTimeout);
           this.pendingGenericTransportErrorTimeout = null;
         }
-        const own = this.authFailureReasonValue
-          ? new DaemonAuthenticationError(this.authFailureReasonValue).message
-          : describeTransportClose(event);
+        let own = describeTransportClose(event);
+        if (this.authFailureReasonValue)
+          own = new DaemonAuthenticationError(this.authFailureReasonValue).message;
+        // The refusal's own text, not the socket's.
+        else if (this.refusedDaemonVersionValue) own = this.lastErrorValue ?? own;
         const { cause, code } = failureCause("close", event, own);
         if (cause.reason) {
           this.lastErrorValue = cause.reason;
@@ -1463,8 +1466,12 @@ export class DaemonClient {
   get serverMismatch(): boolean {
     return this.serverMismatchValue;
   }
-  get incompatibleProtocol(): boolean {
-    return this.incompatibleProtocolValue;
+  /**
+   * The daemon's release while the two refuse each other for running different ones, else null.
+   * `lastError` says which to update; reconnecting continues, so an update is picked up.
+   */
+  get refusedDaemonVersion(): string | null {
+    return this.refusedDaemonVersionValue;
   }
   get isAwaitingHello(): boolean {
     return this.helloSent && this.connectionState.status === "connecting";
@@ -1745,45 +1752,6 @@ export class DaemonClient {
       },
     });
   }
-  private sendCorrelatedSessionRequest<TResponseType extends CorrelatedResponseType>(params: {
-    requestId?: string;
-    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
-    responseType: TResponseType;
-    timeout?: number;
-  }): Promise<CorrelatedResponsePayload<TResponseType>>;
-  private sendCorrelatedSessionRequest<
-    TResponseType extends CorrelatedResponseType,
-    TResult,
-  >(params: {
-    requestId?: string;
-    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
-    responseType: TResponseType;
-    timeout?: number;
-    selectPayload: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
-  }): Promise<TResult>;
-  private sendCorrelatedSessionRequest<
-    TResponseType extends CorrelatedResponseType,
-    TResult,
-  >(params: {
-    requestId?: string;
-    message: { type: SessionInboundMessage["type"] } & Record<string, unknown>;
-    responseType: TResponseType;
-    timeout?: number;
-    selectPayload?: (payload: CorrelatedResponsePayload<TResponseType>) => TResult | null;
-  }): Promise<CorrelatedResponsePayload<TResponseType> | TResult> {
-    const resolvedRequestId = this.createRequestId(params.requestId);
-    const message = SessionInboundMessageSchema.assert({
-      ...params.message,
-      requestId: resolvedRequestId,
-    });
-    return this.sendCorrelatedRequest({
-      requestId: resolvedRequestId,
-      message,
-      responseType: params.responseType,
-      timeout: params.timeout,
-      ...(params.selectPayload ? { selectPayload: params.selectPayload } : {}),
-    });
-  }
   async getMachineSnapshot(sort: MachineSort) {
     const { snapshot } = await this.call({ type: "machine.snapshot.request", sort });
     return { kind: "snapshot", snapshot } as const;
@@ -1879,10 +1847,13 @@ export class DaemonClient {
       selectPayload?: (payload: CallPayload<T>) => TResult | null;
     } = {},
   ): Promise<CallPayload<T> | TResult> {
-    return this.sendCorrelatedSessionRequest({
-      ...options,
-      message,
+    const requestId = this.createRequestId(options.requestId);
+    return this.sendCorrelatedRequest({
+      requestId,
+      message: SessionInboundMessageSchema.assert({ ...message, requestId }),
       responseType: callResponseType(message.type),
+      timeout: options.timeout,
+      ...(options.selectPayload ? { selectPayload: options.selectPayload } : {}),
     });
   }
   /** A call answered by its payload alone: the request id is this client's, not the caller's. */
@@ -2344,8 +2315,7 @@ export class DaemonClient {
     parentPath: string;
     name: string;
   }): Promise<CorrelatedResponsePayload<"fs.entry.create.response">> {
-    // 0.1.4 peers require this; drop when the floor passes 0.1.4.
-    return this.call({ type: "fs.entry.create.request", ...input, kind: "directory" });
+    return this.call({ type: "fs.entry.create.request", ...input });
   }
   /** Deletes a file or folder under `cwd` (folder-relative or absolute). */
   async deleteEntry(input: {
@@ -2836,7 +2806,7 @@ export class DaemonClient {
     this.lastCloseCodeValue = null;
     this.lastServerInfoMessage = null;
     this.authFailureReasonValue = null;
-    this.incompatibleProtocolValue = false;
+    this.refusedDaemonVersionValue = null;
     this.helloSent = false;
     this.logger.debug(
       { id: attempt, reason: attempt.reason, backoffMs: 0 },
@@ -2913,6 +2883,27 @@ export class DaemonClient {
       event: "SERVER_MISMATCH",
       reasonCode: "server_mismatch",
     });
+  }
+  private refuseRelease(daemonVersion: string): string {
+    this.refusedDaemonVersionValue = daemonVersion;
+    const appRelease = releaseOf(this.config.appVersion ?? "unknown");
+    this.lastErrorValue = describeReleaseMismatch(daemonVersion, appRelease);
+    return this.lastErrorValue;
+  }
+  /** Drops the socket of a `server_info` from a daemon this client must not use. */
+  private refuseServer({ serverId, version }: ServerInfoStatusPayload): boolean {
+    if (this.expectedServerId && serverId !== this.expectedServerId) {
+      this.rejectServer(serverId);
+      return true;
+    }
+    // A daemon older than the app cannot refuse it, so the app checks too. The CLI takes any
+    // daemon: it is how an old one is restarted into the new release.
+    const { clientType = "cli", appVersion } = this.config;
+    if (clientType === "cli" || !appVersion || version === releaseOf(appVersion)) return false;
+    const reason = this.refuseRelease(version ?? "unknown");
+    this.disposeTransport(1008, "Unexpected version");
+    this.scheduleReconnect({ reason, event: "VERSION_MISMATCH", reasonCode: "version_mismatch" });
+    return true;
   }
   private disposeTransport(code = 1001, reason = "Reconnecting"): void {
     this.owned.disconnected();
@@ -3026,15 +3017,13 @@ export class DaemonClient {
       return;
     }
     if (parsed.data.type === "hello.rejected") {
-      const reasonMessage = {
-        password_required: "Password required",
-        incorrect_password: "Incorrect password",
-        incompatible_protocol: "Incompatible protocol version",
-      };
-      this.lastErrorValue = reasonMessage[parsed.data.reason];
-      this.incompatibleProtocolValue = parsed.data.reason === "incompatible_protocol";
-      this.authFailureReasonValue =
-        parsed.data.reason === "incompatible_protocol" ? null : parsed.data.reason;
+      if (parsed.data.reason === "incompatible_protocol") {
+        this.authFailureReasonValue = null;
+        this.refuseRelease(parsed.data.version ?? "unknown");
+        return;
+      }
+      this.authFailureReasonValue = parsed.data.reason;
+      this.lastErrorValue = new DaemonAuthenticationError(parsed.data.reason).message;
       return;
     }
 
@@ -3186,7 +3175,7 @@ export class DaemonClient {
       !this.config.reconnect?.quickForegroundRetry ||
       this.suspendDetectionSince === null ||
       this.authFailureReasonValue ||
-      this.incompatibleProtocolValue ||
+      this.refusedDaemonVersionValue ||
       this.serverMismatchValue ||
       attempt?.reason === "quick_retry" ||
       attempt?.wake === this.lastQuickRetryWake
@@ -3307,10 +3296,7 @@ export class DaemonClient {
 
     if (consumerMessage.type === "status") {
       const serverInfo = parseServerInfoStatusPayload(consumerMessage.payload);
-      if (serverInfo && this.expectedServerId && serverInfo.serverId !== this.expectedServerId) {
-        this.rejectServer(serverInfo.serverId);
-        return;
-      }
+      if (serverInfo && this.refuseServer(serverInfo)) return;
       if (serverInfo) {
         // A mismatch reads until the expected daemon answers, not only until the next attempt.
         this.serverMismatchValue = false;

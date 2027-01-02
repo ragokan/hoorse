@@ -349,7 +349,6 @@ function fakeClient(options: {
     isAwaitingHello: options.isAwaitingHello ?? false,
     lastCloseCode: options.lastCloseCode ?? null,
     authFailureReason: options.authFailureReason ?? null,
-    incompatibleProtocol: false,
     connect: options.connect,
     close: async () => {
       state.closed++;

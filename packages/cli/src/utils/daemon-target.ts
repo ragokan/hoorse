@@ -8,11 +8,6 @@ import { cliIdentity, resolveHoorseHome, type CliIdentity } from "@hoorse/server
  */
 const BETA_HOME = "~/.hoorse-beta";
 
-/** The home this CLI's help gives as its default. */
-export function defaultHome(identity: CliIdentity = cliIdentity()): string {
-  return identity.channel === "beta" ? BETA_HOME : "~/.hoorse";
-}
-
 /** The home the environment selects, as this CLI reads it. */
 export function environmentHome(
   env: Readonly<Record<string, string | undefined>>,

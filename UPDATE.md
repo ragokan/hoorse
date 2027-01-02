@@ -38,7 +38,9 @@ window.
    maintainer accepts it.
 4. Prepare and review the [execution plan](#deployment-execution). A release that stops OpenCode gets
    one stop per machine for its native runtime, plugin and cc-proxy changes. Verify native readiness
-   before refreshing Hoorse; check mixed-version compatibility before staggering the rollout.
+   before refreshing Hoorse. An app connects only to a daemon of its own release
+   ([compatibility](docs/protocol-compatibility.md)), so a staggered rollout cuts updated apps off from
+   hosts not yet updated.
 5. Check [daemon/native readiness](#deploy-a-daemon) and the packaged clients in each phase. For
    [cross-session message](docs/agent-lifecycle.md#messages-between-sessions) changes, open both sender and
    receiver from compact rows across two projects on one host.
@@ -249,8 +251,7 @@ its rollback.
 
 For releases with Machine, verify the four rings and Mac model name on an isolated macOS daemon
 before installing. Compare a busy process with macOS top, Memory Used with Activity Monitor, and Disk
-with the Data volume on each supported architecture. A newer app may show the update notice against
-the older daemon during a staggered rollout.
+with the Data volume on each supported architecture.
 
 ### Lessons from earlier windows
 
@@ -381,8 +382,9 @@ it, including its HOME/XDG/PATH/database environment. Where the Mac app owns the
 a second manager for the same home; a login LaunchAgent that opens Hoorse.app at login carries no
 password, since the daemon reads `daemon.auth.password` from its home's `config.json`.
 
-If a password must change, run `hoorse daemon set-password --home ~/.hoorse` in an interactive
-terminal; never put that prompt in a detached job. Never copy a live SQLite database.
+If a password must change, pipe it in from a variable or a private file:
+`printf '%s\n' "$PASSWORD" | hoorse daemon set-password --home ~/.hoorse`. Never write it into a
+command, a script or a log. Never copy a live SQLite database.
 
 ## Release version
 

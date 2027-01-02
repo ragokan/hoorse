@@ -26,10 +26,9 @@ function line(index: number): string {
   return `L${String(index).padStart(3, "0")}:${"x".repeat(19)}\n`;
 }
 
-async function listLog(directory: string): Promise<{ active: string; rotated: string[] }> {
-  const names = (await readdir(directory)).sort();
-  const rotated = names.filter((name) => /^\d{8}-\d{4}(?:-\d+)?-daemon\.log$/.test(name));
-  return { active: "daemon.log", rotated };
+/** The rotations beside daemon.log, newest first. */
+async function rotations(directory: string): Promise<string[]> {
+  return (await readdir(directory)).filter((name) => /^daemon\.log\.\d+$/.test(name)).sort();
 }
 
 describe("daemon log", () => {
@@ -72,50 +71,28 @@ describe("daemon log", () => {
       { path: logPath, rotate: { maxSize: "100B", maxFiles: 2 } },
       () => {},
     );
+    const read = (name: string) => readFile(path.join(home, name), "utf8");
     for (let index = 0; index < 3; index += 1) log.write(line(index));
     await log.flush();
     expect((await stat(logPath)).size).toBe(75);
-    expect((await listLog(home)).rotated).toEqual([]);
+    expect(await rotations(home)).toEqual([]);
 
     // The fourth line reaches 100 bytes: the active file rotates after the whole line is written.
     log.write(line(3));
     await log.flush();
-    expect((await stat(logPath)).size).toBe(0);
-    const first = (await listLog(home)).rotated;
-    expect(first).toHaveLength(1);
-    expect(await readFile(path.join(home, first[0]), "utf8")).toBe(
-      line(0) + line(1) + line(2) + line(3),
-    );
+    expect(await rotations(home)).toEqual(["daemon.log.1"]);
+    expect(await read("daemon.log.1")).toBe(line(0) + line(1) + line(2) + line(3));
 
     for (let index = 4; index < 8; index += 1) log.write(line(index));
     await log.flush();
-    expect((await listLog(home)).rotated).toHaveLength(2);
-    expect((await stat(logPath)).size).toBe(0);
+    expect(await rotations(home)).toEqual(["daemon.log.1", "daemon.log.2"]);
 
-    log.write(line(8));
-    await log.flush();
-    expect((await stat(logPath)).size).toBe(25);
-    for (let index = 9; index < 12; index += 1) log.write(line(index));
-    await log.flush();
     // Rotating a third time drops the oldest rotation.
-    const retained = (await listLog(home)).rotated;
-    expect(retained).toHaveLength(2);
-    const history = (await readFile(path.join(home, "daemon.log.txt"), "utf8"))
-      .trim()
-      .split("\n")
-      .map((name) => path.basename(name));
-    expect(history.sort()).toEqual([...retained].sort());
-    const contents = await Promise.all(
-      retained.map(async (name) =>
-        (await readFile(path.join(home, name), "utf8")).trim().split("\n"),
-      ),
-    );
-    for (const lines of contents) expect(lines.every((entry) => entry.length === 24)).toBe(true);
-    expect(contents.flat().sort()).toEqual(
-      [line(4), line(5), line(6), line(7), line(8), line(9), line(10), line(11)]
-        .map((entry) => entry.trim())
-        .sort(),
-    );
+    for (let index = 8; index < 12; index += 1) log.write(line(index));
+    await log.flush();
+    expect(await rotations(home)).toEqual(["daemon.log.1", "daemon.log.2"]);
+    expect(await read("daemon.log.1")).toBe(line(8) + line(9) + line(10) + line(11));
+    expect(await read("daemon.log.2")).toBe(line(4) + line(5) + line(6) + line(7));
     await log.close();
   });
 
@@ -131,9 +108,8 @@ describe("daemon log", () => {
     log.write(line(6));
     await log.flush();
     expect(await readFile(logPath, "utf8")).toBe(line(6));
-    const rotated = (await listLog(home)).rotated;
-    expect(rotated).toHaveLength(1);
-    expect(await readFile(path.join(home, rotated[0]), "utf8")).toBe(existing);
+    expect(await rotations(home)).toEqual(["daemon.log.1"]);
+    expect(await readFile(path.join(home, "daemon.log.1"), "utf8")).toBe(existing);
     await log.close();
   });
 

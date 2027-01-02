@@ -13,7 +13,7 @@ export {
   retainWhileAppDataActive,
   whileAppDataActive,
 } from "./window/data-demand";
-export { appVersion, MIN_DAEMON_VERSION } from "./app-info";
+export { appVersion } from "./app-info";
 // Saving a host's file on this device: the save dialog on the Mac, the share sheet on phones.
 export {
   canDownloadFiles,

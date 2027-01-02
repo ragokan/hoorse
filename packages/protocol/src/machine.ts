@@ -32,7 +32,7 @@ const snapshot = type({
   groups: groupSchema.array().atMostLength(30),
   other: totals.merge({ groupCount: count }).or("null"),
   // Set when the apps' and processes' memory is each process's resident size, not the footprint
-  // Activity Monitor shows: a Mac read over SSH that was too busy for top. An older app drops it.
+  // Activity Monitor shows: a Mac read over SSH that was too busy for top.
   "residentMemory?": "true",
 });
 export type MachineSnapshot = typeof snapshot.infer;
@@ -67,8 +67,6 @@ export const MachineListResponse = type({
   type: "'machine.list.response'",
   payload: { requestId: "string", machines: machineEntry.array().atMostLength(32) },
 });
-// A new request name, not a field on machine.snapshot.request: an older daemon would drop the
-// field and answer with its own machine.
 export const MachineRemoteSnapshotRequest = type({
   type: "'machine.remote.snapshot.request'",
   requestId: "string",

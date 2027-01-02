@@ -24,6 +24,7 @@ async function startDaemon(): Promise<TestHoorseDaemon> {
   const daemon = await createTestHoorseDaemon({
     auth: { password: PASSWORD_HASH },
     sessionReconnectGraceMs: 60_000,
+    daemonVersion: "0.8.16",
   });
   cleanup.push(() => daemon.close());
   return daemon;

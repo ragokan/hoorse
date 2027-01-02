@@ -3,7 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createCli } from "./cli.js";
-import { defaultHome } from "./utils/daemon-target.js";
 
 /** The `hoorse-beta` binary's identity, which an in-process test plays. */
 const BETA = { name: "hoorse-beta", channel: "beta" } as const;
@@ -11,12 +10,7 @@ const STABLE = { name: "hoorse", channel: "stable" } as const;
 
 test("the CLI exposes machine commands after the session command cut", () => {
   const cli = createCli();
-  expect(cli.commands.map((command) => command.name())).toEqual([
-    "start",
-    "status",
-    "restart",
-    "daemon",
-  ]);
+  expect(cli.commands.map((command) => command.name())).toEqual(["daemon"]);
   expect(cli.version()).toMatch(/^\d+\.\d+\.\d+/);
   expect(cli.helpInformation()).toContain("--home <path>");
   expect(cli.helpInformation()).not.toContain("--host");
@@ -77,16 +71,10 @@ test("hoorse-beta refuses production's launchd agent and launchd-style runs", as
   expect(written.join("")).toContain("com.ragokan.hoorse.daemon");
 });
 
-test("hoorse-beta names itself and its home in help and hints", () => {
-  expect(defaultHome(BETA)).toBe("~/.hoorse-beta");
-  expect(defaultHome(STABLE)).toBe("~/.hoorse");
-  // The help gives the program's identity, not the process's (Bun here, so `hoorse`).
-  const statusHelp = (identity: typeof BETA | typeof STABLE) => {
-    const program = createCli({ identity });
-    const daemon = program.commands.find((command) => command.name() === "daemon")!;
-    return daemon.commands.find((command) => command.name() === "status")!.helpInformation();
-  };
-  expect(createCli({ identity: BETA }).helpInformation()).toContain("Usage: hoorse-beta");
-  expect(statusHelp(BETA)).toContain("(default: ~/.hoorse-beta)");
-  expect(statusHelp(STABLE)).toContain("(default: ~/.hoorse)");
+test("help names the program it runs as, and every command lists --home", () => {
+  const program = createCli({ identity: BETA });
+  const daemon = program.commands.find((command) => command.name() === "daemon")!;
+  const status = daemon.commands.find((command) => command.name() === "status")!;
+  expect(program.helpInformation()).toContain("Usage: hoorse-beta");
+  expect(status.helpInformation()).toContain("--home <path>");
 });

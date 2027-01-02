@@ -4,7 +4,8 @@ import type {
   SessionOutboundMessage,
 } from "@hoorse/protocol/messages";
 export type PermissionRequirement = DaemonPermission | readonly DaemonPermission[] | null;
-const INBOUND_PERMISSION = {
+// Its keys are every request's tag: a validator has no branches to read, and this must name them all.
+export const INBOUND_PERMISSION = {
   "daemon.clients.subscribe.request": "daemon.read",
   // The bridge checks native route/RPC permissions, including AND requirements.
   "opencode.call.request": null,

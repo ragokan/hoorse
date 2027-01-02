@@ -17,7 +17,6 @@ import {
 } from "../client/daemon-client";
 import { createClientId } from "../ids";
 import { APP_NAME } from "../native/app-channel";
-import { MIN_DAEMON_VERSION } from "../version";
 import {
   daemonTransport,
   httpOriginOf,
@@ -81,6 +80,11 @@ export interface HostLink extends AppStateTarget {
    * password changes (host-runtime `authFailureReason`).
    */
   authFailure?: Accessor<DaemonAuthFailureReason | null>;
+  /**
+   * The daemon's release while it and this app refuse each other for running different ones
+   * (tracked), null otherwise. The host reads "error" and keeps dialling.
+   */
+  refusedDaemonVersion?: Accessor<string | null>;
   /** The route carrying the session while online, 0 the primary (tracked; `HostConnection.activeRouteIndex`). */
   activeRouteIndex?: Accessor<number | null>;
   /** The saved route the session is on, or null while offline (tracked). */
@@ -98,13 +102,12 @@ export interface HostLink extends AppStateTarget {
 }
 
 /**
- * What the hello sends as appVersion, and what Settings > Devices shows for this app: the
- * app's own version under the nsh- prefix.
- * Derived from appInfo() -- nsh.json's version for a development build, and what `nsh package`
- * was given (nsh.json's version by default) for a packaged one -- so a version bump cannot leave it stale; a build that gives no version
- * falls back to MIN_DAEMON_VERSION, keeping headless tests on a stable value.
+ * What the hello sends as appVersion, and what Settings > Devices shows for this app: the release
+ * this build is, under the nsh- prefix. appInfo() gives nsh.json's version for a development build
+ * and what `nsh package` was given for a packaged one. A daemon takes only its own release
+ * (docs/protocol-compatibility.md).
  */
-export const APP_VERSION = `nsh-${appInfo().version?.trim() || MIN_DAEMON_VERSION}`;
+export const APP_VERSION = `nsh-${appInfo().version?.trim() ?? ""}`;
 
 /**
  * A daemon's `server_info` payload as core's ServerInfo, or null when there is none. Missing
@@ -143,6 +146,7 @@ export class HostConnection implements HostLink {
   private readonly errorSignal = signal<string | null>(null);
   private readonly infoSignal = signal<ServerInfo | null>(null);
   private readonly authFailureSignal = signal<DaemonAuthFailureReason | null>(null);
+  private readonly refusedSignal = signal<string | null>(null);
   private readonly activeRouteIndexSignal = signal<number | null>(null);
   private readonly routeFaultsSignal = signal<RouteKeyFaults>(new Map());
   /** The routes the live client was built with (null for a one-URL client of the local host). */
@@ -165,6 +169,7 @@ export class HostConnection implements HostLink {
   readonly error: Accessor<string | null> = () => this.errorSignal();
   readonly serverInfo: Accessor<ServerInfo | null> = () => this.infoSignal();
   readonly authFailure: Accessor<DaemonAuthFailureReason | null> = () => this.authFailureSignal();
+  readonly refusedDaemonVersion: Accessor<string | null> = () => this.refusedSignal();
   /** The connected daemon's id (tracked). */
   readonly serverId: Accessor<string | null> = () => this.infoSignal()?.serverId ?? null;
   readonly localServerId: Accessor<string | null> = () => localDaemonServerId();
@@ -247,7 +252,9 @@ export class HostConnection implements HostLink {
       return null;
     }
     const status = client.getConnectionState().status;
-    if (status === "idle" || status === "disposed" || this.statusSignal() === "error") return null;
+    if (status === "idle" || status === "disposed") return null;
+    // Another release is fixed on either side without the user doing anything here: ask again.
+    if (this.statusSignal() === "error" && !this.refusedSignal()) return null;
     return client;
   }
 
@@ -593,6 +600,7 @@ export class HostConnection implements HostLink {
     this.clientDropped = true;
     this.activeRouteIndexSignal.set(null);
     this.infoSignal.set(null);
+    this.refusedSignal.set(null);
     void client.close().catch(() => {});
   }
   private clientDropped = false;
@@ -644,6 +652,7 @@ export class HostConnection implements HostLink {
     this.activeRouteIndexSignal.set(null);
     this.inner = (this.options.createTransport ?? daemonTransport)(client);
     this.infoSignal.set(null);
+    this.refusedSignal.set(null);
     const stopState = client.subscribeConnectionStatus((state) => this.onState(client, state));
     // A later server_info on the same connection updates `serverInfo()`.
     const stopInfo = client.on("status", () => {
@@ -720,12 +729,14 @@ export class HostConnection implements HostLink {
       }
       this.errorSignal.set(null);
       this.authFailureSignal.set(null);
+      this.refusedSignal.set(null);
       this.closeConnectingWindow();
       // A (re)started local daemon rewrites its pid file.
       void refreshLocalDaemonServerId().catch(() => null);
     } else if (state.status === "disconnected") {
       const auth = client.authFailureReason;
       this.authFailureSignal.set(auth ?? null);
+      this.refusedSignal.set(client.refusedDaemonVersion);
       // The app's connect_failed message for a refused password: "Password required" / "Incorrect password".
       const reason = auth ? new DaemonAuthenticationError(auth).message : (client.lastError ?? state.reason ?? null);
       if (reason) this.errorSignal.set(reason);
@@ -766,7 +777,7 @@ export class HostConnection implements HostLink {
         return "offline";
       case "disconnected": {
         const client = this.client;
-        if (client && (client.authFailureReason || client.serverMismatch || client.incompatibleProtocol)) return "error";
+        if (client && (client.authFailureReason || client.serverMismatch || client.refusedDaemonVersion)) return "error";
         return this.inConnectingWindow ? "connecting" : "offline";
       }
     }
@@ -776,7 +787,6 @@ export class HostConnection implements HostLink {
     const client = this.client;
     if (client?.authFailureReason) return new DaemonAuthenticationError(client.authFailureReason).message;
     if (client?.serverMismatch) return `A different ${APP_NAME} daemon answered at this address.`;
-    if (client?.incompatibleProtocol) return "The daemon speaks an incompatible protocol version.";
     if (error instanceof Error && error.message) return error.message;
     return client?.lastError ?? "Could not connect.";
   }

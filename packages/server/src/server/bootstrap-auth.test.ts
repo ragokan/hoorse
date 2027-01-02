@@ -12,6 +12,7 @@ import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-
 import { field } from "@hoorse/protocol/guards";
 import { readLocalCredentialForTarget } from "./local-credential.js";
 import { closing } from "../../../../test-utils/closing.js";
+import { resolveDaemonVersion } from "./daemon-version.js";
 
 const CORRECT_PASSWORD_HASH = "$2b$12$OLxyuuP9uLK30Uzc4wQX0O6liuU/Q1t5P2b0Ebf36mULvpVK3DRZW";
 
@@ -259,6 +260,7 @@ describe("daemon bearer auth", () => {
         url: `ws://${target}/ws`,
         clientId: "local-credential-test",
         clientType: "browser",
+        appVersion: resolveDaemonVersion(),
         localCredential: async () =>
           readLocalCredentialForTarget(daemonHandle.hoorseHome, target) ?? undefined,
         webSocketFactory: (url, options) =>
@@ -294,6 +296,7 @@ describe("daemon bearer auth", () => {
         url: `ws://127.0.0.1:${daemonHandle.port}/ws`,
         clientId: "typed-wrong-password",
         clientType: "browser",
+        appVersion: resolveDaemonVersion(),
         password: "wrong password",
         webSocketFactory: (url, options) =>
           new BunWebSocket(url, {
@@ -319,6 +322,7 @@ describe("daemon bearer auth", () => {
         url: `ws://127.0.0.1:${daemonHandle.port}/ws`,
         clientId: "browser-password-with-spaces",
         clientType: "browser",
+        appVersion: resolveDaemonVersion(),
         password,
         webSocketFactory: (url, options) =>
           new BunWebSocket(url, {
@@ -497,24 +501,31 @@ describe("hello admission rejections on a real daemon", () => {
     expect(socket.frames).toHaveLength(framesWhenAdmitted);
   });
 
-  test("rejects protocol version 0 as incompatible even with a valid password", async () => {
+  test("refuses an app of another release, but not the CLI", async () => {
     await using daemon = await createTestHoorseDaemon({
       auth: { password: CORRECT_PASSWORD_HASH },
+      daemonVersion: "0.2.0",
     });
-    const socket = await openRawSocket(daemon.port);
-    socket.ws.send(
-      hello({
-        protocolVersion: 0,
-        auth: { kind: "password", password: "correct-password" },
-      }),
-    );
-    expect(await closeWithin(socket)).toEqual({
+    const auth = { kind: "password", password: "correct-password" };
+    const app = await openRawSocket(daemon.port);
+    app.ws.send(hello({ clientType: "mobile", appVersion: "nsh-0.1.9", auth }));
+    expect(await closeWithin(app)).toEqual({
       code: 4003,
-      reason: "Incompatible protocol version",
+      reason: "Update this app: the host runs Hoorse 0.2.0.",
     });
-    expect(socket.frames).toEqual([
-      { type: "hello.rejected", reason: "incompatible_protocol", accepts: ["password"] },
+    expect(app.frames).toEqual([
+      {
+        type: "hello.rejected",
+        reason: "incompatible_protocol",
+        version: "0.2.0",
+        accepts: ["password"],
+      },
     ]);
+
+    const cli = await openRawSocket(daemon.port);
+    cli.ws.send(hello({ appVersion: "0.1.9", auth }));
+    await waitFor(() => expect(cli.frames.some(isServerInfo)).toBe(true));
+    cli.ws.close();
   });
 });
 

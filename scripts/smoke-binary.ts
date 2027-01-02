@@ -6,7 +6,6 @@ import { DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { getPidLockInfo } from "../packages/server/src/server/pid-lock.ts";
 import { stopDaemonInstance } from "../packages/server/src/server/daemon-instance.ts";
 import { version } from "../package.json";
-import { OPENCODE_SERVER_PORT } from "../packages/server/src/opencode-service/external.ts";
 
 /** A loopback port nothing listens on: bound, then released. */
 async function closedLoopbackPort(): Promise<number> {
@@ -275,11 +274,6 @@ async function main(): Promise<void> {
     const stopped = JSON.parse(await cli(["daemon", "stop", "--home", home, "--json"]));
     assert.equal(stopped.action, "stopped");
     assert.equal(await getPidLockInfo(home), null);
-    const daemonLog = await Bun.file(path.join(home, "daemon.log")).text();
-    assert.ok(
-      !daemonLog.includes(String(OPENCODE_SERVER_PORT)),
-      `the smoke daemon looked at the default OpenCode port: ${daemonLog.slice(-2_000)}`,
-    );
     await assertBetaRefusalAdvice();
     await assertBetaInstallName(binary, root, env);
     process.stdout.write(

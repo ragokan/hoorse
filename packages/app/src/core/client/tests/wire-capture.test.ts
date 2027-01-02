@@ -33,7 +33,7 @@ const SERVER_INFO = {
   protocolVersion: 2,
   serverId: SERVER_ID,
   hostname: "wirehost",
-  version: "0.8.19",
+  version: "0.8.20",
   permissions: ["daemon.read", "daemon.manage", "session.read", "files.read"],
   deleteMovesToTrash: true,
   completionNotifications: true,
@@ -357,7 +357,7 @@ test("hello: dial, frame, server_info, connection states, getters, on('status') 
   expect(client.getActiveRouteId()).toBe("default");
   expect(client.authFailureReason).toBe(null);
   expect(client.serverMismatch).toBe(false);
-  expect(client.incompatibleProtocol).toBe(false);
+  expect(client.refusedDaemonVersion).toBe(null);
   expect(client.lastError).toBe(null);
   expect(client.getLastServerInfoMessage()).toEqual(SERVER_INFO);
   expect(client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(true);
@@ -406,10 +406,16 @@ test("hello as a probe sends it: password auth and check, no compression offer",
   await closeQuietly(client);
 });
 
-for (const { reason, message, code, auth } of [
+for (const { reason, version, message, code, auth } of [
   { reason: "incorrect_password", message: "Incorrect password", code: 4401, auth: "incorrect_password" },
   { reason: "password_required", message: "Password required", code: 4401, auth: "password_required" },
-  { reason: "incompatible_protocol", message: "Incompatible protocol version", code: 4003, auth: null },
+  {
+    reason: "incompatible_protocol",
+    version: "0.8.19",
+    message: "The daemon runs v0.8.19 and this app is v0.8.20. Update the daemon on that computer, then restart it.",
+    code: 4003,
+    auth: null,
+  },
 ] as const) {
   test(`hello.rejected ${reason}: the client's flags, lastError, lastCloseCode and the connect rejection`, async () => {
     const harness = new Harness();
@@ -422,10 +428,10 @@ for (const { reason, message, code, auth } of [
     harness.socket(0).openFromServer();
     const hello = await harness.waitFrame((f) => f.json?.type === "hello", "the hello frame");
     expect(normalize(hello.json)).toEqual(HELLO);
-    harness.socket(0).messageFromServer(JSON.stringify({ type: "hello.rejected", reason, accepts: ["password"] }));
+    harness.socket(0).messageFromServer(JSON.stringify({ type: "hello.rejected", reason, version, accepts: ["password"] }));
     await until(() => client.lastError === message, "the refusal to land");
     expect(client.authFailureReason).toBe(auth);
-    expect(client.incompatibleProtocol).toBe(auth === null);
+    expect(client.refusedDaemonVersion).toBe(version ?? null);
     expect(client.isConnected).toBe(false);
 
     harness.socket(0).closeFromServer(code, "");
@@ -599,8 +605,8 @@ const LOG_ENTRY = {
 const LISTING = {
   path: "/repo/src",
   entries: [
-    { name: "a.txt", path: "/repo/src/a.txt", kind: "file", size: 10, modifiedAt: "2026-01-01T00:00:00.000Z" },
-    { name: "sub", path: "/repo/src/sub", kind: "directory", size: 0, modifiedAt: "2026-01-01T00:00:00.000Z" },
+    { name: "a.txt", path: "/repo/src/a.txt", kind: "file" },
+    { name: "sub", path: "/repo/src/sub", kind: "directory" },
   ],
 };
 
@@ -743,7 +749,7 @@ const CALLS: Call[] = [
   },
   {
     call: (client) => client.createDirectory({ cwd: "/repo", parentPath: ".", name: "new-folder" }),
-    request: { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder", kind: "directory" },
+    request: { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder" },
     response: "fs.entry.create.response",
     reply: { cwd: "/repo", parentPath: ".", path: "/repo/new-folder", success: true, error: null },
   },

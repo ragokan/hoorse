@@ -7,6 +7,7 @@ import { DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { createHoorseDaemon, type HoorseDaemon } from "./bootstrap.js";
 import { loadConfig } from "./config.js";
 import { createIsolatedService } from "../opencode-service/test-instance.js";
+import { resolveDaemonVersion } from "./daemon-version.js";
 
 test("config RPC keeps unapplied startup edits pending across reloads and clears a reversion", async () => {
   const fixture = await createIsolatedService();
@@ -110,6 +111,7 @@ test("an empty home serves machine RPCs without a configured runtime", async () 
     expect(admission).toEqual({
       type: "hello.rejected",
       reason: "incompatible_protocol",
+      version: resolveDaemonVersion(),
       accepts: ["password"],
     });
     client = new DaemonClient({

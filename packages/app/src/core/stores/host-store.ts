@@ -619,23 +619,16 @@ export class HostStore {
     return this.connected() ? activeConnection(this.entry(), this.link.activeRoute?.() ?? null) : null;
   }
 
-  /** The daemon's version (tracked; null until it said hello). */
-  daemonVersion(): string | null {
-    return this.link.serverInfo()?.version ?? null;
-  }
-
   /**
-   * The "Daemon out of date" callout when this host's daemon is older than `appVersion` (both
-   * semver), else null (tracked). The app shows it for the active host.
+   * The out-of-date callout while this host's daemon and the app (`appVersion`) refuse each other for
+   * running different releases, else null (tracked). The app shows it for the active host.
    */
   daemonOutdated(appVersion: string | null): DaemonOutdatedCallout | null {
-    const serverId = this.serverId();
-    if (!serverId) return null;
     return resolveDaemonOutdatedCallout({
-      serverId,
+      serverId: this.serverId() ?? this.id,
       hostLabel: this.name(),
       appVersion,
-      daemonVersion: this.daemonVersion(),
+      daemonVersion: this.link.refusedDaemonVersion?.() ?? null,
     });
   }
 

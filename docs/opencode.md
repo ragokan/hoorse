@@ -172,8 +172,9 @@ registration is rewritten fails once when the address or password changed; the n
 service, while the event stream stays on the old one until it drops. The default discovery
 below follows the same rule. The SDK gives that `/api/info` a fixed 2 s and answers `undefined` for a timeout
 and a refusal alike, so a native server blocked for longer (a host running CI) would fail new calls
-at exactly 2 s while calls already in flight succeed. `discoverNative` repeats an attempt that ran
-its whole window, within 8 s; a refusal answers at once and is never repeated.
+at exactly 2 s while calls already in flight succeed. With the `native` source an attempt that ran its
+whole window is repeated, within 8 s; a refusal answers at once and is never repeated. Default
+discovery waits one window and then says OpenCode took too long.
 The source is refused outside external mode or when mixed with an inline password. The registration
 path and its ancestors must be trusted; snapshot checks are not isolation from malicious same-user
 races. A deliberate native password rotation needs nothing else: Hoorse observes the changed private

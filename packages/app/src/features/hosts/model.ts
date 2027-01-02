@@ -53,7 +53,7 @@ export function passwordRequired(host: HostStore): boolean {
 }
 
 export interface HostVersionStatus {
-  /** The host's version while it is online, otherwise how this device is reaching it. */
+  /** The host's version while it is online or refused as another release, otherwise how this device is reaching it. */
   text: string;
   passwordRequired: boolean;
   isMismatch: boolean;
@@ -63,7 +63,8 @@ export interface HostVersionStatus {
 export function hostVersionStatus(host: HostStore, client: string | null = compareClientVersion()): HostVersionStatus {
   const status = hostConnectionStatus(host.link.status());
   const needsPassword = passwordRequired(host);
-  const version = status === "online" ? hostVersion(host) : null;
+  // A daemon of another release is refused, so its version comes from the refusal.
+  const version = status === "online" ? hostVersion(host) : (host.link.refusedDaemonVersion?.() ?? null);
   const isMismatch = version !== null && client !== null && version !== client;
   // An offline host is off, not broken: its status stays muted. A refused password is the one state the user can act on.
   let text = formatConnectionStatus(status);

@@ -4,7 +4,6 @@ import "./intl";
 export * from "./intl";
 export * from "./types";
 export * from "./ids";
-export * from "./version";
 export * from "./time";
 export * from "./collate";
 export * from "./same-value";

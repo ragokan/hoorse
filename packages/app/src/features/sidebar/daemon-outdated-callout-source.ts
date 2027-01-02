@@ -1,11 +1,11 @@
-// The "Daemon out of date" callout's source: watches ONE host — the active one — and shows the callout
-// through the shell's sidebar-callout registry while that host's daemon is older than the app (the model's
-// resolveDaemonOutdatedCallout, priority 250, dismissal keyed by server id + daemon version).
+// The out-of-date callout's source: watches ONE host — the active one — and shows the callout through
+// the shell's sidebar-callout registry while that host's daemon and this app run different releases (the
+// model's resolveDaemonOutdatedCallout, priority 250, dismissal keyed by server id + daemon version).
 // Mounted by <Sidebar>; renders nothing. The last-session selection it reads is reconciled at
 // the root (ShellServices in src/app/root.tsx), including while this source is unmounted, so
 // here it only reads.
 import { effect } from "nsh";
-import { lastSessionSelection, MIN_DAEMON_VERSION, showSidebarCallout } from "../../app";
+import { appVersion, lastSessionSelection, showSidebarCallout } from "../../app";
 import type { Core, HostStore } from "../../core";
 import { orderHostsLocalFirst } from "../../ui";
 
@@ -28,7 +28,7 @@ export function DaemonOutdatedCalloutSource(props: { core: Core }) {
   effect(() => {
     const host = resolveDaemonOutdatedHost(core.hosts(), lastSessionSelection()?.serverId ?? null);
     if (!host) return;
-    const descriptor = host.daemonOutdated(MIN_DAEMON_VERSION);
+    const descriptor = host.daemonOutdated(appVersion());
     if (!descriptor) return;
     // The effect's cleanup is the remover: showing ends when the
     // host, its label or its daemon version changes, or this unmounts. Dismissing records the

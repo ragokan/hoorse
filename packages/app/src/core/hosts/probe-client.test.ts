@@ -26,7 +26,7 @@ function serverInfoFrame() {
         status: "server_info",
         serverId: "srv_probe",
         hostname: "probe-host",
-        version: "0.8.20",
+        version: nshJson.version,
         permissions: ["daemon.read"],
       },
     },
@@ -55,7 +55,6 @@ function errorFields(error: HostProbeError) {
     reason: error.reason,
     lastError: error.lastError,
     authFailureReason: error.authFailureReason,
-    incompatibleProtocol: error.incompatibleProtocol,
     helloDelayed: error.helloDelayed,
     failureCode: error.failureCode,
   };
@@ -103,7 +102,7 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
       const { promise, socket } = await probingHello(web.sockets);
       expect(helloFrame(socket)).toEqual(expectedHello());
       socket.reply(serverInfoFrame());
-      expect(await promise).toEqual({ serverId: "srv_probe", hostname: "probe-host", version: "0.8.20" });
+      expect(await promise).toEqual({ serverId: "srv_probe", hostname: "probe-host", version: nshJson.version });
       await flushMicrotasks();
       expect(socket.isClosed).toBe(true);
       clock.advance(120_000);
@@ -129,7 +128,6 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
         reason: "Incorrect password",
         lastError: "Incorrect password",
         authFailureReason: "incorrect_password",
-        incompatibleProtocol: false,
         helloDelayed: false,
         failureCode: null,
       });
@@ -196,7 +194,6 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
         reason: "Transport closed (code 1013)",
         lastError: "Transport closed (code 1013)",
         authFailureReason: null,
-        incompatibleProtocol: false,
         helloDelayed: true,
         failureCode: null,
       });
@@ -224,7 +221,6 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
         reason: "Connection timed out",
         lastError: null,
         authFailureReason: null,
-        incompatibleProtocol: false,
         helloDelayed: true,
         failureCode: null,
       });
@@ -261,7 +257,6 @@ describe("probeHost over a real DaemonClient (defaultClient's config)", () => {
         reason: "Hello timed out",
         lastError: "Hello timed out",
         authFailureReason: null,
-        incompatibleProtocol: false,
         helloDelayed: true,
         failureCode: null,
       });

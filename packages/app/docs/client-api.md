@@ -18,7 +18,7 @@ A local upgrade requires no custom headers or subprotocol; an optional `hoorse.b
 
 ### 2.3 Hello and auth
 
-`DaemonClient` sends `hello` with `protocolVersion: 2`. The daemon closes on a missing hello after 15 s (4001), an invalid hello (4002), or a version below 2 (`incompatible_protocol`, 4003). Password admission failure yields `hello.rejected` with `password_required` or `incorrect_password` (4401). See `docs/protocol-compatibility.md` before changing the wire contract.
+`DaemonClient` sends `hello` with `protocolVersion: 2`. The daemon closes on a missing hello after 15 s (4001), an invalid hello (4002), or an app of another release (`incompatible_protocol`, 4003). Password admission failure yields `hello.rejected` with `password_required` or `incorrect_password` (4401). See `docs/protocol-compatibility.md` before changing the wire contract.
 
 - `~/.hoorse/local-credential` (a base64url token plus a newline, mode 0600) rotates on every daemon start. Read and trim it on each connection attempt. Always send it to the matching local daemon, even before the user sets a password; never send it to a remote host.
 - At hello admission, a daemon without a configured password admits the client as owner. With a password, it accepts the local credential or the correct password (`packages/server/src/server/session-admission-auth.ts`). Use a password for a remote daemon that requires one.
@@ -38,7 +38,7 @@ A local upgrade requires no custom headers or subprotocol; an optional `hoorse.b
 - Bridge failures reject with `OpenCodeCallError(code, message)`: `not_allowed`, `version_mismatch` (daemon and OpenCode plugin disagree), the client-side `connection_lost` and the others in `packages/protocol/src/opencode/index.ts`. After `connection_lost` a mutation may already have run; reconcile by id (7.4).
 - `share: true` lets identical reads in flight share one request. Never set it on mutations.
 - Aborting a call sends a best-effort `opencode.call.cancel.request`; it does not prove the operation stopped or rolled back.
-- An unknown plugin method returns 400 `rpc.method_not_found` ("Unknown RPC method: opencode-improved.<method>"), which the app maps to `UnsupportedPluginMethodError` and remembers per host connection until it reconnects. Feature-detect it through that error; do not retry through a weaker route. See [protocol compatibility](../../../docs/protocol-compatibility.md#removed-requests).
+- An unknown plugin method returns 400 `rpc.method_not_found` ("Unknown RPC method: opencode-improved.<method>"), which the app maps to `UnsupportedPluginMethodError` and remembers per host connection until it reconnects. Feature-detect it through that error; do not retry through a weaker route. See [protocol compatibility](../../../docs/protocol-compatibility.md#unsupported-plugin-methods).
 
 ### 4.2 Plugin RPC routing
 

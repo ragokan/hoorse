@@ -21,12 +21,13 @@ import {
   WSInboundMessageSchema,
   type WSOutboundMessage,
   wrapSessionMessage,
-  SESSION_INBOUND_MESSAGE_TYPES,
 } from "@hoorse/protocol/messages";
 import { asUint8Array, decodeBinaryFrame } from "@hoorse/protocol/binary-frames/index";
 import { TEXT_COMPRESSION_ENCODING } from "@hoorse/protocol/binary-frames/compressed-text";
 import { field } from "@hoorse/protocol/guards";
 import { errorCode } from "../utils/errno.js";
+import { releaseOf } from "@hoorse/protocol/release";
+import { INBOUND_PERMISSION } from "./authorization/operation-permissions.js";
 import type { HostnamesConfig } from "./hostnames.js";
 import { isHostnameAllowed } from "./hostnames.js";
 import { Session, type ConnectedClientsSource } from "./session.js";
@@ -79,8 +80,6 @@ import {
   type WebSocketConnectionIdentity,
 } from "./websocket/connection-identity.js";
 import { encodeDaemonPublicKey, sealedByteLength, type E2eeKeyPair } from "@hoorse/client/e2ee";
-
-const knownRequestTypes: ReadonlySet<string> = new Set(SESSION_INBOUND_MESSAGE_TYPES);
 
 const WS_CLOSE_DAEMON_AUTH_FAILED = 4401;
 
@@ -260,7 +259,7 @@ const WS_CLOSE_MESSAGE_TOO_BIG = 1009;
 
 const WS_CLOSE_TRY_AGAIN_LATER = 1013;
 
-const WS_PROTOCOL_VERSION = 2;
+const knownRequestTypes: ReadonlySet<string> = new Set(Object.keys(INBOUND_PERMISSION));
 
 // A hello is a few hundred bytes. Bun buffers up to 100 MiB before the daemon sees a
 // frame, so refuse a larger unadmitted frame before decoding or parsing it.
@@ -777,19 +776,6 @@ export class HoorseWebSocketServer {
   }): Promise<void> {
     const { ws, message, pending } = params;
 
-    if (message.protocolVersion < WS_PROTOCOL_VERSION) {
-      this.clearPendingConnection(ws);
-      pending.connectionLogger.warn(
-        {
-          receivedProtocolVersion: message.protocolVersion,
-          expectedProtocolVersion: WS_PROTOCOL_VERSION,
-        },
-        "Rejected hello due to protocol version mismatch",
-      );
-      await this.rejectHello(ws, "incompatible_protocol");
-      return;
-    }
-
     // The window covers the wait for hello, not the password check that follows it.
     if (pending.helloTimeout) {
       clearTimeout(pending.helloTimeout);
@@ -799,6 +785,21 @@ export class HoorseWebSocketServer {
     pending.helloAt = performance.now();
     if (!pending.admission && !(await this.admitPendingHello(ws, message, pending))) return;
     pending.admittedAt = performance.now();
+
+    // Checked once the peer is admitted, so a stranger learns no version. The CLI is exempt:
+    // `daemon restart` from a newly installed binary is how an older daemon is replaced.
+    if (
+      message.clientType !== "cli" &&
+      releaseOf(message.appVersion ?? "") !== this.daemonVersion
+    ) {
+      this.clearPendingConnection(ws);
+      pending.connectionLogger.warn(
+        { appVersion: message.appVersion, daemonVersion: this.daemonVersion },
+        "Rejected hello from another Hoorse release",
+      );
+      await this.rejectHello(ws, "incompatible_protocol");
+      return;
+    }
 
     const clientId = message.clientId.trim();
     if (clientId.length === 0) {
@@ -964,21 +965,28 @@ export class HoorseWebSocketServer {
     ws: WebSocketLike,
     reason: "password_required" | "incorrect_password" | "incompatible_protocol",
   ): Promise<void> {
+    const otherRelease = reason === "incompatible_protocol";
     try {
-      await ws.send(JSON.stringify({ type: "hello.rejected", reason, accepts: ["password"] }));
+      await ws.send(
+        JSON.stringify({
+          type: "hello.rejected",
+          reason,
+          ...(otherRelease ? { version: this.daemonVersion } : {}),
+          accepts: ["password"],
+        }),
+      );
     } catch {
       // The socket can close before the rejection is sent.
     }
     const closeReason = {
       password_required: "Password required",
       incorrect_password: "Incorrect password",
-      incompatible_protocol: "Incompatible protocol version",
+      // An app from before this check shows the close reason, and it can only be the older side.
+      incompatible_protocol: `Update this app: the host runs Hoorse ${this.daemonVersion}.`,
     }[reason];
     closeSocketQuietly(
       ws,
-      reason === "incompatible_protocol"
-        ? WS_CLOSE_INCOMPATIBLE_PROTOCOL
-        : WS_CLOSE_DAEMON_AUTH_FAILED,
+      otherRelease ? WS_CLOSE_INCOMPATIBLE_PROTOCOL : WS_CLOSE_DAEMON_AUTH_FAILED,
       closeReason,
     );
   }
@@ -1136,9 +1144,9 @@ export class HoorseWebSocketServer {
       !knownRequestTypes.has(requestInfo.requestType ?? "");
     const issues = summarizeIssues(error);
 
-    // A request this daemon does not know is version skew, usually a newer app against a daemon not
-    // yet updated: the app shows the mismatch and retries, so it is not a problem to retain. A
-    // known request with a bad payload is a bug on one side.
+    // A request this daemon does not know is version skew (a newer CLI before `daemon restart`),
+    // which the caller is told about, so it is not a problem to retain. A known request with a bad
+    // payload is a bug on one side.
     log[isUnknownSchema ? "info" : "warn"](
       {
         clientId: activeConnection?.clientId,
@@ -1152,8 +1160,7 @@ export class HoorseWebSocketServer {
     activeConnection?.sockets.get(ws)?.delivery.protocolFailure({
       ...requestInfo,
       error: isUnknownSchema
-        ? // Either side can be the older one: an old app asks for a removed request, or a new app
-          // asks an old daemon for one it lacks.
+        ? // Only the CLI reaches a daemon of another release, so either side can be the older one.
           `Version mismatch: this daemon (v${this.daemonVersion}) does not know this request. Update the app or the daemon, whichever is older.`
         : `Invalid message: ${issues.issueCount} issues at ${issues.issuePaths.join(", ")}`,
       code: isUnknownSchema ? "unknown_schema" : "invalid_message",

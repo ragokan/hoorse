@@ -23,7 +23,6 @@ export class EventStreamDiagnostics {
   private warned = false;
   private escalated = false;
   private incidentId: string | undefined;
-  private lastContext: Record<string, unknown> = {};
   constructor(private readonly connection: OpenCodeConnection) {}
 
   recovered() {
@@ -32,7 +31,6 @@ export class EventStreamDiagnostics {
       // Keep the completed incident in Settings → Logs too. Brief reconnects stay INFO.
       logger?.[this.warned ? "warn" : "info"](
         {
-          ...this.lastContext,
           code: "opencode.events.recovered",
           incidentId: this.incidentId,
           status: "recovered",
@@ -49,11 +47,10 @@ export class EventStreamDiagnostics {
     this.warned = false;
     this.escalated = false;
     this.incidentId = undefined;
-    this.lastContext = {};
     this.attempts = 0;
   }
 
-  async failed(reason: string): Promise<number> {
+  failed(reason: string): number {
     this.attempts++;
     if (this.downAt === undefined) {
       this.downAt = Date.now();
@@ -75,19 +72,14 @@ export class EventStreamDiagnostics {
     const prolonged = downtimeMs >= 10 * 60_000;
     this.warned = true;
     if (prolonged) this.escalated = true;
-    // A healthy authenticated endpoint with a broken SSE route is not an unverified listener.
-    this.lastContext =
-      reason === "opencode_unavailable" ? await this.connection.unavailableContext() : {};
     this.connection.logger?.warn(
       {
-        ...this.lastContext,
         code: "opencode.events.unavailable",
         incidentId: this.incidentId,
         status: "ongoing",
         stage: prolonged ? "prolonged" : "sustained",
         startedAt: new Date(this.downAt).toISOString(),
-        reason: this.lastContext.reason ?? reason,
-        streamReason: reason,
+        reason,
         attempts: this.attempts,
         downtimeMs,
       },

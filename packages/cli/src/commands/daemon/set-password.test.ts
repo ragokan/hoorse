@@ -4,13 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { isBearerTokenValidAsync } from "@hoorse/server/auth";
-import { PassThrough } from "node:stream";
-import {
-  hiddenLineReader,
-  runSetPasswordCommand,
-  setDaemonPasswordInConfig,
-  type PromptPassword,
-} from "./set-password.ts";
+import { runSetPasswordCommand, setDaemonPasswordInConfig } from "./set-password.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -21,14 +15,6 @@ async function tempHome(prefix: string): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), prefix));
   homes.push(home);
   return home;
-}
-
-function promptSequence(values: string[]): PromptPassword {
-  return async () => {
-    const value = values.shift();
-    if (value === undefined) throw new Error("prompt called too many times");
-    return value;
-  };
 }
 
 test("set-password trims surrounding whitespace before hashing", async () => {
@@ -43,40 +29,27 @@ test("set-password trims surrounding whitespace before hashing", async () => {
   ).toBe(true);
 });
 
-test("set-password confirms normalized passwords", async () => {
-  const home = await tempHome("hoorse-password-confirm-");
-  await runSetPasswordCommand(
-    {
-      daemonTarget: { home },
-      identity: { name: "hoorse", channel: "stable" } as const,
-      promptPassword: promptSequence(["  shared-secret\t", "shared-secret\r\n"]),
-    },
-    new Command(),
-  );
-  const config = JSON.parse(await readFile(join(home, "config.json"), "utf8"));
-  expect(
-    await isBearerTokenValidAsync({
-      password: config.daemon.auth.password,
-      token: "shared-secret",
-    }),
-  ).toBe(true);
-});
-
-test("the hidden prompt carries a confirmation typed in the same chunk to the next prompt", async () => {
-  const input = Object.assign(new PassThrough(), { setRawMode: () => input });
-  let shown = "";
-  const output = { write: (text: string) => ((shown += text), true) };
-  const prompt = hiddenLineReader(input, output);
-  const first = prompt("New daemon password");
-  input.write("shared-secret\r\nshared-secret\r");
-  expect(await first).toBe("shared-secret");
-  expect(await prompt("Confirm daemon password")).toBe("shared-secret");
-  expect(shown).toBe("New daemon password: \nConfirm daemon password: \n");
-  expect(shown).not.toContain("shared-secret");
-
-  const cancelled = prompt("Again");
-  input.write("x\u0003ignored\r");
-  expect(await cancelled).toBeNull();
+test("set-password refuses a terminal and names the piped form", async () => {
+  const home = await tempHome("hoorse-password-tty-");
+  const tty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+  try {
+    await expect(
+      runSetPasswordCommand(
+        { daemonTarget: { home }, identity: { name: "hoorse", channel: "stable" } as const },
+        new Command(),
+      ),
+    ).rejects.toMatchObject({
+      code: "PASSWORD_STDIN_REQUIRED",
+      message: expect.stringContaining(
+        `| hoorse daemon set-password --home ${JSON.stringify(home)}`,
+      ),
+    });
+  } finally {
+    if (tty) Object.defineProperty(process.stdin, "isTTY", tty);
+    else delete (process.stdin as { isTTY?: boolean }).isTTY;
+  }
+  await expect(readFile(join(home, "config.json"), "utf8")).rejects.toThrow();
 });
 
 test.each(["", " \t\r\n"])(
@@ -89,16 +62,6 @@ test.each(["", " \t\r\n"])(
     await expect(setDaemonPasswordInConfig(password, { home })).rejects.toMatchObject({
       code: "PASSWORD_REQUIRED",
     });
-    await expect(
-      runSetPasswordCommand(
-        {
-          daemonTarget: { home },
-          identity: { name: "hoorse", channel: "stable" } as const,
-          promptPassword: promptSequence([password]),
-        },
-        new Command(),
-      ),
-    ).rejects.toMatchObject({ code: "PASSWORD_REQUIRED" });
     expect(await readFile(configPath, "utf8")).toBe(saved);
   },
 );

@@ -37,9 +37,6 @@ interface FileExplorerEntry {
   name: string;
   path: string;
   kind: ExplorerEntryKind;
-  // 0.1.4 peers require this; drop when the floor passes 0.1.4.
-  size: number;
-  modifiedAt: string;
 }
 
 export interface FileExplorerDirectory {

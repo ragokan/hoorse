@@ -96,9 +96,6 @@ const FileExplorerEntrySchema = type({
   name: "string",
   path: "string",
   kind: "'file' | 'directory'",
-  // 0.1.4 peers require this; drop when the floor passes 0.1.4.
-  size: "number",
-  modifiedAt: "string",
 });
 
 const FileExplorerFileSchema = type({
@@ -168,8 +165,6 @@ export const FileEntryCreateRequestSchema = type({
   cwd: "string",
   parentPath: "string",
   name: "string",
-  // 0.1.4 peers require this; drop when the floor passes 0.1.4. A folder is the only thing created.
-  kind: "'directory'",
   requestId: "string",
 });
 
@@ -204,11 +199,11 @@ export const ClientHeartbeatMessageSchema = type({
   appVisible: "boolean",
   "completionNotifications?": "boolean",
   "appVisibilityChangedAt?": "string",
-  // The Board's alerts on this device (Sources › This device); old daemons drop the key.
+  // The Board's alerts on this device (Sources › This device).
   "boardNotifications?": "boolean",
 });
 
-// Additive, unsolicited daemon-owned completion delivery; old peers never request it.
+// Unsolicited daemon-owned completion delivery.
 export const CompletionNotificationMessageSchema = type({
   type: "'notifications.completion'",
   payload: {
@@ -225,8 +220,8 @@ export const CompletionNotificationMessageSchema = type({
 });
 export type CompletionNotificationMessage = typeof CompletionNotificationMessageSchema.infer;
 
-// Additive, unsolicited daemon-owned Board alert (checks failing, changes or a review requested); old peers never
-// request it. `board` is the item's canonical ref, which the app opens on the Board.
+// Unsolicited daemon-owned Board alert (checks failing, changes or a review requested). `board` is the item's
+// canonical ref, which the app opens on the Board.
 export const BoardNotificationMessageSchema = type({
   type: "'notifications.board'",
   payload: {
@@ -252,7 +247,7 @@ export const PingMessageSchema = type({
 export const RegisterPushTokenMessageSchema = type({
   type: "'register_push_token'",
   token: "string",
-  // Push this token the Board's alerts; old daemons drop the key.
+  // Push this token the Board's alerts.
   "boardAlerts?": "boolean",
 });
 
@@ -597,6 +592,8 @@ export const WSHelloMessageSchema = type({
   "sessionPermissions?": DaemonPermissionSchema.array().atMostLength(64),
   clientId: "1 <= string <= 1024",
   clientType: "'mobile' | 'browser' | 'cli' | 'mcp'",
+  // Always 2. Daemons before the release check need it to answer at all, and their `server_info` is
+  // how a newer app learns they are older.
   protocolVersion: "number.integer & number.safe",
   "auth?": type.or(
     { kind: "'password'", password: HelloPasswordSchema },
@@ -627,6 +624,8 @@ export const WSSessionOutboundSchema = type({
 export const WSHelloRejectedMessageSchema = type({
   type: "'hello.rejected'",
   reason: "'password_required' | 'incorrect_password' | 'incompatible_protocol'",
+  /** The daemon's release, with `incompatible_protocol`: the app runs another one. */
+  "version?": "string",
   accepts: "'password'[]",
 });
 
@@ -641,59 +640,6 @@ export const WSOutboundMessageSchema = type.or(
   WSSessionOutboundSchema,
   WSHelloRejectedMessageSchema,
 );
-
-// Every request's tag, for code that dispatches or authorizes by tag: a validator has no branches to
-// read. The record fails to compile when a message is added or removed without it.
-export function keysOf<K extends string>(record: Record<K, unknown>): K[];
-export function keysOf(record: Record<string, unknown>): string[] {
-  return Object.keys(record);
-}
-const SESSION_INBOUND_TAGS = {
-  client_heartbeat: true,
-  "daemon.clients.subscribe.request": true,
-  "daemon.config.reload.request": true,
-  "daemon.get_status.request": true,
-  "daemon.logs.clear.request": true,
-  "daemon.logs.delete.request": true,
-  "daemon.logs.list.request": true,
-  directory_suggestions_request: true,
-  "file.upload.request": true,
-  file_download_token_request: true,
-  file_explorer_request: true,
-  "fs.entry.create.request": true,
-  "fs.entry.delete.request": true,
-  "fs.file.subscribe.request": true,
-  get_daemon_config_request: true,
-  "machine.icon.request": true,
-  "machine.list.request": true,
-  "machine.remote.snapshot.request": true,
-  "git.repos.request": true,
-  "git.status.request": true,
-  "git.diff.request": true,
-  "git.branches.request": true,
-  "git.commits.request": true,
-  "git.commitDiff.request": true,
-  "git.stage.request": true,
-  "git.unstage.request": true,
-  "git.discard.request": true,
-  "git.commit.request": true,
-  "git.branch.checkout.request": true,
-  "git.stash.request": true,
-  "git.sync.request": true,
-  "git.worktree.unreachable.request": true,
-  "machine.snapshot.request": true,
-  "usage.opendesign.get.request": true,
-  "opencode.call.cancel.request": true,
-  "opencode.call.request": true,
-  "opencode.events.subscribe.request": true,
-  ping: true,
-  "push.unregister.request": true,
-  register_push_token: true,
-  restart_server_request: true,
-  "subscription.release.request": true,
-} satisfies Record<SessionInboundMessage["type"], true>;
-export const SESSION_INBOUND_MESSAGE_TYPES = keysOf(SESSION_INBOUND_TAGS);
-
 export type WSInboundMessage = typeof WSInboundMessageSchema.infer;
 
 export type WSOutboundMessage = typeof WSOutboundMessageSchema.infer;

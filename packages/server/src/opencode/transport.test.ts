@@ -172,7 +172,6 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
   };
   let now = Date.now();
   const started = now;
-  let diagnoses = 0;
   let serviceAvailable = true;
   let endpointAttempts = 0;
   const clock = spyOn(Date, "now").mockImplementation(() => now);
@@ -181,10 +180,6 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
       endpointAttempts++;
       if (!serviceAvailable) throw new Error("PRIVATE_NATIVE_FAILURE_SENTINEL");
       return native.endpoint;
-    },
-    unavailableContext: async () => {
-      diagnoses++;
-      return { reason: "listener_mismatch", port: 12345, registeredPID: 789, listenerPID: 456 };
     },
     logger: { debug: log("debug"), info: log("info"), warn: log("warn"), error: log("error") },
   });
@@ -203,9 +198,7 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
       status: "ongoing",
       downtimeMs: 61_000,
       attempts: expect.any(Number),
-      reason: "listener_mismatch",
-      port: 12345,
-      listenerPID: 456,
+      reason: "opencode_unavailable",
     });
     now = started + 601_000;
     await waitFor(() => expect(retained()).toHaveLength(2), { timeout: 5000 });
@@ -213,7 +206,6 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
     now = started + 4_150_950;
     await waitFor(() => expect(endpointAttempts).toBeGreaterThan(attempts), { timeout: 5000 });
     expect(retained()).toHaveLength(2);
-    expect(diagnoses).toBe(2);
     native.setEventsAvailable(true);
     serviceAvailable = true;
     await waitFor(() => expect(retained()).toHaveLength(3), { timeout: 5000 });
@@ -235,7 +227,6 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
       status: "recovered",
       downtimeMs: "4150950",
       attempts: String(recoveryAttempts),
-      listenerPID: "456",
     });
     expect(JSON.stringify(stored)).not.toContain(native.endpoint.password);
   } finally {
@@ -248,19 +239,14 @@ test("a long SSE outage retains bounded ongoing milestones and its total duratio
   }
 }, 20000);
 
-test("an SSE-only outage does not blame an authenticated endpoint's listener", async () => {
+test("an SSE-only outage warns with the stream's own reason", async () => {
   await using native = closing(nativeService());
   const records: Record<string, unknown>[] = [];
-  let diagnoses = 0;
   let now = Date.now();
   using _clock = spyOn(Date, "now").mockImplementation(() => now);
   await using bridge = closing(
     new OpenCodeBridge({
       endpoint: native.endpoint,
-      unavailableContext: async () => {
-        diagnoses++;
-        return { reason: "unverified_listener" };
-      },
       logger: {
         debug() {},
         info() {},
@@ -278,7 +264,6 @@ test("an SSE-only outage does not blame an authenticated endpoint's listener", a
   now += 61_000;
   await waitFor(() => expect(records).toHaveLength(1), { timeout: 5000 });
   expect(records[0]).toMatchObject({ reason: "http", status: "ongoing" });
-  expect(diagnoses).toBe(0);
 });
 
 test("slow bridge diagnostics expose only validated operation templates and outcome, never native values", async () => {

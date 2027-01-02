@@ -45,7 +45,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 - [opencode](docs/opencode.md): installed OpenCode, version rule, service modes, config, plugin
 - [development](docs/development.md): dev daemon, dev home, shared builds, profiling
 - [diagnostics-log](docs/diagnostics-log.md): the daemon's problem log
-- [protocol-compatibility](docs/protocol-compatibility.md): additive wire, RPC names, gap recovery
+- [protocol-compatibility](docs/protocol-compatibility.md): the same-release rule, RPC names, gap recovery
 - [protocol-validation](docs/protocol-validation.md): precompiled ArkType and schema purity
 - [connected-hosts](docs/connected-hosts.md): routes, encryption, saved hosts, reconnect
 - [permissions](docs/permissions.md): surface permissions and tool authority

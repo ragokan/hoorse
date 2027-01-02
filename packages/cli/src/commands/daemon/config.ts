@@ -1,4 +1,3 @@
-import { addLocalDaemonOptions } from "../../utils/command-options.js";
 import { Command } from "commander";
 import { readDaemonInstance } from "@hoorse/server/daemon-control";
 import {
@@ -7,7 +6,7 @@ import {
   editPersistedConfig,
 } from "@hoorse/server/configuration";
 import { connectToDaemon } from "../../utils/client.js";
-import { jsonSingleResult, withOutput, type CommandOptions } from "../../output/index.js";
+import { withOutput, type CommandOptions } from "../../output.js";
 
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
@@ -27,12 +26,12 @@ async function applySaved(home: string, options: CommandOptions) {
   const nextCommand = `${cli} daemon start --home ${JSON.stringify(home)}`;
   const instance = await readDaemonInstance(home);
   if (!instance?.listen)
-    return jsonSingleResult({
+    return {
       action: "saved",
       applied: false,
       message: "Saved; not applied to a running daemon",
       nextCommand,
-    });
+    };
   let client;
   try {
     client = await connectToDaemon({
@@ -41,16 +40,16 @@ async function applySaved(home: string, options: CommandOptions) {
       timeout: 1_500,
     });
   } catch {
-    return jsonSingleResult({
+    return {
       action: "saved",
       applied: false,
       message: "Saved; not applied to a running daemon",
       nextCommand: `${cli} daemon restart --home ${JSON.stringify(home)}`,
-    });
+    };
   }
   try {
     const reload = await client.reloadDaemonConfig();
-    return jsonSingleResult({ action: "saved", ...reload });
+    return { action: "saved", ...reload };
   } catch (error) {
     const userMessage =
       error instanceof Error && "userMessage" in error ? error.userMessage : undefined;
@@ -67,11 +66,11 @@ export function daemonConfigCommand(): Command {
   const config = new Command("config").description(
     "Read or edit persistent local configuration (local operation)",
   );
-  addLocalDaemonOptions(config.command("get [path]")).action(
+  config.command("get [path]").action(
     withOutput(async (field: string | undefined, options: CommandOptions, _command: Command) => {
       const persisted = readPersistedConfig(options.daemonTarget.home);
       const value = field ? getPersistedConfigValue(persisted, field) : persisted;
-      return jsonSingleResult({
+      return {
         source: "configured",
         path: field ?? null,
         set: value !== undefined,
@@ -79,10 +78,11 @@ export function daemonConfigCommand(): Command {
           field && /password|(?:api|private|access)[_-]?key|token|secret|authorization/i.test(field)
             ? "[redacted]"
             : redact(value),
-      });
+      };
     }),
   );
-  addLocalDaemonOptions(config.command("set <path> <value>"))
+  config
+    .command("set <path> <value>")
     .option("--string", "Interpret value literally as a string")
     .action(
       withOutput(async (field: string, raw: string, options: CommandOptions, _command: Command) => {
@@ -98,7 +98,7 @@ export function daemonConfigCommand(): Command {
         return applySaved(options.daemonTarget.home, options);
       }),
     );
-  addLocalDaemonOptions(config.command("unset <path>")).action(
+  config.command("unset <path>").action(
     withOutput(async (field: string, options: CommandOptions, _command: Command) => {
       editPersistedConfig(options.daemonTarget.home, field, { unset: true });
       return applySaved(options.daemonTarget.home, options);

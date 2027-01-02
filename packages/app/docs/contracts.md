@@ -34,7 +34,7 @@ hoorse-oc-plugin (oc-plugin) keeps up to 20 shared pins per OpenCode database ([
 ## Desktop daemon and wire
 
 - The desktop app ships its daemon binary and tracks ownership by `startedAt` across restarts. Its five-second crash check restarts an owned daemon with 0 s, 10 s, 1 min and 5 min backoff. NSH does not use a packaged build's `hoorseChannel` to select the local daemon channel.
-- `MIN_DAEMON_VERSION` in `src/core/version.ts` is the oldest daemon the app accepts and supplies core's `APP_VERSION` fallback. Keep it separate from the NSH app version in `nsh.json`.
-- Text frames can be compressed. Each non-GET request on the daemon transport uses its own connection. Legacy `server_info.features` is accepted verbatim but is neither sent nor used for capability checks. Unsupported reads take the ordinary read-failure path, not a per-feature upgrade path; the daemon-outdated callout remains separate.
+- The app and a daemon connect only when both are the same release ([protocol compatibility](../../../docs/protocol-compatibility.md)): `nsh.json`'s version is the app's release.
+- Text frames can be compressed. Each non-GET request on the daemon transport uses its own connection. There are no capability checks: a failed read takes the ordinary read-failure path.
 - The app uses the shared protocol. After updating its schemas, run `bun run prepare:protocol`
   from `packages/app` and run the current wire tests under `src/core/client` and `src/core/hosts`.

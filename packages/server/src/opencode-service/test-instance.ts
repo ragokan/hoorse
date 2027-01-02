@@ -7,7 +7,14 @@ import { ccProxyStandIn, openCodeEnvironment } from "../../../../test-utils/open
 import { waitFor } from "../../../../test-utils/bun";
 import { getAvailablePort } from "../../../../test-utils/ports";
 import { spawnTestProcess, type TestProcess } from "../../../../test-utils/opencode-process";
-import { discover, headers, ProbeError, type Registration } from "./discovery";
+import { Service } from "@opencode/client/service";
+import { headers, Registration } from "./discovery";
+
+/** The registration, once the SDK's health probe passes for it. */
+async function registered(file: string): Promise<Registration | null> {
+  if (!(await Service.discover({ file }))) return null;
+  return Registration.assert(JSON.parse(await Bun.file(file).text()));
+}
 
 export interface IsolatedOptions {
   config?: Record<string, unknown>;
@@ -90,20 +97,9 @@ export async function createIsolatedService(options: IsolatedOptions = {}) {
         throw new Error(
           `OpenCode exited ${child.owner.exitCode}: ${await readFile(path.join(root, `service-${processes.length - 1}.log`), "utf8")}`,
         );
-      try {
-        endpoint = await discover(registrationFile);
-        return endpoint;
-      } catch (error) {
-        const transient =
-          error instanceof TypeError ||
-          error instanceof DOMException ||
-          (error instanceof ProbeError && error.status === 503) ||
-          (error instanceof Error &&
-            "code" in error &&
-            (error.code === "ENOENT" || error.code === "ESRCH"));
-        if (!transient) throw error;
-        await Bun.sleep(100);
-      }
+      endpoint = await registered(registrationFile);
+      if (endpoint) return endpoint;
+      await Bun.sleep(100);
     }
     throw new Error("OpenCode startup timed out");
   }
@@ -157,7 +153,7 @@ export async function createIsolatedService(options: IsolatedOptions = {}) {
       async () => {
         if (child.owner.exitCode !== null || child.owner.signalCode !== null)
           throw new Error("Isolated replacement exited before discovery");
-        return discover(registrationFile).catch(() => null);
+        return registered(registrationFile).catch(() => null);
       },
       (registration) => registration !== null && registration.pid === child.pid,
     ).then((registration) => {

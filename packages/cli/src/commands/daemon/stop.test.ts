@@ -34,5 +34,5 @@ test("stopping an empty local home needs no network connection", async () => {
     { daemonTarget: { home }, identity: { name: "hoorse", channel: "stable" } as const },
     new Command("stop"),
   );
-  expect(result.data.action).toBe("not_running");
+  expect(result.action).toBe("not_running");
 });

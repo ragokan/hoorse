@@ -2,6 +2,7 @@
 // unsupported OpenCode version, a refused event subscription, a failed session read) and the
 // daemon-outdated callout. Covers the sidebar availability logic, the OpenCode unavailable/starting
 // error check, and the daemon-outdated callout resolution.
+import { isOlderRelease } from "@hoorse/protocol/release";
 import type { ConnectionStatus } from "../hosts/connection";
 import { APP_NAME } from "../native/app-channel";
 import type { EventsTunnelState } from "../transport";
@@ -96,7 +97,7 @@ function hasErrorCode(error: unknown, code: string): boolean {
   return false;
 }
 
-// ---- daemon out of date ----
+// ---- versions, and a daemon of another release ----
 
 interface ParsedVersion {
   core: [number, number, number];
@@ -147,11 +148,6 @@ export function compareSemver(left: string | null, right: string): number | null
   return a && b ? compareVersions(a, b) : null;
 }
 
-function formatVersion(version: ParsedVersion): string {
-  const core = version.core.join(".");
-  return version.prerelease.length > 0 ? `${core}-${version.prerelease.join(".")}` : core;
-}
-
 export interface DaemonOutdatedCallout {
   id: "daemon-outdated";
   /** Dismissing it hides it until the daemon's version changes. */
@@ -162,24 +158,26 @@ export interface DaemonOutdatedCallout {
   testID: string;
 }
 
-/** The "Daemon out of date" callout: the daemon is older than this app (both semver), else null. */
+/** The callout for a host of another release, saying which side to update; else null. */
 export function resolveDaemonOutdatedCallout(input: {
   serverId: string;
   hostLabel: string;
   appVersion: string | null;
   daemonVersion: string | null;
 }): DaemonOutdatedCallout | null {
-  const app = parseVersion(input.appVersion);
-  const daemon = parseVersion(input.daemonVersion);
-  if (!app || !daemon || compareVersions(daemon, app) >= 0) return null;
+  const { appVersion, daemonVersion } = input;
+  if (!appVersion || !daemonVersion || appVersion === daemonVersion) return null;
+  const appIsOlder = isOlderRelease(appVersion, daemonVersion);
   return {
     id: "daemon-outdated",
-    dismissalKey: `daemon-outdated:${input.serverId}:${formatVersion(daemon)}`,
+    dismissalKey: `daemon-outdated:${input.serverId}:${daemonVersion}`,
     priority: 250,
-    title: "Daemon out of date",
+    title: appIsOlder ? "App out of date" : "Daemon out of date",
     description: [
-      `${input.hostLabel} runs daemon v${formatVersion(daemon)}. This app is v${formatVersion(app)}.`,
-      `Update the ${APP_NAME} binary on that computer, then restart the daemon.`,
+      `${input.hostLabel} runs daemon v${daemonVersion}. This app is v${appVersion}.`,
+      appIsOlder
+        ? `Update ${APP_NAME} on this device.`
+        : `Update the ${APP_NAME} binary on that computer, then restart the daemon.`,
     ],
     testID: "daemon-outdated-callout",
   };
