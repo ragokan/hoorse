@@ -16,8 +16,7 @@ export type HelloClientInfo = typeof HelloClientInfoSchema.infer;
 
 /**
  * How the client's socket reaches the daemon. `tunnel` is an encrypted route arriving from
- * loopback, as through cloudflared; plain loopback is `local`. An older app
- * rejects a list holding a value it doesn't know, so add a reader before a new value.
+ * loopback, as through cloudflared; plain loopback is `local`.
  */
 export const ConnectedClientRouteSchema = type(
   "'local' | 'lan' | 'tailscale' | 'tunnel' | 'other'",

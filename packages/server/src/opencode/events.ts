@@ -726,7 +726,7 @@ export class OpenCodeEvents {
         ? this.changesRunningJobs(event)
         : invalidatesBackgroundShells(event)
     ) {
-      // The app's Waiting counts every job kind; the event keeps its shell name for older apps.
+      // The app's Waiting counts every job kind, whatever the event's name says.
       const invalidation = { type: "hoorse.background-shells.changed", data: {} };
       this.forward(invalidation, JSON.stringify(invalidation));
     }

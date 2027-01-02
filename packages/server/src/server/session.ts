@@ -467,7 +467,7 @@ export class Session {
         return this.serverControlSession.handleDirectorySuggestionsRequest(msg);
       case "register_push_token": {
         this.pushToken = msg.token;
-        // The device's own answer: a missing one is a no (an older app), and a heartbeat's renewal below leaves it.
+        // The device's own answer: a missing one is a no, and a heartbeat's renewal below leaves it.
         this.options.pushNotifications.renew(
           msg.token,
           this.options.principalId,

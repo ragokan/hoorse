@@ -55,7 +55,6 @@ export async function listFolderDirectory(
 ): Promise<FileExplorerDirectory> {
   const directory = expandUserPath(root);
   // A native read starts an OpenCode Location in its folder, with its watcher and MCP servers.
-  // Earlier apps list the home folder or the disk root to inspect a link outside the folder.
   if (directory === path.resolve(homedir()) || path.dirname(directory) === directory)
     throw new Error(OUTSIDE_FOLDER_MESSAGE);
   // "./~" names a child called "~"; the policy resolves the path inside the folder either way.
@@ -70,9 +69,6 @@ export async function listFolderDirectory(
       name,
       path: listed === "." ? name : `${listed}/${name}`,
       kind: row.type,
-      // 0.1.4 peers require this; drop when the floor passes 0.1.4.
-      size: 0,
-      modifiedAt: "",
     };
   });
   return { path: listed, entries };

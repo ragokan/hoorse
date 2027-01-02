@@ -223,7 +223,6 @@ describe("FilesSession", () => {
         cwd,
         parentPath: ".",
         name,
-        kind: "directory",
         requestId,
       });
 
@@ -423,8 +422,8 @@ describe("FilesSession", () => {
         directory: {
           path: "src",
           entries: [
-            { name: "lib", path: "src/lib", kind: "directory", size: 0, modifiedAt: "" },
-            { name: "a.ts", path: "src/a.ts", kind: "file", size: 0, modifiedAt: "" },
+            { name: "lib", path: "src/lib", kind: "directory" },
+            { name: "a.ts", path: "src/a.ts", kind: "file" },
           ],
         },
       }),
@@ -432,9 +431,7 @@ describe("FilesSession", () => {
         path: "~",
         directory: {
           path: "~",
-          entries: [
-            { name: "notes.md", path: "~/notes.md", kind: "file", size: 0, modifiedAt: "" },
-          ],
+          entries: [{ name: "notes.md", path: "~/notes.md", kind: "file" }],
         },
       }),
     ]);

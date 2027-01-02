@@ -818,7 +818,7 @@ export class OpenCodeBridge {
  * An RPC answer the app can keep (packages/app/src/core/api.ts `REVALIDATED`): when the call carries
  * `if-none-match`, a JSON 200 gets an `etag`, the hash of what this daemon sends after its projections and the
  * scope's filter, and a tag that still matches gets a 304 without a body, so a return visit's unchanged lists cost a
- * few bytes. Calls without the header (older apps) and every other answer are left as they are.
+ * few bytes. Calls without the header and every other answer are left as they are.
  */
 function revalidated(
   input: OpenCodeCallRequest,

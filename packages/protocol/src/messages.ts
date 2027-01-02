@@ -96,9 +96,6 @@ const FileExplorerEntrySchema = type({
   name: "string",
   path: "string",
   kind: "'file' | 'directory'",
-  // 0.1.4 peers require this; drop when the floor passes 0.1.4.
-  size: "number",
-  modifiedAt: "string",
 });
 
 const FileExplorerFileSchema = type({
@@ -168,8 +165,6 @@ export const FileEntryCreateRequestSchema = type({
   cwd: "string",
   parentPath: "string",
   name: "string",
-  // 0.1.4 peers require this; drop when the floor passes 0.1.4. A folder is the only thing created.
-  kind: "'directory'",
   requestId: "string",
 });
 
@@ -204,11 +199,11 @@ export const ClientHeartbeatMessageSchema = type({
   appVisible: "boolean",
   "completionNotifications?": "boolean",
   "appVisibilityChangedAt?": "string",
-  // The Board's alerts on this device (Sources › This device); old daemons drop the key.
+  // The Board's alerts on this device (Sources › This device).
   "boardNotifications?": "boolean",
 });
 
-// Additive, unsolicited daemon-owned completion delivery; old peers never request it.
+// Unsolicited daemon-owned completion delivery.
 export const CompletionNotificationMessageSchema = type({
   type: "'notifications.completion'",
   payload: {
@@ -225,8 +220,8 @@ export const CompletionNotificationMessageSchema = type({
 });
 export type CompletionNotificationMessage = typeof CompletionNotificationMessageSchema.infer;
 
-// Additive, unsolicited daemon-owned Board alert (checks failing, changes or a review requested); old peers never
-// request it. `board` is the item's canonical ref, which the app opens on the Board.
+// Unsolicited daemon-owned Board alert (checks failing, changes or a review requested). `board` is the item's
+// canonical ref, which the app opens on the Board.
 export const BoardNotificationMessageSchema = type({
   type: "'notifications.board'",
   payload: {
@@ -252,7 +247,7 @@ export const PingMessageSchema = type({
 export const RegisterPushTokenMessageSchema = type({
   type: "'register_push_token'",
   token: "string",
-  // Push this token the Board's alerts; old daemons drop the key.
+  // Push this token the Board's alerts.
   "boardAlerts?": "boolean",
 });
 

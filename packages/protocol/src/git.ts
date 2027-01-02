@@ -82,14 +82,14 @@ export const GitStatusResponse = type({
     "branch?": "string | null",
     "detached?": "boolean",
     "unborn?": "boolean",
-    // The commit checked out; absent from older daemons and before the first commit.
+    // The commit checked out; absent before the first commit.
     "head?": "string",
     "upstream?": "string | null",
     "ahead?": count,
     "behind?": count,
     "operation?": gitOperation.or("null"),
     "files?": GitFileStatus.array(),
-    // More files changed than are listed. Older daemons send an error instead.
+    // More files changed than are listed.
     "truncated?": "boolean",
     "error?": "string | null",
   },
@@ -150,7 +150,7 @@ export const GitCommitsResponse = type({
     requestId: "string",
     "baseRef?": "string | null",
     "commits?": GitCommit.array(),
-    // Lines HEAD changed since it left the base, each once. Older daemons send none.
+    // Lines HEAD changed since it left the base, each once.
     "total?": { additions: "number", deletions: "number" },
     "error?": "string | null",
   },

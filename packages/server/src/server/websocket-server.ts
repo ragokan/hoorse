@@ -1160,8 +1160,7 @@ export class HoorseWebSocketServer {
     activeConnection?.sockets.get(ws)?.delivery.protocolFailure({
       ...requestInfo,
       error: isUnknownSchema
-        ? // Either side can be the older one: an old app asks for a removed request, or a new app
-          // asks an old daemon for one it lacks.
+        ? // Only the CLI reaches a daemon of another release, so either side can be the older one.
           `Version mismatch: this daemon (v${this.daemonVersion}) does not know this request. Update the app or the daemon, whichever is older.`
         : `Invalid message: ${issues.issueCount} issues at ${issues.issuePaths.join(", ")}`,
       code: isUnknownSchema ? "unknown_schema" : "invalid_message",

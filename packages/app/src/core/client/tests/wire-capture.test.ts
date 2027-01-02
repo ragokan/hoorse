@@ -605,8 +605,8 @@ const LOG_ENTRY = {
 const LISTING = {
   path: "/repo/src",
   entries: [
-    { name: "a.txt", path: "/repo/src/a.txt", kind: "file", size: 10, modifiedAt: "2026-01-01T00:00:00.000Z" },
-    { name: "sub", path: "/repo/src/sub", kind: "directory", size: 0, modifiedAt: "2026-01-01T00:00:00.000Z" },
+    { name: "a.txt", path: "/repo/src/a.txt", kind: "file" },
+    { name: "sub", path: "/repo/src/sub", kind: "directory" },
   ],
 };
 
@@ -749,7 +749,7 @@ const CALLS: Call[] = [
   },
   {
     call: (client) => client.createDirectory({ cwd: "/repo", parentPath: ".", name: "new-folder" }),
-    request: { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder", kind: "directory" },
+    request: { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder" },
     response: "fs.entry.create.response",
     reply: { cwd: "/repo", parentPath: ".", path: "/repo/new-folder", success: true, error: null },
   },
