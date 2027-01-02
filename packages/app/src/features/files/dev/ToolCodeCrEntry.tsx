@@ -1,11 +1,10 @@
 // Throwaway dev entry for the lone-CR gutter case: one read tool
 // detail whose content carries a lone carriage return, which the Editor counts as a line break
 // but a plain split on \n does not.
-import { mount, Scroll, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { Scroll, Text, View } from "nsh";
 import { weightClass } from "../../../ui/design/weights";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
+import { mountDev } from "../../../testing/dev-window";
 
 const READ_CODE = "export const alpha = 1;\rexport const beta = 2;\nexport const gamma = 3;";
 
@@ -24,10 +23,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Tool code CR dev" defaultSize={{ width: 1100, height: 800 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("Tool code CR dev", 1100, 800, Page);

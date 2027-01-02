@@ -1,10 +1,9 @@
 // The Jump to earlier prompt picker over a session of `total` prompts, the newest first in the list (the
 // index holds them oldest first, as the chat does). PromptJumpEntry (150) and PromptJumpLongEntry (1,000) mount it.
-import { mount, signal, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { signal, Text, View } from "nsh";
 import type { ChatPromptIndex } from "../outline/model";
 import { PromptJumpPicker } from "../outline/jump-picker";
+import { mountDev } from "../../../testing/dev-window";
 
 const TOPICS = ["dashboard", "login flow", "changelog", "jitter chart", "sidebar filter"];
 
@@ -48,11 +47,5 @@ function Page(props: { total: number }) {
 
 /** Mounts the page over `total` prompts in a window of `size` points. */
 export function mountPromptJump(total: number, size = { width: 1100, height: 900 }) {
-  mount(() => (
-    <Window id="main" title="Prompt jump dev" defaultSize={size} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-      <AppearanceProvider>
-        <Page total={total} />
-      </AppearanceProvider>
-    </Window>
-  ));
+  mountDev("Prompt jump dev", size.width, size.height, () => <Page total={total} />);
 }

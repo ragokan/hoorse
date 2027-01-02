@@ -1,9 +1,8 @@
 // Dev entry for rows/expandable-badge-mount.test.tsx: one tool-call badge (with hover open-file button) mounted on demand, and
 // an open one whose details and images count how often they are made while other rows open.
-import { host, mount, signal, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { host, signal, Text, View } from "nsh";
 import { ExpandableBadge } from "./expandable-badge";
+import { mountDev } from "../../../testing/dev-window";
 
 const LONG_TARGET = "src/dispatch/a-very-long-module-path-that-cannot-fit-beside-the-label-and-diff-counts-in-one-row.ts";
 
@@ -67,10 +66,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Badge mount dev" defaultSize={{ width: 800, height: 600 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("Badge mount dev", 800, 600, Page);

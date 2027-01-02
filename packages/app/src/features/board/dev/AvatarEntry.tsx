@@ -2,15 +2,13 @@
 // the logins of each `board.avatars` call. Storage "@hoorse:dev/board-avatar" holds JSON { logins, more?, bots? }: logins
 // are drawn at once, `more` joins them when "More" is pressed, `bots` are drawn as bots.
 //   nsh build src/features/board/dev/AvatarEntry.tsx -o .nsh/board-avatar-out
-import { mount, signal, Storage, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { CoreContext } from "../../../core";
+import { signal, Storage, View } from "nsh";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import { Pressable, UiText } from "../../../ui";
-import { AppearanceProvider } from "../../../ui/appearance";
 import { BoardAvatar } from "../avatar";
 import { boardAvatars } from "../avatar-store";
 import { installBoardFixture } from "./fixture";
+import { mountDev } from "../../../testing/dev-window";
 
 export const BOARD_AVATAR_KEY = "@hoorse:dev/board-avatar";
 
@@ -64,12 +62,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Board avatars dev" defaultSize={{ width: 600, height: 300 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <CoreContext.Provider value={core}>
-      <AppearanceProvider>
-        <Page />
-      </AppearanceProvider>
-    </CoreContext.Provider>
-  </Window>
-));
+mountDev("Board avatars dev", 600, 300, Page, core);

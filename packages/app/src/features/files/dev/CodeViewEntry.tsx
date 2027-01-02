@@ -1,12 +1,11 @@
 // Throwaway dev entry: one read-only code view with a long line (it scrolls
 // sideways instead of wrapping), a probe reading the phone drawer's horizontal-scroll registry, and a
 // toggle that unmounts the code view (its cleanup must unregister the scroll).
-import { mount, signal, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { signal, Text, View } from "nsh";
 import { horizontalScrolledRight } from "../../../app/layout/mobile-panels";
 import { Button } from "../../../ui";
-import { AppearanceProvider } from "../../../ui/appearance";
 import { ReadOnlyCodeView } from "../../../ui/code-view";
+import { mountDev } from "../../../testing/dev-window";
 
 const CODE = [
   "// a needle for the clipboard: findneedle-code-view",
@@ -46,10 +45,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Code view dev" defaultSize={{ width: 900, height: 700 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("Code view dev", 900, 700, Page);

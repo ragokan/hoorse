@@ -14,13 +14,12 @@
 // test ids are unchanged by the Editor change, so this entry runs as it is before and after it -
 // and on the native/code-blocks branch, for the "before with #1 applied" captures.
 //   nsh test --target macos src/features/files/dev/file-views.screens.test.tsx
-import { mount, Scroll, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { Scroll, Text, View } from "nsh";
 import { weightClass } from "../../../ui/design/weights";
 import { TextFilePanel } from "../components/text-file";
 import { fixtureFile } from "./fixture-file";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
+import { mountDev } from "../../../testing/dev-window";
 
 const LONG_LINE =
   "const banner = \"retry-backoff-dispatcher-queue-retry-backoff-dispatcher-queue-retry-backoff-dispatcher\"; // end-of-long-line";
@@ -135,10 +134,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="File views dev" defaultSize={{ width: 1100, height: 2300 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("File views dev", 1100, 2300, Page);

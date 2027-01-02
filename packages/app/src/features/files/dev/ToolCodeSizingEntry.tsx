@@ -6,11 +6,10 @@
 //   - a read at offset 128, 1,200 lines: past the cap, no gutter carries the offset,
 //   - a read at offset 1, 1,200 lines: past the cap, no gutter (the window mounts too much with one),
 //   - a write, 1,200 lines: past the cap, no gutter (a write never had one).
-import { mount, Scroll, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { Scroll, Text, View } from "nsh";
 import { weightClass } from "../../../ui/design/weights";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
+import { mountDev } from "../../../testing/dev-window";
 
 /** `count` numbered lines of the same shape, for long fixtures. */
 function numberedLines(name: string, count: number): string {
@@ -66,10 +65,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Tool code sizing dev" defaultSize={{ width: 1100, height: 1200 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("Tool code sizing dev", 1100, 1200, Page);

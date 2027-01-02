@@ -9,17 +9,15 @@
 // session with every kind the card lists (and the ones it leaves out) and "timer" a session with a wake-up and nothing else;
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
-import { mount, signal, Storage, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { signal, Storage, View } from "nsh";
 import { route, routePath } from "../../../app";
-import { CoreContext } from "../../../core";
 import { extFixture, withExtFixtures } from "../../../core/ext/fixtures";
 import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS, workAutomations, workTreeWithPr, workTreeWithWorktrees } from "../../../core/fixtures";
 import { UiText } from "../../../ui";
-import { AppearanceProvider } from "../../../ui/appearance";
 import { WorkCard, type WorkVariant } from "../card";
 import { useWorkSummary } from "../index";
 import { workModel } from "../store";
+import { mountDev } from "../../../testing/dev-window";
 
 export const WORK_DEV_KEY = "@hoorse:dev/work-card";
 
@@ -124,12 +122,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Work card dev" defaultSize={{ width: 1280, height: 720 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <CoreContext.Provider value={core}>
-      <AppearanceProvider>
-        <Page />
-      </AppearanceProvider>
-    </CoreContext.Provider>
-  </Window>
-));
+mountDev("Work card dev", 1280, 720, Page, core);

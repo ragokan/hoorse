@@ -1,15 +1,13 @@
 // Dev entry for the Project view over the Board fixture (northwind/projects/1, Aurora v2). Storage
 // "@hoorse:dev/board-project" holds JSON { variant }: "team" (default) | "mine" | "scope" | "gh" | "two-folders" | "long-todo" | "crowd".
 // A card press writes the ref to a probe. The Board header is the screen's (dev/Entry.tsx at view=project).
-import { mount, signal, Storage, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { signal, Storage, View } from "nsh";
 import { isCompact } from "../../../../app";
-import { CoreContext } from "../../../../core";
 import { createFixtureCore, fixtureTransport } from "../../../../core/fixtures";
-import { AppearanceProvider } from "../../../../ui/appearance";
 import { ToastHost, UiText } from "../../../../ui";
 import { BOARD_FIXTURE, installBoardFixture } from "../../dev/fixture";
 import { ProjectView } from "../view";
+import { mountDev } from "../../../../testing/dev-window";
 
 export const PROJECT_DEV_KEY = "@hoorse:dev/board-project";
 
@@ -63,17 +61,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window
-    id="main"
-    title="Board Project dev"
-    defaultSize={{ width: 1440, height: 900 }}
-    titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}
-  >
-    <CoreContext.Provider value={core}>
-      <AppearanceProvider>
-        <Page />
-      </AppearanceProvider>
-    </CoreContext.Provider>
-  </Window>
-));
+mountDev("Board Project dev", 1440, 900, Page, core);

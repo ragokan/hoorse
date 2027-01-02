@@ -2,16 +2,14 @@
 //   nsh test src/features/board/dev/sources.test.tsx
 // Storage "@hoorse:dev/board-sources" JSON options: { sources?, owners?, scope?, gh?, twoHosts?, refreshing?, stale?, open? }.
 // Storage "@hoorse:dev/board-sources-calls": every board.* RPC the app sent, JSON [{ host, method, input }].
-import { mount, signal, Storage, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { signal, Storage, View } from "nsh";
 import type { BoardProjectResponse, BoardSources, BoardSourcesResponse, GhStatus } from "@hoorse/protocol/board";
 import { DEFAULT_BOARD_SOURCES } from "@hoorse/protocol/board";
-import { CoreContext } from "../../../../core";
 import { FakeCallError, createFixtureCore, fixtureLink, fixtureTransport, type FakeTransport } from "../../../../core/fixtures";
-import { AppearanceProvider } from "../../../../ui/appearance";
 import { Button } from "../../../../ui";
 import { BOARD_FIXTURE, BOARD_LOGIN, installBoardFixture } from "../../dev/fixture";
 import { SourcesSheet } from "../sheet";
+import { mountDev } from "../../../../testing/dev-window";
 
 export const CONFIG_KEY = "@hoorse:dev/board-sources";
 export const CALLS_KEY = "@hoorse:dev/board-sources-calls";
@@ -154,13 +152,5 @@ void Storage.getItem(CONFIG_KEY)
       const remoteHost = core.host("buildbox")!;
       while (!remoteHost.connected() || remoteHost.phase() !== "ready") await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    mount(() => (
-      <Window id="main" title="Board sources" defaultSize={{ width: 1280, height: 800 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-        <CoreContext.Provider value={core}>
-          <AppearanceProvider>
-            <Page initiallyOpen={config.open !== false} />
-          </AppearanceProvider>
-        </CoreContext.Provider>
-      </Window>
-    ));
+    mountDev("Board sources", 1280, 800, () => <Page initiallyOpen={config.open !== false} />, core);
   });

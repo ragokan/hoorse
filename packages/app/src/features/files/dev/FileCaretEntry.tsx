@@ -1,13 +1,12 @@
 // Dev entry for the caret-scroll test (F4): a file Source view carrying a line target
 // deep in its page, and a read tool detail in a 200px host, so the pane scrolls.
-import { mount, signal, Text, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "../../../ui";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
 import { weightClass } from "../../../ui/design/weights";
 import { TextFilePanel } from "../components/text-file";
 import { fixtureFile } from "./fixture-file";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
+import { mountDev } from "../../../testing/dev-window";
 
 /** `count` numbered lines of the same shape, for long fixtures. */
 function numberedLines(name: string, count: number, start = 1): string[] {
@@ -52,10 +51,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="File caret dev" defaultSize={{ width: 1100, height: 1200 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("File caret dev", 1100, 1200, Page);

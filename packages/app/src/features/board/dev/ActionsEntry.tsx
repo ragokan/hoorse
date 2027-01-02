@@ -4,20 +4,18 @@
 // With `board` the plugin answers from the whole Board's fake source (dev/fixture.ts, options: BoardFixtureOptions), the item is its
 // Start session example #387 (the picker's #691, which sits in a project) and the frames are taken from it.
 //   nsh build src/features/board/dev/ActionsEntry.tsx -o .nsh/board-actions-out
-import { mount, signal, Storage, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { signal, Storage, View } from "nsh";
 import type { BoardItemProject } from "@hoorse/protocol/board";
 import { route } from "../../../app";
-import { CoreContext } from "../../../core";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import type { BoardItem } from "@hoorse/protocol/board";
-import { AppearanceProvider } from "../../../ui/appearance";
 import { IconButton, ToastHost, UiText } from "../../../ui";
 import { boardApi } from "../api";
 import { ItemActionsMenu } from "../actions/menu";
 import { StatusPicker } from "../actions/status-picker";
 import { installActionsFixture, ISSUE, STATUS_PROJECT, type ActionsFixtureOptions } from "./actions-fixture";
 import { BOARD_FIXTURE, installBoardFixture, type BoardFixtureOptions } from "./fixture";
+import { mountDev } from "../../../testing/dev-window";
 
 export const BOARD_ACTIONS_DEV_KEY = "@hoorse:dev/board-actions";
 
@@ -98,12 +96,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Board actions dev" defaultSize={{ width: 1200, height: 720 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <CoreContext.Provider value={core}>
-      <AppearanceProvider>
-        <Page />
-      </AppearanceProvider>
-    </CoreContext.Provider>
-  </Window>
-));
+mountDev("Board actions dev", 1200, 720, Page, core);

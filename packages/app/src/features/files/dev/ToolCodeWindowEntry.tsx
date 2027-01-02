@@ -2,12 +2,11 @@
 // mounting, one at a time, a 2,000-row read at offset 1 and a 2,000-row write (both past the
 // cap), so each one's mount items can be
 // measured as the delta its toggle adds.
-import { mount, signal, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { signal, Text, View } from "nsh";
 import { weightClass } from "../../../ui/design/weights";
 import { Button } from "../../../ui";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
+import { mountDev } from "../../../testing/dev-window";
 
 /** `count` numbered lines of the same shape, for long fixtures. */
 function numberedLines(name: string, count: number): string {
@@ -44,10 +43,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Tool code window dev" defaultSize={{ width: 1100, height: 1200 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("Tool code window dev", 1100, 1200, Page);

@@ -2,12 +2,11 @@
 // a 1,000-line file page (the paging bound), a 300-line read
 // and write tool detail, then buttons that open a 5,000-line and a 50,000-line file (each
 // read whole in the desktop Editor).
-import { mount, signal, Scroll, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { signal, Scroll, Text, View } from "nsh";
 import { TextFilePanel } from "../components/text-file";
 import { fixtureFile } from "./fixture-file";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
+import { mountDev } from "../../../testing/dev-window";
 
 function codeLines(name: string, count: number): string {
   return (
@@ -81,10 +80,4 @@ function PerfPage() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="File perf dev" defaultSize={{ width: 1100, height: 1200 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <PerfPage />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("File perf dev", 1100, 1200, PerfPage);

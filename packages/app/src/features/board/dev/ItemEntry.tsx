@@ -4,16 +4,14 @@
 // "missing" | "signed-out", fail a host that fails its reads, second a second session linking #702. The route the page navigates to shows in "board-dev-route"
 // the closes in "board-dev-closed" and the item reads in "board-dev-reads".
 //   nsh build src/features/board/dev/ItemEntry.tsx -o .nsh/board-item-out
-import { mount, signal, Storage, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { signal, Storage, View } from "nsh";
 import { route, routePath } from "../../../app";
-import { CoreContext } from "../../../core";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import { UiText } from "../../../ui";
-import { AppearanceProvider } from "../../../ui/appearance";
 import { BoardItemPage } from "../item/page";
 import { BOARD_FIXTURE, installBoardFixture, type BoardFixtureOptions } from "./fixture";
 import { installItemExtras, type ItemExtrasOptions } from "./item-extras";
+import { mountDev } from "../../../testing/dev-window";
 
 export const BOARD_ITEM_KEY = "@hoorse:dev/board-item";
 
@@ -64,12 +62,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Board item dev" defaultSize={{ width: 1440, height: 860 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <CoreContext.Provider value={core}>
-      <AppearanceProvider>
-        <Page />
-      </AppearanceProvider>
-    </CoreContext.Provider>
-  </Window>
-));
+mountDev("Board item dev", 1440, 860, Page, core);

@@ -3,16 +3,15 @@
 // tinting the block surface2 for 1.2 s. The session's Work record holds the item, so the block has its Resolve and Answer
 // buttons (the Work model's, as SessionScreen wires them); `viewer` takes the host's session.write away and
 // `fail-prompt` makes the next prompt fail.
-import { cleanup, host, mount, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { cleanup, host, View } from "nsh";
 import { createFixtureCore, fixtureCompleted, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { workModel } from "../../work/store";
 import type { AssistantContent, MessageInfo, SessionInfo, ToolState } from "../../../core/types";
-import { AppearanceProvider } from "../../../ui/appearance";
 import { jumpToMessage } from "../jump";
 import { AgentStreamView } from "../stream/agent-stream-view";
 import { createTimelineViewState, type TimelineEnvironment } from "../view-state";
+import { mountDev } from "../../../testing/dev-window";
 
 export const SCREENS_SESSION_ID = "ses_tl_needs_screens";
 /** The item's message: prose with code spans, then a command to copy. */
@@ -178,10 +177,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Attention screens" defaultSize={{ width: 1280, height: 720 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("Attention screens", 1280, 720, Page);

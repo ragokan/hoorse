@@ -1,8 +1,7 @@
 // Dev entry for tool-details.test.tsx: the expanded details of each kind of tool call, one under another.
-import { mount, Scroll, View } from "nsh";
-import { Window } from "nsh/desktop";
-import { AppearanceProvider } from "../../../ui/appearance";
+import { Scroll, View } from "nsh";
 import { ToolCallDetailsContent } from "../rows/tool-call-details";
+import { mountDev } from "../../../testing/dev-window";
 
 function Page() {
   return (
@@ -28,10 +27,4 @@ function Page() {
   );
 }
 
-mount(() => (
-  <Window id="main" title="Tool detail kinds dev" defaultSize={{ width: 1100, height: 1600 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
-    <AppearanceProvider>
-      <Page />
-    </AppearanceProvider>
-  </Window>
-));
+mountDev("Tool detail kinds dev", 1100, 1600, Page);
