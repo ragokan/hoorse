@@ -43,7 +43,7 @@ interface ComposerPickerAgent extends PickerAgent {
 }
 export type ComposerPickerInput = ModelPickerInput<ComposerPickerModel, ComposerPickerAgent>;
 export type ComposerPickerItem = PickerItem<ComposerPickerModel, ComposerPickerAgent>;
-type ComposerPickerPane = PickerPane<ComposerPickerModel, ComposerPickerAgent>;
+type ComposerPickerSearch = Extract<PickerPane<ComposerPickerModel, ComposerPickerAgent>, { kind: "search" }>;
 
 export interface PickerCatalog {
   agents: readonly Agent[];
@@ -134,10 +134,10 @@ interface ListEntry {
   item?: ComposerPickerItem;
 }
 
-/** The phone's search results carry headings between their groups; every other pane is a flat list. */
-export function listEntries(pane: ComposerPickerPane): ListEntry[] {
+/** The phone's search results, with headings between their groups when Agents are among them. */
+export function listEntries(pane: ComposerPickerSearch): ListEntry[] {
   const toEntry = (item: ComposerPickerItem): ListEntry => ({ id: item.key, item });
-  if (pane.kind !== "search" || pane.agents.length === 0) return pane.items.map(toEntry);
+  if (pane.agents.length === 0) return pane.items.map(toEntry);
   return [
     { id: "heading:agents", heading: "Agents" },
     ...pane.agents.map(toEntry),

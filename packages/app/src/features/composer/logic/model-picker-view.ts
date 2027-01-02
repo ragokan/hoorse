@@ -7,7 +7,7 @@ import { partitionProviderModels, type FoldKind, type ProviderPartition } from "
  * The model picker: one list with a heading per provider, opened on the selected model. A query
  * replaces it with ranked results from every provider, folded models included, and from the
  * configured Agents. Phones stack the same providers as an accordion (phone-model-page-view.ts),
- * one open provider at a time through `projectModelPicker`.
+ * one open provider at a time, from the same rows and search.
  *
  * What the picker shows is derived here; NSH's Command owns the highlight, the keys and what a
  * screen reader hears.
@@ -75,18 +75,12 @@ export interface ModelPickerInput<
   defaultKey?: string | null;
 }
 
-export type ModelPickerLayout = "sections" | "single";
-
-/** What a projection is of: the query, the open provider (the phone's section) and the folds the user opened or closed. */
+/** What the list is of: the query and the folds the user opened or closed. */
 export interface ModelPickerView {
   query: string;
-  /** The open provider, a `providerRailKey`. */
-  railKey: string;
   /** Folds the user opened or closed, by provider. Others follow the partition's default. */
   foldOverrides: Readonly<Record<string, boolean>>;
 }
-
-type PickerRailItem = { kind: "provider"; key: string; providerID: string; label: string; count: number };
 
 export type PickerItem<
   Model extends PickerModel = PickerModel,
@@ -109,37 +103,18 @@ export type PickerItem<
     }
   | { kind: "agent"; key: string; agent: Agent };
 
+/** What a query lists. */
 export type PickerPane<
   Model extends PickerModel = PickerModel,
   Agent extends PickerAgent = PickerAgent,
 > =
-  | {
-      kind: "provider";
-      providerID: string;
-      label: string;
-      shown: number;
-      total: number;
-      foldKind: FoldKind;
-      items: PickerItem<Model, Agent>[];
-    }
   | {
       kind: "search";
       agents: PickerItem<Model, Agent>[];
       models: PickerItem<Model, Agent>[];
       items: PickerItem<Model, Agent>[];
     }
-  | { kind: "noMatches"; query: string; items: [] }
-  | { kind: "empty"; items: [] };
-
-export interface ModelPickerProjection<
-  Model extends PickerModel = PickerModel,
-  Agent extends PickerAgent = PickerAgent,
-> {
-  layout: ModelPickerLayout;
-  rail: PickerRailItem[];
-  railKey: string;
-  pane: PickerPane<Model, Agent>;
-}
+  | { kind: "noMatches"; query: string; items: [] };
 
 export function agentItemKey(id: string) {
   return `agent:${id}`;
@@ -147,11 +122,6 @@ export function agentItemKey(id: string) {
 
 function foldItemKey(providerID: string) {
   return `fold:${providerID}`;
-}
-
-/** Several providers: the phone stacks them as sections. */
-export function resolveModelPickerLayout(input: ModelPickerInput): ModelPickerLayout {
-  return input.providers.length > 1 ? "sections" : "single";
 }
 
 /**
@@ -167,40 +137,6 @@ export function resolveModelPickerHeight(input: ModelPickerInput, metrics: Model
   if (room === undefined || height <= room) return height;
   const whole = Math.max(1, Math.floor((room - chrome - row / 2) / row));
   return Math.min(room, chrome + whole * row + Math.round(row / 2));
-}
-
-interface ProjectionBase<Model extends PickerModel, Agent extends PickerAgent> {
-  layout: ModelPickerLayout;
-  rail: PickerRailItem[];
-  railKey: string;
-  pane: PickerPane<Model, Agent>;
-}
-const projectionCache = new WeakMap<
-  object,
-  { key: string; base: ProjectionBase<PickerModel, PickerAgent> }
->();
-
-export function projectModelPicker<Model extends PickerModel, Agent extends PickerAgent>(
-  input: ModelPickerInput<Model, Agent>,
-  state: ModelPickerView,
-): ModelPickerProjection<Model, Agent> {
-  const key = `${state.query}\u0000${state.railKey}\u0000${JSON.stringify(state.foldOverrides)}`;
-  const cached = projectionCache.get(input);
-  let base: ProjectionBase<Model, Agent>;
-  if (cached?.key === key) {
-    base = cached.base as ProjectionBase<Model, Agent>;
-  } else {
-    const layout = resolveModelPickerLayout(input);
-    const rail = layout === "sections" ? buildRail(input) : [];
-    const railKey = resolveRailKey(input, state, layout, rail);
-    const query = normalizeQuery(state.query);
-    const pane = query
-      ? buildSearchPane(input, query, state.query.trim())
-      : buildBrowsePane(input, state, railKey);
-    base = { layout, rail, railKey, pane };
-    projectionCache.set(input, { key, base: base as ProjectionBase<PickerModel, PickerAgent> });
-  }
-  return base;
 }
 
 /** The heading a row of the wide picker's list sits under: a provider or a search's group. */
@@ -223,16 +159,17 @@ export interface PickerRow<
  */
 export function listRows<Model extends PickerModel, Agent extends PickerAgent>(
   input: ModelPickerInput<Model, Agent>,
-  view: Pick<ModelPickerView, "query" | "foldOverrides">,
+  view: ModelPickerView,
 ): PickerRow<Model, Agent>[] {
-  if (!normalizeQuery(view.query)) {
+  const query = normalizeQuery(view.query);
+  if (!query) {
     return input.providers.flatMap((provider) => {
       const partition = partitionFor(input, provider);
       const group = { label: provider.label, providerID: provider.id };
       return buildProviderItems<Model, Agent>(provider.id, partition, view.foldOverrides).map((item) => ({ item, group }));
     });
   }
-  const { pane } = projectModelPicker(input, { ...view, railKey: "" });
+  const pane = buildSearchPane(input, query, view.query.trim());
   if (pane.kind !== "search") return [];
   const agents = { label: "Agents" };
   const models = pane.agents.length ? { label: "Models" } : null;
@@ -253,47 +190,8 @@ export function resolveInitialRailKey(input: ModelPickerInput): string {
   return providerRailKey((selected ?? input.providers[0])?.id ?? "");
 }
 
-function resolveRailKey(
-  input: ModelPickerInput,
-  state: ModelPickerView,
-  layout: ModelPickerLayout,
-  rail: readonly PickerRailItem[],
-): string {
-  if (layout === "single") return resolveInitialRailKey(input);
-  if (rail.some((item) => item.key === state.railKey)) return state.railKey;
-  return rail[0]?.key ?? "";
-}
-
-function buildRail(input: ModelPickerInput): PickerRailItem[] {
-  return input.providers.map((provider) => ({
-    kind: "provider",
-    key: providerRailKey(provider.id),
-    providerID: provider.id,
-    label: provider.label,
-    count: partitionFor(input, provider).primary.length,
-  }));
-}
-
-function buildBrowsePane<Model extends PickerModel, Agent extends PickerAgent>(
-  input: ModelPickerInput<Model, Agent>,
-  state: ModelPickerView,
-  railKey: string,
-): PickerPane<Model, Agent> {
-  const provider = input.providers.find((entry) => providerRailKey(entry.id) === railKey);
-  if (!provider) return { kind: "empty", items: [] };
-  const partition = partitionFor(input, provider);
-  return {
-    kind: "provider",
-    providerID: provider.id,
-    label: provider.label,
-    shown: partition.primary.length,
-    total: provider.models.length,
-    foldKind: partition.foldKind,
-    items: buildProviderItems<Model, Agent>(provider.id, partition, state.foldOverrides),
-  };
-}
-
-function buildProviderItems<Model extends PickerModel, Agent extends PickerAgent>(
+/** A provider's shown rows, its fold row and, when open, the folded models. */
+export function buildProviderItems<Model extends PickerModel, Agent extends PickerAgent>(
   providerID: string,
   partition: ProviderPartition<Model>,
   foldOverrides: Readonly<Record<string, boolean>>,
@@ -315,7 +213,7 @@ function buildProviderItems<Model extends PickerModel, Agent extends PickerAgent
   return [...primary, fold, ...folded];
 }
 
-function buildSearchPane<Model extends PickerModel, Agent extends PickerAgent>(
+export function buildSearchPane<Model extends PickerModel, Agent extends PickerAgent>(
   input: ModelPickerInput<Model, Agent>,
   query: string,
   displayQuery: string,
@@ -369,7 +267,7 @@ function rankModels<Model extends PickerModel>(
 
 // A provider's models and the selection never change while the picker is open: partition once, not per projection.
 const partitions = new WeakMap<object, Map<string, ProviderPartition<PickerModel>>>();
-function partitionFor<Model extends PickerModel>(
+export function partitionFor<Model extends PickerModel>(
   input: ModelPickerInput<Model, PickerAgent>,
   provider: PickerProvider<Model>,
 ): ProviderPartition<Model> {
@@ -403,6 +301,6 @@ function toModelItem<Model extends PickerModel, Agent extends PickerAgent>(
   return { kind: "model", key: model.key, model, tag };
 }
 
-function normalizeQuery(value: string): string {
+export function normalizeQuery(value: string): string {
   return value.trim().toLowerCase();
 }
