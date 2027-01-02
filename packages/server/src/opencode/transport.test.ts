@@ -780,58 +780,59 @@ test("an unavailable call keeps only a fixed cause category, for diagnostics", a
   const faults: unknown[] = [];
   const onFault = (fault: OpenCodeFault, request: { requestId: string; operation: string }) =>
     faults.push({ code: fault.code, cause: fault.cause, ...request });
-  using _removal = removeAfter(root);
-  await using refused = closing(
-    new OpenCodeBridge({ endpoint: { url, password: "private-fixture" }, onFault }),
-  );
-  await using unregistered = closing(
-    new OpenCodeBridge({ serviceFile: join(root, "service.json"), onFault }),
-  );
-  for (const [requestId, bridge] of [
-    ["refused", refused],
-    ["unregistered", unregistered],
-  ] as const) {
-    const { payload } = await bridge.call(
-      OWNER,
-      call({ method: "GET", path: "/api/session", requestId }),
-    );
-    // The wire answer is unchanged: the cause stays in the daemon.
-    expect(payload.error).toEqual({
-      code: "opencode_unavailable",
-      message: "OpenCode is unavailable",
-    });
-  }
-  expect(faults).toEqual([
-    {
-      code: "opencode_unavailable",
-      cause: { stage: "call", kind: "refused" },
-      requestId: "refused",
-      operation: "session.list",
-    },
-    {
-      code: "opencode_unavailable",
-      cause: { stage: "discovery", kind: "registration" },
-      requestId: "unregistered",
-      operation: "session.list",
-    },
-  ]);
-  // Non-enumerable, as Error's own `cause`: the daemon's `err` log serializer does not copy it.
-  const fault = new OpenCodeFault("opencode_unavailable", "x", {
-    cause: { stage: "call", kind: "reset" },
-  });
-  expect(Object.keys(fault)).not.toContain("cause");
-  expect(fault.cause).toEqual({ stage: "call", kind: "reset" });
-  let logged = "";
-  createLogger(
-    { level: "error" },
-    {
-      write: (line) => {
-        logged = line;
+  const refused = new OpenCodeBridge({ endpoint: { url, password: "private-fixture" }, onFault });
+  const unregistered = new OpenCodeBridge({ serviceFile: join(root, "service.json"), onFault });
+  try {
+    for (const [requestId, bridge] of [
+      ["refused", refused],
+      ["unregistered", unregistered],
+    ] as const) {
+      const { payload } = await bridge.call(
+        OWNER,
+        call({ method: "GET", path: "/api/session", requestId }),
+      );
+      // The wire answer is unchanged: the cause stays in the daemon.
+      expect(payload.error).toEqual({
+        code: "opencode_unavailable",
+        message: "OpenCode is unavailable",
+      });
+    }
+    expect(faults).toEqual([
+      {
+        code: "opencode_unavailable",
+        cause: { stage: "call", kind: "refused" },
+        requestId: "refused",
+        operation: "session.list",
       },
-    },
-  ).error({ err: fault }, "x");
-  expect(logged).toContain("opencode_unavailable");
-  expect(logged).not.toContain("kind");
+      {
+        code: "opencode_unavailable",
+        cause: { stage: "discovery", kind: "registration" },
+        requestId: "unregistered",
+        operation: "session.list",
+      },
+    ]);
+    // Non-enumerable, as Error's own `cause`: the daemon's `err` log serializer does not copy it.
+    const fault = new OpenCodeFault("opencode_unavailable", "x", {
+      cause: { stage: "call", kind: "reset" },
+    });
+    expect(Object.keys(fault)).not.toContain("cause");
+    expect(fault.cause).toEqual({ stage: "call", kind: "reset" });
+    let logged = "";
+    createLogger(
+      { level: "error" },
+      {
+        write: (line) => {
+          logged = line;
+        },
+      },
+    ).error({ err: fault }, "x");
+    expect(logged).toContain("opencode_unavailable");
+    expect(logged).not.toContain("kind");
+  } finally {
+    await refused.close();
+    await unregistered.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("pool RPCs use the control folder and require read or manage permission", async () => {

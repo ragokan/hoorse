@@ -10,28 +10,28 @@ import { waitFor } from "./bun.js";
 import { signalGroup, spawnTestProcess } from "./opencode-process.js";
 import { groupMembers } from "./process-groups.js";
 import { alive, fixturePID } from "./opencode-fixture-pids.js";
-import { removeAfter } from "./remove-after.js";
-import { stopping } from "./closing.js";
 
 test("the guardian bounds TERM-resistant process-group teardown and exits itself", async () => {
   const root = await mkdtemp(join(tmpdir(), "opencode-guardian-resistant-"));
-  using _removal = removeAfter(root);
-  await using child = stopping(
-    await spawnTestProcess(
-      {
-        binary: "/bin/sh",
-        args: ["-c", "trap '' TERM; printf ready; while :; do sleep 30; done"],
-        stdio: false,
-      },
-      { env: openCodeEnvironment(root), cwd: root },
-    ),
+  const child = await spawnTestProcess(
+    {
+      binary: "/bin/sh",
+      args: ["-c", "trap '' TERM; printf ready; while :; do sleep 30; done"],
+      stdio: false,
+    },
+    { env: openCodeEnvironment(root), cwd: root },
   );
-  await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
-  expect(alive(child.pid)).toBe(true);
-  await child.stop();
-  expect(alive(child.pid)).toBe(false);
-  expect(alive(child.owner.pid!)).toBe(false);
-  await waitFor(() => expect(() => process.kill(-child.pid, 0)).toThrow(), { timeout: 5000 });
+  try {
+    await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+    expect(alive(child.pid)).toBe(true);
+    await child.stop();
+    expect(alive(child.pid)).toBe(false);
+    expect(alive(child.owner.pid!)).toBe(false);
+    await waitFor(() => expect(() => process.kill(-child.pid, 0)).toThrow(), { timeout: 5000 });
+  } finally {
+    await child.stop();
+    await rm(root, { recursive: true, force: true });
+  }
 }, 30_000);
 
 test("the guarded process ends within seconds when its guardian is SIGKILLed", async () => {
